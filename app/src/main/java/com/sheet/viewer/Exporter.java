@@ -207,13 +207,24 @@ final class Exporter {
                             stroke(cs, (Marks.Stroke) it);
                         } else if (it instanceof Marks.Run) {
                             run(doc, cs, (Marks.Run) it, n);
-                        } else if (((Marks.Stamp) it).kind == Marks.Stamp.SYM) {
-                            sym(doc, cs, (Marks.Stamp) it, n);
-                        } else if (((Marks.Stamp) it).kind == Marks.Stamp.RECT
-                                || ((Marks.Stamp) it).kind == Marks.Stamp.OVAL) {
-                            shape(cs, (Marks.Stamp) it);
                         } else {
-                            Marks.Stamp st = (Marks.Stamp) it;
+                          Marks.Stamp stp = (Marks.Stamp) it;
+                          boolean turned = stp.rot != 0;
+                          if (turned) {
+                              // Turn around the item's middle, the same way as on screen.
+                              float cx = stp.rect.centerX(), cy = stp.rect.centerY();
+                              cs.saveGraphicsState();
+                              cs.transform(Matrix.getTranslateInstance(cx, cy));
+                              cs.transform(Matrix.getRotateInstance(Math.toRadians(stp.rot), 0, 0));
+                              cs.transform(Matrix.getTranslateInstance(-cx, -cy));
+                          }
+                          try {
+                          if (stp.kind == Marks.Stamp.SYM) {
+                            sym(doc, cs, stp, n);
+                          } else if (stp.kind == Marks.Stamp.RECT || stp.kind == Marks.Stamp.OVAL) {
+                            shape(cs, stp);
+                          } else {
+                            Marks.Stamp st = stp;
                             PDImageXObject img;
                             if (st.kind == Marks.Stamp.SIG) {
                                 if (sig == null) {
@@ -230,6 +241,10 @@ final class Exporter {
                             cs.transform(new Matrix(1, 0, 0, -1, st.rect.left, st.rect.bottom));
                             cs.drawImage(img, 0, 0, st.rect.width(), st.rect.height());
                             cs.restoreGraphicsState();
+                          }
+                          } finally {
+                              if (turned) cs.restoreGraphicsState();
+                          }
                         }
                     }
                     cs.restoreGraphicsState();

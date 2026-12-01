@@ -210,6 +210,8 @@ final class Marks {
         int font;
         /** 0 none, 1 green check, 2 red check, 3 red cross. On TEXT it sits beside the text. */
         int tick;
+        /** Rotation in degrees, clockwise, around the middle of rect. */
+        float rot;
         /** For a date: which format (see the Date panel) and the day it shows; -1 if not a date. */
         int dfmt = -1;
         long when;
@@ -472,6 +474,7 @@ final class Marks {
                     o.put("b", s.boxed);
                     o.put("f", s.font);
                     o.put("tk", s.tick);
+                    if (s.rot != 0) o.put("ro", s.rot);
                     if (s.dfmt >= 0) {
                         o.put("df", s.dfmt);
                         o.put("wh", s.when);
@@ -541,6 +544,7 @@ final class Marks {
                     s.boxed = o.optBoolean("b", true);
                     s.font = o.optInt("f", 0);
                     s.tick = o.optInt("tk", 0);
+                    s.rot = (float) o.optDouble("ro", 0);
                     s.dfmt = o.optInt("df", -1);
                     s.when = o.optLong("wh", 0);
                     s.lw = (float) o.optDouble("lw", 0);

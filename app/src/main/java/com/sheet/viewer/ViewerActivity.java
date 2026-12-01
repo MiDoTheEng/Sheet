@@ -1262,6 +1262,18 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     break;
             }
         }
+        if (it instanceof Marks.Stamp) {
+            final Marks.Stamp rs = (Marks.Stamp) it;
+            box.addView(dialogCaption("Rotate (or drag the blue handle)"));
+            final float[] steps = {Float.NaN, -15, 15, 0, 90, 180, 270};
+            box.addView(scrollRow(chipRow(new String[]{"\u21BA 15\u00B0", "\u21BB 15\u00B0", "0\u00B0",
+                    "90\u00B0", "180\u00B0", "270\u00B0"}, -1, v -> {
+                float val = steps[v + 1];
+                if (v <= 1) rs.rot = (((rs.rot + val) % 360f) + 360f) % 360f;
+                else rs.rot = val;
+                changed(rs);
+            })));
+        }
         TextView del = panelRow(box, "\u2715  Delete", 0xFFE57373, v -> {
             int pg = marks.pageOf(it);
             if (pg >= 0) marks.remove(pg, it);

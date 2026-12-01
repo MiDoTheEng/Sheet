@@ -60,7 +60,7 @@ final class PageView extends View {
 
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
-            G_RUN_DRAG = 10;
+            G_RUN_DRAG = 10, G_ROTATE = 11;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -101,6 +101,8 @@ final class PageView extends View {
 
     private int gesture = G_NONE;
     private float lastX, lastY, lastFx, lastFy, grabDx, grabDy, grabAspect;
+    /** While resizing a turned item: its top-left corner, which stays put (page units). */
+    private float anchorX, anchorY;
     private boolean moved;
 
     private final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -473,16 +475,31 @@ final class PageView extends View {
         }
 
         if (selected != null) {
-            RectF r = screenRect(selected);
-            c.drawRect(r, selLine);
-            handle.setColor(0xFFE53935);
-            c.drawCircle(r.left, r.top, handleR, handle);
+            RectF rr = selected.rect;
+            float[] tl = stampPt(selected, rr.left, rr.top), tr = stampPt(selected, rr.right, rr.top);
+            float[] br = stampPt(selected, rr.right, rr.bottom), bl = stampPt(selected, rr.left, rr.bottom);
+            android.graphics.Path outline = new android.graphics.Path();
+            outline.moveTo(tl[0], tl[1]);
+            outline.lineTo(tr[0], tr[1]);
+            outline.lineTo(br[0], br[1]);
+            outline.lineTo(bl[0], bl[1]);
+            outline.close();
+            c.drawPath(outline, selLine);
+            // rotate handle on a short stem above the top edge
+            float[] tc = stampPt(selected, rr.centerX(), rr.top), rh = rotHandle(selected);
+            c.drawLine(tc[0], tc[1], rh[0], rh[1], selLine);
+            handle.setColor(0xFF1E88E5);
+            c.drawCircle(rh[0], rh[1], handleR, handle);
+            float ar = handleR * 0.5f;
+            c.drawArc(rh[0] - ar, rh[1] - ar, rh[0] + ar, rh[1] + ar, -60, 270, false, handleMark);
             float k = handleR * 0.4f;
-            c.drawLine(r.left - k, r.top - k, r.left + k, r.top + k, handleMark);
-            c.drawLine(r.left - k, r.top + k, r.left + k, r.top - k, handleMark);
+            handle.setColor(0xFFE53935);
+            c.drawCircle(tl[0], tl[1], handleR, handle);
+            c.drawLine(tl[0] - k, tl[1] - k, tl[0] + k, tl[1] + k, handleMark);
+            c.drawLine(tl[0] - k, tl[1] + k, tl[0] + k, tl[1] - k, handleMark);
             handle.setColor(Ui.ACCENT);
-            c.drawCircle(r.right, r.bottom, handleR, handle);
-            c.drawLine(r.right - k, r.bottom - k, r.right + k, r.bottom + k, handleMark);
+            c.drawCircle(br[0], br[1], handleR, handle);
+            c.drawLine(br[0] - k, br[1] - k, br[0] + k, br[1] + k, handleMark);
         }
     }
 
@@ -497,6 +514,18 @@ final class PageView extends View {
             c.drawPath(s.path(), ink);
         } else {
             Marks.Stamp st = (Marks.Stamp) it;
+            boolean turned = st.rot != 0;
+            if (turned) {
+                c.save();
+                c.rotate(st.rot, st.rect.centerX(), st.rect.centerY());
+            }
+            drawStamp(c, st, num);
+            if (turned) c.restore();
+        }
+    }
+
+    private void drawStamp(Canvas c, Marks.Stamp st, int num) {
+        {
             if (st.kind == Marks.Stamp.SIG) {
                 Bitmap b = Sig.get(getContext());
                 if (b != null) c.drawBitmap(b, null, st.rect, bmpPaint);
@@ -526,6 +555,27 @@ final class PageView extends View {
         }
     }
 
+    /** A point given in the stamp's own (unturned) page frame, as it appears on screen. */
+    private float[] stampPt(Marks.Stamp s, float lx, float ly) {
+        float cx = s.rect.centerX(), cy = s.rect.centerY(), dx = lx - cx, dy = ly - cy;
+        double a = Math.toRadians(s.rot);
+        float c = (float) Math.cos(a), n = (float) Math.sin(a);
+        return new float[]{offX + (cx + dx * c - dy * n) * scale, offY + (cy + dx * n + dy * c) * scale};
+    }
+
+    /** A screen point in the stamp's own (unturned) page frame. */
+    private float[] toLocal(Marks.Stamp s, float x, float y) {
+        float px = (x - offX) / scale, py = (y - offY) / scale;
+        float cx = s.rect.centerX(), cy = s.rect.centerY(), dx = px - cx, dy = py - cy;
+        double a = Math.toRadians(-s.rot);
+        float c = (float) Math.cos(a), n = (float) Math.sin(a);
+        return new float[]{cx + dx * c - dy * n, cy + dx * n + dy * c};
+    }
+
+    private float[] rotHandle(Marks.Stamp s) {
+        return stampPt(s, s.rect.centerX(), s.rect.top - Ui.dp(getContext(), 30) / scale);
+    }
+
     private RectF screenRect(Marks.Stamp s) {
         tmpR.set(offX + s.rect.left * scale, offY + s.rect.top * scale,
                 offX + s.rect.right * scale, offY + s.rect.bottom * scale);
@@ -539,10 +589,17 @@ final class PageView extends View {
         for (int i = items.size() - 1; i >= 0; i--) {
             Marks.Item it = items.get(i);
             if (it instanceof Marks.Stamp) {
-                RectF r = ((Marks.Stamp) it).rect;
-                if (px >= r.left - slack && px <= r.right + slack
-                        && py >= r.top - slack && py <= r.bottom + slack) {
-                    return (Marks.Stamp) it;
+                Marks.Stamp st = (Marks.Stamp) it;
+                RectF r = st.rect;
+                float qx = px, qy = py;
+                if (st.rot != 0) {
+                    float[] l = toLocal(st, x, y);
+                    qx = l[0];
+                    qy = l[1];
+                }
+                if (qx >= r.left - slack && qx <= r.right + slack
+                        && qy >= r.top - slack && qy <= r.bottom + slack) {
+                    return st;
                 }
             }
         }
@@ -776,6 +833,14 @@ final class PageView extends View {
         if (host != null) host.onMarksChanged();
     }
 
+    /** A screen point measured from the resize anchor along the item's turned edges. */
+    private float[] cornerLocal(float x, float y, float rotDeg) {
+        float fx = (x - offX) / scale - anchorX, fy = (y - offY) / scale - anchorY;
+        double a = Math.toRadians(rotDeg);
+        float c = (float) Math.cos(a), n = (float) Math.sin(a);
+        return new float[]{fx * c + fy * n, -fx * n + fy * c};
+    }
+
     /** The page's shorter side, in page units (used to size shape lines). */
     float pageMin() {
         return Math.min(pageW, pageH);
@@ -842,15 +907,23 @@ final class PageView extends View {
 
     private int pickGesture(float x, float y) {
         if (selected != null) {
-            RectF r = screenRect(selected);
-            if (Math.hypot(x - r.left, y - r.top) <= hitR) return G_DELETE;
-            if (Math.hypot(x - r.right, y - r.bottom) <= hitR) {
-                grabDx = r.right - x;
-                grabDy = r.bottom - y;
-                grabAspect = selected.rect.width() / Math.max(0.001f, selected.rect.height());
+            RectF r = selected.rect;
+            float[] tl = stampPt(selected, r.left, r.top), br = stampPt(selected, r.right, r.bottom);
+            float[] rh = rotHandle(selected);
+            if (Math.hypot(x - rh[0], y - rh[1]) <= hitR) return G_ROTATE;
+            if (Math.hypot(x - tl[0], y - tl[1]) <= hitR) return G_DELETE;
+            if (Math.hypot(x - br[0], y - br[1]) <= hitR) {
+                // Resize in the item's own (turned) frame, keeping its top-left corner fixed.
+                anchorX = (tl[0] - offX) / scale;
+                anchorY = (tl[1] - offY) / scale;
+                float[] lf = cornerLocal(x, y, selected.rot);
+                grabDx = r.width() - lf[0];
+                grabDy = r.height() - lf[1];
+                grabAspect = r.width() / Math.max(0.001f, r.height());
                 return G_RESIZE;
             }
-            if (r.contains(x, y)) return G_MOVE;
+            float[] l = toLocal(selected, x, y);
+            if (r.contains(l[0], l[1])) return G_MOVE;
         }
         if (selRun != null && tool != RUN && selRun.points() >= 1) {
             float hx = offX + selRun.pts[0] * scale, hy = offY + selRun.pts[1] * scale;
@@ -935,7 +1008,7 @@ final class PageView extends View {
                 det.onTouchEvent(cancel);
                 cancel.recycle();
             }
-            if ((gesture == G_MOVE || gesture == G_RESIZE || gesture == G_RUN_MOVE) && moved && host != null) {
+            if ((gesture == G_MOVE || gesture == G_RESIZE || gesture == G_RUN_MOVE || gesture == G_ROTATE) && moved && host != null) {
                 host.onMarksChanged();
             }
             if (gesture == G_RUN_DRAG) cancelRubber();
@@ -1096,14 +1169,20 @@ final class PageView extends View {
                 if (a == MotionEvent.ACTION_MOVE && selected != null) {
                     RectF r = selected.rect;
                     float minW = Ui.dp(getContext(), 28) / scale;
-                    float w = Math.max(minW, (x + grabDx - offX) / scale - r.left);
-                    r.right = r.left + w;
+                    float[] lf = cornerLocal(x, y, selected.rot);
+                    float w = Math.max(minW, lf[0] + grabDx), h;
                     if (selected.kind == Marks.Stamp.RECT || selected.kind == Marks.Stamp.OVAL) {
                         // Shapes stretch freely: width and height follow the finger separately.
-                        r.bottom = r.top + Math.max(minW, (y + grabDy - offY) / scale - r.top);
+                        h = Math.max(minW, lf[1] + grabDy);
                     } else {
-                        r.bottom = r.top + w / grabAspect;
+                        h = w / grabAspect;
                     }
+                    // New middle, so the (turned) top-left corner stays where it was.
+                    double ang = Math.toRadians(selected.rot);
+                    float cc = (float) Math.cos(ang), sn = (float) Math.sin(ang);
+                    float mx = anchorX + (w / 2) * cc - (h / 2) * sn;
+                    float my = anchorY + (w / 2) * sn + (h / 2) * cc;
+                    r.set(mx - w / 2, my - h / 2, mx + w / 2, my + h / 2);
                     moved = true;
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP && moved && host != null) {
@@ -1113,10 +1192,25 @@ final class PageView extends View {
                     host.onMarksChanged();
                 }
                 break;
+            case G_ROTATE:
+                if (a == MotionEvent.ACTION_MOVE && selected != null) {
+                    float px = (x - offX) / scale, py = (y - offY) / scale;
+                    float ang = (float) Math.toDegrees(Math.atan2(py - selected.rect.centerY(),
+                            px - selected.rect.centerX())) + 90f;
+                    float snap = Math.round(ang / 45f) * 45f;
+                    if (Math.abs(ang - snap) < 5f) ang = snap; // clicks into 0, 45, 90...
+                    ang = ((ang % 360f) + 360f) % 360f;
+                    selected.rot = ang;
+                    moved = true;
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP && moved && host != null) {
+                    host.onMarksChanged();
+                }
+                break;
             case G_DELETE:
                 if (a == MotionEvent.ACTION_UP && selected != null) {
-                    RectF r = screenRect(selected);
-                    if (Math.hypot(x - r.left, y - r.top) <= hitR * 1.5f) {
+                    float[] tlh = stampPt(selected, selected.rect.left, selected.rect.top);
+                    if (Math.hypot(x - tlh[0], y - tlh[1]) <= hitR * 1.5f) {
                         marks.remove(pageIndex, selected);
                         selected = null;
                         invalidate();
