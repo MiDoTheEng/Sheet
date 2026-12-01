@@ -90,6 +90,8 @@ final class PageView extends View {
     private Marks.Run draft, selRun;
     private float downX, downY;
     private long downT;
+    /** This touch already turned the page (so a slow swipe isn't counted twice). */
+    private boolean turned;
     /** Dragging out the next stretch of pipe: where the finger is now (page units). */
     private boolean rubber, rubAddedStart;
     private float rubX, rubY;
@@ -155,9 +157,10 @@ final class PageView extends View {
 
             @Override
             public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
-                if (scale <= fitScale * 1.02f) {
+                if (scale <= fitScale * 1.05f) {
                     // Whole page on screen: a sideways flick turns the page.
-                    if (Math.abs(vx) > Math.abs(vy) * 1.5f && Math.abs(vx) > Ui.dp(getContext(), 500)) {
+                    if (!turned && Math.abs(vx) > Math.abs(vy) * 1.2f && Math.abs(vx) > Ui.dp(getContext(), 220)) {
+                        turned = true;
                         if (host != null) host.onPageFling(vx < 0 ? 1 : -1);
                     }
                     return true;
@@ -549,7 +552,7 @@ final class PageView extends View {
     private Marks.Run runAt(float x, float y) {
         if (items == null) return null;
         float px = (x - offX) / scale, py = (y - offY) / scale;
-        float tol = Ui.dp(getContext(), 14) / scale;
+        float tol = Ui.dp(getContext(), 18) / scale;
         for (int i = items.size() - 1; i >= 0; i--) {
             Marks.Item it = items.get(i);
             if (it instanceof Marks.Run && ((Marks.Run) it).near(px, py, tol)) return (Marks.Run) it;
@@ -911,6 +914,7 @@ final class PageView extends View {
             downX = x;
             downY = y;
             downT = e.getEventTime();
+            turned = false;
             if (gesture == G_DRAW) {
                 cur = new Marks.Stroke();
                 boolean hi = tool == HI;
@@ -947,20 +951,9 @@ final class PageView extends View {
                     if (!rubber && Math.hypot(x - downX, y - downY) < touchSlop) break;
                     if (!rubber) {
                         rubber = true;
-                        if (draft.points() >= 1) {
-                            float lx = offX + draft.pts[draft.n - 2] * scale;
-                            float ly = offY + draft.pts[draft.n - 1] * scale;
-                            if (Math.hypot(downX - lx, downY - ly) > Ui.dp(getContext(), 30)) {
-                                // Started away from the pipe's end: that pipe is finished,
-                                // and this drag begins a separate one of the same system.
-                                Marks.Run prev = draft;
-                                if (prev.points() >= 2) {
-                                    marks.add(pageIndex, prev);
-                                    if (host != null) host.onMarksChanged();
-                                }
-                                draft = newDraft(prev.kind, prev.sys);
-                            }
-                        }
+                        selected = null;
+                        selRun = null;
+                        if (draft.points() > 0) draft = newDraft(draft.kind, draft.sys);
                         if (draft.points() == 0) {
                             // Finger down is where the pipe starts.
                             float[] s = snapRun(downX, downY);
@@ -975,8 +968,16 @@ final class PageView extends View {
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP) {
                     if (rubber) {
+                        // Each drag is one pipe, saved as soon as the finger lifts.
                         rubber = false;
                         commitRunPoint(rubX, rubY);
+                        Marks.Run done = draft;
+                        draft = newDraft(done.kind, done.sys);
+                        if (done.points() >= 2) {
+                            marks.add(pageIndex, done);
+                            if (host != null) host.onMarksChanged();
+                        }
+                        if (host != null) host.onDraftChanged(0);
                     } else {
                         // A tap on something already drawn opens it for editing;
                         // a tap on empty drawing adds a point to the pipe.
@@ -993,7 +994,6 @@ final class PageView extends View {
                                 selRun = null;
                             }
                             if (host != null) host.onTapItem(null);
-                            addRunPoint(x, y);
                         }
                     }
                     rubAddedStart = false;
@@ -1004,6 +1004,13 @@ final class PageView extends View {
                 break;
             case G_NAV:
                 det.onTouchEvent(e);
+                // A slow but clear sideways swipe across the whole page also turns it.
+                if (a == MotionEvent.ACTION_UP && !turned && scale <= fitScale * 1.05f
+                        && Math.abs(x - downX) > getWidth() * 0.22f
+                        && Math.abs(x - downX) > Math.abs(y - downY) * 1.5f) {
+                    turned = true;
+                    if (host != null) host.onPageFling(x < downX ? 1 : -1);
+                }
                 if (tool == SYMBOL && a == MotionEvent.ACTION_UP
                         && Math.hypot(x - downX, y - downY) < touchSlop
                         && e.getEventTime() - downT < 500) {

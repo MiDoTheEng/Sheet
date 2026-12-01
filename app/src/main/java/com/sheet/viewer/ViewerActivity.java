@@ -428,10 +428,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     @Override
     public void onDraftChanged(int n) {
-        runInfo.setText(n == 0 ? "Drag to draw \u00B7 two fingers move the view"
-                : n == 1 ? "Drag on \u2014 it snaps straight or to 45\u00B0"
-                : "From the end: continues \u00B7 elsewhere: new pipe");
-        runDone.setAlpha(n >= 2 ? 1f : 0.4f);
+        runInfo.setText("Drag: new pipe \u00B7 tap a pipe: edit \u00B7 2 fingers: move");
     }
 
     private void buildRunBar(FrameLayout mid) {
@@ -456,17 +453,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         runSizeBtn.setTextSize(13);
         runSizeBtn.setOnClickListener(v -> sizePreset());
         runBar.addView(runSizeBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44)));
-        TextView undoPt = Ui.barButton(this, "\u21B6");
-        undoPt.setTextSize(22);
-        undoPt.setOnClickListener(v -> page.undoDraftPoint());
-        runBar.addView(undoPt, new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 44)));
-        runDone = Ui.barButton(this, "Done");
-        runDone.setTextColor(Ui.ACCENT);
-        runDone.setOnClickListener(v -> finishRunMode());
-        runBar.addView(runDone, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44)));
         TextView cancel = Ui.barButton(this, "\u2715");
         cancel.setTextColor(Ui.DIM);
-        cancel.setOnClickListener(v -> clearOrExitRun());
+        cancel.setOnClickListener(v -> exitSiteMode());
         runBar.addView(cancel, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -2128,7 +2117,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     @Override
     public void onBackPressed() {
         if (page.drawingRun()) {
-            clearOrExitRun();
+            exitSiteMode();
             return;
         }
         if (page.hasSelection()) {
