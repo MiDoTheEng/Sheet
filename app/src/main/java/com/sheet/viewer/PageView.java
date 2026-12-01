@@ -741,6 +741,14 @@ final class PageView extends View {
             if (host != null) host.onTapItem(hit);
             return;
         }
+        Marks.Run hr = runAt(x, y);
+        if (hr != null) {
+            selected = null;
+            selRun = hr;
+            invalidate();
+            if (host != null) host.onTapItem(hr);
+            return;
+        }
         Marks.Stamp st = host != null ? host.makeSymbol() : null;
         if (st == null) return;
         float aspect = Mep.SYM_ASPECT[Math.max(0, Math.min(Mep.SYM_ASPECT.length - 1, st.sym))];
@@ -970,7 +978,23 @@ final class PageView extends View {
                         rubber = false;
                         commitRunPoint(rubX, rubY);
                     } else {
-                        addRunPoint(x, y); // a tap also adds a point
+                        // A tap on something already drawn opens it for editing;
+                        // a tap on empty drawing adds a point to the pipe.
+                        Marks.Stamp hs = stampAt(x, y);
+                        Marks.Run hr = hs == null ? runAt(x, y) : null;
+                        if (hs != null || hr != null) {
+                            selected = hs;
+                            selRun = hr;
+                            invalidate();
+                            if (host != null) host.onTapItem(hs != null ? hs : hr);
+                        } else {
+                            if (selected != null || selRun != null) {
+                                selected = null;
+                                selRun = null;
+                            }
+                            if (host != null) host.onTapItem(null);
+                            addRunPoint(x, y);
+                        }
                     }
                     rubAddedStart = false;
                     invalidate();

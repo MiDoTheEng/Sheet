@@ -1281,7 +1281,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             hideToolPanel();
         });
         ((LinearLayout.LayoutParams) del.getLayoutParams()).topMargin = Ui.dp(this, 14);
-        showToolPanel("edit", title, box, site);
+        showToolPanel("edit", title, box, true); // editing never closes the MEP panel
     }
 
     private void textEditor(LinearLayout box, final Marks.Stamp s) {
