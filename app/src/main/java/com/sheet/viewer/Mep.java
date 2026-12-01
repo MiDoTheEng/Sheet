@@ -628,6 +628,48 @@ final class Mep {
         }
     }
 
+    // ---- crisp text at any zoom ----
+
+    private static final android.graphics.Matrix TMP_M = new android.graphics.Matrix();
+    private static final float[] TMP_V = new float[9];
+
+    /**
+     * Draws text sized in page units so it stays sharp at every zoom: the letters are made at
+     * the size they really appear on screen (or in the saved picture), not made tiny and stretched.
+     */
+    static void crispText(Canvas c, String s, float x, float y, Paint p) {
+        float k;
+        synchronized (TMP_M) {
+            c.getMatrix(TMP_M);
+            TMP_M.getValues(TMP_V);
+            k = (float) Math.sqrt(Math.abs(TMP_V[0] * TMP_V[4] - TMP_V[1] * TMP_V[3]));
+        }
+        if (!(k > 0) || Math.abs(k - 1f) < 0.001f) {
+            c.drawText(s, x, y, p);
+            return;
+        }
+        float ts = p.getTextSize(), sw = p.getStrokeWidth();
+        c.save();
+        c.translate(x, y);
+        c.scale(1f / k, 1f / k);
+        p.setTextSize(ts * k);
+        p.setStrokeWidth(sw * k);
+        c.drawText(s, 0, 0, p);
+        p.setTextSize(ts);
+        p.setStrokeWidth(sw);
+        c.restore();
+    }
+
+    /** Text width measured at a large size and scaled, so tiny page-unit fonts measure exactly. */
+    static float measure(Paint p, String s) {
+        float ts = p.getTextSize();
+        if (ts <= 0) return 0;
+        p.setTextSize(100);
+        float w = p.measureText(s) * ts / 100f;
+        p.setTextSize(ts);
+        return w;
+    }
+
     private static void inner(Canvas c, String s, RectF r, int color, float frac) {
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -638,7 +680,7 @@ final class Mep {
         float tw = t.measureText(s) / 100f * size;
         if (tw > r.width() * 0.84f) size *= r.width() * 0.84f / tw;
         t.setTextSize(size);
-        c.drawText(s, r.centerX(), r.centerY() + size * 0.36f, t);
+        crispText(c, s, r.centerX(), r.centerY() + size * 0.36f, t);
     }
 
     // =====================================================================================
@@ -773,7 +815,7 @@ final class Mep {
 
     /** Width and height of a label, in the same units as th. */
     static float[] labelSize(String text, float th, int num) {
-        float w = text.isEmpty() ? 0 : labelPaint(th).measureText(text);
+        float w = text.isEmpty() ? 0 : measure(labelPaint(th), text);
         float h = th * 1.35f;
         if (num > 0) {
             float bd = th * 1.3f;
@@ -794,11 +836,11 @@ final class Mep {
             t.setStrokeWidth(th * 0.28f);
             t.setStrokeJoin(Paint.Join.ROUND);
             t.setColor(0xF2FFFFFF);
-            c.drawText(text, x, base, t);
+            crispText(c, text, x, base, t);
             t.setStyle(Paint.Style.FILL);
             t.setColor(color);
-            c.drawText(text, x, base, t);
-            x += t.measureText(text) + th * 0.35f;
+            crispText(c, text, x, base, t);
+            x += measure(t, text) + th * 0.35f;
         }
         if (num > 0) {
             float rr = th * 0.65f, cx = x + rr;
@@ -815,7 +857,7 @@ final class Mep {
             n.setColor(color);
             String s = String.valueOf(num);
             n.setTextSize(th * (s.length() > 2 ? 0.6f : 0.8f));
-            c.drawText(s, cx, n.getTextSize() * 0.36f, n);
+            crispText(c, s, cx, n.getTextSize() * 0.36f, n);
         }
     }
 

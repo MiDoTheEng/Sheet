@@ -255,7 +255,7 @@ final class Marks {
         }
 
         /** Natural width and height of a stamp. */
-        static float[] natural(Stamp s) {
+        static synchronized float[] natural(Stamp s) {
             if (s.kind == Stamp.TICK) {
                 return s.boxed ? new float[]{150f, 150f} : new float[]{120f, 120f};
             }
@@ -270,7 +270,7 @@ final class Marks {
             return new float[]{w, h};
         }
 
-        static void draw(Canvas c, Stamp s) {
+        static synchronized void draw(Canvas c, Stamp s) {
             if (s.kind == Stamp.TICK) {
                 if (s.boxed) {
                     line.setColor(s.tick == 1 ? GREEN : RED);
@@ -290,7 +290,7 @@ final class Marks {
             float top = (nat[1] - textH) / 2f;
             text.setColor(s.color);
             for (int i = 0; i < lines.length; i++) {
-                c.drawText(lines[i], (nat[0] - tickPart) / 2f, top + TS * 0.84f + i * LH, text);
+                Mep.crispText(c, lines[i], (nat[0] - tickPart) / 2f, top + TS * 0.84f + i * LH, text);
             }
             if (s.tick != 0) {
                 tick(c, s.tick, nat[0] - pad - TICKW, (nat[1] - TICKW) / 2f, TICKW);
