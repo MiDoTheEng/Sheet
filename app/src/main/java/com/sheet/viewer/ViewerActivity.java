@@ -1238,6 +1238,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private void hideToolPanel() {
         if (toolPanel == null) return;
         if ("edit".equals(curPanel) || "select".equals(curPanel)) flushEditRun();
+        if ("shape".equals(curPanel) && page.tool == PageView.SHAPE) {
+            curPanel = null;
+            setTool(PageView.HAND);
+        }
         if ("select".equals(curPanel) && page.tool == PageView.SELECT) {
             curPanel = null;
             setTool(PageView.HAND);
@@ -2445,22 +2449,18 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         box.addView(scrollRow(chipRow(THICK_NAMES, level[0], v -> {
             level[0] = v;
             Store.setShapeLevel(this, v);
+            page.shapeLw = thickness(v);
         })));
-        box.addView(dialogCaption("Tap a shape to place it (pen color)"));
-        String[] kinds = {"\u25AD   Rectangle", "\u25A1   Square", "\u2B2D   Oval", "\u25CB   Circle"};
-        for (int i = 0; i < kinds.length; i++) {
-            final int w = i;
-            panelRow(box, kinds[i], Ui.TEXT, v -> {
-                Marks.Stamp s = new Marks.Stamp();
-                s.kind = (w <= 1) ? Marks.Stamp.RECT : Marks.Stamp.OVAL;
-                s.color = page.penColor;
-                s.lw = thickness(level[0]);
-                boolean even = (w == 1 || w == 3);
-                page.place(s, even ? 1f : 1.6f, even ? 0.18f : 0.3f, 0.35f);
-                setTool(PageView.HAND);
-                marksChangedUi();
-            });
-        }
+        box.addView(dialogCaption("Pick a shape, then drag on the drawing to draw it (pen color)"));
+        String[] kinds = {"\u25AD Rect", "\u25A1 Square", "\u2B2D Oval", "\u25CB Circle"};
+        page.shapeKind = Math.max(0, Math.min(3, page.shapeKind));
+        page.shapeColor = page.penColor;
+        page.shapeLw = thickness(level[0]);
+        box.addView(scrollRow(chipRow(kinds, page.shapeKind, v -> {
+            page.shapeKind = v;
+            setTool(PageView.SHAPE);
+        })));
+        setTool(PageView.SHAPE);
         showToolPanel("shape", "Shape", box);
     }
 

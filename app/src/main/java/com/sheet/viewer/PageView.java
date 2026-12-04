@@ -77,12 +77,12 @@ final class PageView extends View {
         float scale, offX, offY, pageW, pageH, baseScale;
     }
 
-    static final int HAND = 0, PEN = 1, HI = 2, ERASER = 3, RUN = 4, SYMBOL = 5, DIM = 6, CAL = 7, SELECT = 8;
+    static final int HAND = 0, PEN = 1, HI = 2, ERASER = 3, RUN = 4, SYMBOL = 5, DIM = 6, CAL = 7, SELECT = 8, SHAPE = 9;
 
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
             G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13,
-            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16;
+            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -106,6 +106,25 @@ final class PageView extends View {
     private boolean pubValid;
 
     private ArrayList<Marks.Item> items;
+    /** Shape tool: 0 rectangle, 1 square, 2 oval, 3 circle; its colour and line width (page units, 0 = auto). */
+    int shapeKind;
+    int shapeColor = 0xFFE53935;
+    float shapeLw;
+    /** The shape being dragged out (screen pixels). */
+    private float shX0, shY0, shX1, shY1;
+
+    /** The dragged-out box, made square for squares and circles (screen pixels: l, t, r, b). */
+    private float[] shapeBox() {
+        float dx = shX1 - shX0, dy = shY1 - shY0;
+        if (shapeKind == 1 || shapeKind == 3) {
+            float side = Math.max(Math.abs(dx), Math.abs(dy));
+            dx = Math.signum(dx == 0 ? 1 : dx) * side;
+            dy = Math.signum(dy == 0 ? 1 : dy) * side;
+        }
+        float x2 = shX0 + dx, y2 = shY0 + dy;
+        return new float[]{Math.min(shX0, x2), Math.min(shY0, y2), Math.max(shX0, x2), Math.max(shY0, y2)};
+    }
+
     /** What the Select tool has picked on this page. */
     final ArrayList<Marks.Item> picked = new ArrayList<>();
     /** The selection box being dragged (screen pixels), and how far a group move has gone (page units). */
@@ -556,6 +575,19 @@ final class PageView extends View {
                 c.drawRect(tmpR, pickFill);
                 c.drawRect(tmpR, selLine);
             }
+        }
+        if (gesture == G_SHAPE && moved) {
+            float[] b = shapeBox();
+            boxPaint.setPathEffect(null);
+            boxPaint.setStyle(Paint.Style.STROKE);
+            boxPaint.setColor(penColor);
+            float lwPx = shapeLw > 0 ? shapeLw * scale
+                    : Math.max(1.2f * scale, Math.min(b[2] - b[0], b[3] - b[1]) * 0.05f);
+            boxPaint.setStrokeWidth(Math.max(1f, lwPx));
+            tmpR.set(b[0], b[1], b[2], b[3]);
+            if (shapeKind <= 1) c.drawRect(tmpR, boxPaint);
+            else c.drawOval(tmpR, boxPaint);
+            boxPaint.setStrokeWidth(Ui.dp(getContext(), 1.5f));
         }
         if (gesture == G_BOX && moved) {
             boolean crossing = boxX1 < boxX0;
@@ -1852,9 +1884,10 @@ final class PageView extends View {
         }
         // Once a pen has been used, the pen draws and fingers move / zoom / turn pages.
         if (penSeen && !downIsPen && (tool == RUN || tool == DIM || tool == CAL || tool == PEN
-                || tool == HI || tool == ERASER)) {
+                || tool == HI || tool == ERASER || tool == SHAPE)) {
             return G_NAV;
         }
+        if (tool == SHAPE) return G_SHAPE;
         if (tool == RUN) return G_RUN_DRAG;
         if (tool == DIM || tool == CAL) return G_DIM_DRAG;
         if (tool == PEN || tool == HI) return G_DRAW;
@@ -2073,6 +2106,40 @@ final class PageView extends View {
         }
 
         switch (gesture) {
+            case G_SHAPE:
+                if (a == MotionEvent.ACTION_DOWN) {
+                    shX0 = shX1 = x;
+                    shY0 = shY1 = y;
+                } else if (a == MotionEvent.ACTION_MOVE) {
+                    if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    moved = true;
+                    shX1 = x;
+                    shY1 = y;
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP) {
+                    if (moved) {
+                        shX1 = x;
+                        shY1 = y;
+                        float[] b = shapeBox();
+                        float minPx = Ui.dp(getContext(), 6);
+                        if (b[2] - b[0] >= minPx && b[3] - b[1] >= minPx) {
+                            Marks.Stamp s = new Marks.Stamp();
+                            s.kind = shapeKind <= 1 ? Marks.Stamp.RECT : Marks.Stamp.OVAL;
+                            s.color = penColor;
+                            s.lw = shapeLw;
+                            s.rect.set((b[0] - offX) / scale, (b[1] - offY) / scale,
+                                    (b[2] - offX) / scale, (b[3] - offY) / scale);
+                            marks.add(pageIndex, s);
+                            if (host != null) host.onMarksChanged();
+                        }
+                    }
+                    moved = false;
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_CANCEL) {
+                    moved = false;
+                    invalidate();
+                }
+                break;
             case G_BOX:
                 if (a == MotionEvent.ACTION_DOWN) {
                     boxX0 = boxX1 = x;
