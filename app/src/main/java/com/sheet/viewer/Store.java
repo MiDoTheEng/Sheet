@@ -170,6 +170,15 @@ final class Store {
         p(c).edit().putInt("shapeLevel", v).apply();
     }
 
+    /** Dimensions in metres (true) or millimetres (false). */
+    static boolean dimMetres(Context c) {
+        return p(c).getBoolean("dimMetres", false);
+    }
+
+    static void setDimMetres(Context c, boolean v) {
+        p(c).edit().putBoolean("dimMetres", v).apply();
+    }
+
     static int dateFormat(Context c) {
         return p(c).getInt("dateFormat", 0);
     }

@@ -87,6 +87,69 @@ final class Mep {
     static final float[] SYM_ASPECT = {0.7f, 1.3f, 1.8f, 1f, 1f, 1f, 2.8f, 1.8f, 1f, 1.6f, 1f, 1f,
             1.6f, 1f, 2f, 1f, 1.0f, 1.0f, 2.1f, 0.75f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.0f, 2.2f, 4.0f, 2.0f, 1.9f, 1.6f, 4.0f, 1.0f, 1.0f, 1.6f, 1.6f, 1.6f, 1.0f, 1.0f, 1.6f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.6f, 1.5f, 1.0f, 1.0f, 2.4f, 1.4f, 1.15f, 1.6f, 1.6f, 1.0f};
 
+    /**
+     * What the "+" on a fixture/equipment draws: a pipe system (0..99), a duct system (100 + n),
+     * or -1 for items that take no pipe (detectors, sockets...).
+     */
+    private static final int[] CONNECT = {
+            2, 0, 0, 0, 2, 1,                 // WC, basin, sink, shower, floor drain, water heater
+            10, 11, 100, 101, 103, -1,        // split AC, FCU/AHU, diffuser, return grille, exhaust fan, thermostat
+            0, 0, -1, -1,                     // valve, pump, panel, light
+            2, 2, 2, 0, 0, 2, 2, 2, 0, 0,     // floor trap, urinal, bathtub, bidet, hose tap, clean out, manhole, gully, meter, tank
+            11, 100, 10, 10, 11, 11,          // cassette, ducted, wall, floor-standing, VRF outdoor, branch joint
+            100, 100, 103, 102, 100, 100,     // slot diff, round diff, exhaust grille, fresh air, vol damper, fire damper
+            7, 7, 7, 7, -1, -1, -1, -1, -1, 7, 7, // sprinklers x3, hose reel, extinguisher, smoke, heat, call point, bell, ACV, FDC
+            -1, -1, -1, -1, -1, -1, -1,       // socket, switch, emergency light, exit, isolator, data, CCTV
+            0, 0                              // check valve, gauge
+    };
+
+    static int connectOf(int sym) {
+        return sym >= 0 && sym < CONNECT.length ? CONNECT[sym] : -1;
+    }
+
+    // ---- dimensions ----
+
+    /** Where a dimension's text goes: {centre x, centre y, angle, width, height}. */
+    static float[] dimLabelPos(Marks.Dim d, String text) {
+        float ang = (float) Math.atan2(d.y2 - d.y1, d.x2 - d.x1);
+        if (ang > Math.PI / 2 + 0.01) ang -= (float) Math.PI;
+        else if (ang < -Math.PI / 2 - 0.01) ang += (float) Math.PI;
+        float[] sz = labelSize(text, d.th, 0);
+        float off = sz[1] / 2 + d.th * 0.25f;
+        float nx = (float) Math.sin(ang), ny = (float) -Math.cos(ang);
+        return new float[]{(d.x1 + d.x2) / 2 + nx * off, (d.y1 + d.y2) / 2 + ny * off, ang, sz[0], sz[1]};
+    }
+
+    /** The line with slanted end ticks and short end bars, plus its text. */
+    static void drawDim(Canvas c, Marks.Dim d, String text, boolean withText) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(d.color);
+        p.setStrokeWidth(d.th * 0.09f);
+        c.drawLine(d.x1, d.y1, d.x2, d.y2, p);
+        float len = d.lengthPage();
+        if (len > 0) {
+            float ux = (d.x2 - d.x1) / len, uy = (d.y2 - d.y1) / len, nx = -uy, ny = ux;
+            float t = d.th * 0.45f, e = d.th * 0.6f;
+            for (int i = 0; i < 2; i++) {
+                float x = i == 0 ? d.x1 : d.x2, y = i == 0 ? d.y1 : d.y2;
+                p.setStrokeWidth(d.th * 0.14f);
+                c.drawLine(x - (ux + nx) * t, y - (uy + ny) * t, x + (ux + nx) * t, y + (uy + ny) * t, p);
+                p.setStrokeWidth(d.th * 0.09f);
+                c.drawLine(x - nx * e, y - ny * e, x + nx * e, y + ny * e, p);
+            }
+        }
+        if (withText && !text.isEmpty()) {
+            float[] lp = dimLabelPos(d, text);
+            c.save();
+            c.translate(lp[0], lp[1]);
+            c.rotate((float) Math.toDegrees(lp[2]));
+            drawLabel(c, text, d.color, d.th, 0);
+            c.restore();
+        }
+    }
+
     static int symColor(int sym) {
         return GROUP_COLOR[SYM_GROUP[Math.max(0, Math.min(SYM_GROUP.length - 1, sym))]];
     }
@@ -918,6 +981,15 @@ final class Mep {
         return SYM_NAMES[Math.max(0, Math.min(SYM_NAMES.length - 1, s.sym))];
     }
 
+    /** "\nL 12.40 m" for a pipe/duct on a page with a scale, else "". */
+    static String lengthOf(Marks.Item it, Marks marks, int page, boolean metres) {
+        if (!(it instanceof Marks.Run) || marks == null) return "";
+        float mm = marks.scaleOf(page);
+        if (mm <= 0) return "";
+        String s = Marks.fmtLen(((Marks.Run) it).lengthPage() * mm, metres);
+        return "\nL " + s + (metres ? "" : " mm");
+    }
+
     static String sizeOf(Marks.Item it) {
         return it instanceof Marks.Run ? ((Marks.Run) it).size : ((Marks.Stamp) it).size;
     }
@@ -936,7 +1008,7 @@ final class Mep {
 
     /** One A4 picture per page of the schedule (1240 x 1754 px, 150 dpi). */
     static ArrayList<Bitmap> schedulePages(ArrayList<Object[]> items, String fileName,
-                                           boolean multiPage) {
+                                           boolean multiPage, Marks marks, boolean metres) {
         final int W = 1240, H = 1754, M = 80;
         final int[] colX = {M, M + 70, M + 150, M + 450, M + 610, M + 770};
         final int[] colW = {64, 74, 290, 150, 150, W - M - (M + 770)};
@@ -983,7 +1055,7 @@ final class Mep {
             Marks.Item it = (Marks.Item) row[1];
             int num = (Integer) row[2];
             String[] cells = {num > 0 ? String.valueOf(num) : "", multiPage ? String.valueOf((Integer) row[0] + 1) : "",
-                    describe(it), sizeOf(it), tagOf(it), noteOf(it)};
+                    describe(it), sizeOf(it) + lengthOf(it, marks, (Integer) row[0], metres), tagOf(it), noteOf(it)};
             StaticLayout[] ls = new StaticLayout[cells.length];
             int rowH = 0;
             for (int k = 0; k < cells.length; k++) {

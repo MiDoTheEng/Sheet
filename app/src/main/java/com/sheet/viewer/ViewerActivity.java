@@ -47,7 +47,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private DxfDoc cad; // set when the file is a CAD drawing
     private LinearLayout runBar;
     private TextView runTitle, runInfo, runDone;
-    private ToolButton bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo;
+    private ToolButton bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim;
     private FrameLayout busy;
     private int barPos;
     private boolean barVertical;
@@ -235,6 +235,16 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             if ("shape".equals(curPanel)) hideToolPanel();
             else shapeMenu();
         });
+        bDim = tool(bar, ToolButton.DIM, "Dim", v -> {
+            if (page.tool == PageView.DIM && "dim".equals(curPanel)) {
+                hideToolPanel();
+                setTool(PageView.HAND);
+            } else {
+                setTool(PageView.DIM);
+                bDim.setOn(true);
+                dimPanel();
+            }
+        });
         bUndo = tool(bar, ToolButton.UNDO, "Undo", v -> {
             int p = marks.undo();
             if (p == pageIndex) page.refresh();
@@ -286,6 +296,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         bPen.setOn(t == PageView.PEN);
         bHi.setOn(t == PageView.HI);
         bEraser.setOn(t == PageView.ERASER);
+        if (bDim != null) bDim.setOn(t == PageView.DIM || t == PageView.CAL);
     }
 
     private void marksChangedUi() {
@@ -1164,6 +1175,121 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         editPanel(it);
     }
 
+    // ---- dimensions and drawing scale ----
+
+    @Override
+    public String dimText(Marks.Dim d) {
+        if (!d.text.trim().isEmpty()) return d.text.trim();
+        float mm = marks.scaleOf(pageIndex);
+        if (mm <= 0) return "set scale";
+        return Marks.fmtLen(d.lengthPage() * mm, Store.dimMetres(this));
+    }
+
+    /** A length on this page, in real units, or null when the page has no scale. */
+    private String realLength(float pageLen) {
+        float mm = marks.scaleOf(pageIndex);
+        return mm <= 0 ? null : Marks.fmtLen(pageLen * mm, Store.dimMetres(this)) + (Store.dimMetres(this) ? "" : " mm");
+    }
+
+    /** "1:100" style description of this page's scale (PDF pages, which are in points). */
+    private String scaleText() {
+        float mm = marks.scaleOf(pageIndex);
+        if (mm <= 0) return "Not set";
+        if (cad != null) return "Set (" + Marks.fmtLen(1000 / mm, false) + " page units per metre)";
+        float n = mm / (25.4f / 72f);
+        return "1:" + Math.round(n) + " (on this page size)";
+    }
+
+    private void dimPanel() {
+        LinearLayout box = panelBox();
+        box.addView(dialogCaption("Scale of this page: " + scaleText()));
+        panelRow(box, "\u21D4  Calibrate: drag along a known length", Ui.ACCENT, v -> {
+            setTool(PageView.CAL);
+            bDim.setOn(true);
+            Ui.toast(this, "Drag along a length you know (e.g. a grid dimension)");
+        });
+        if (cad == null) {
+            box.addView(dialogCaption("Or the paper scale of this drawing"));
+            final int[] scales = {10, 20, 25, 50, 75, 100, 125, 200, 250, 500, 1000};
+            String[] names = new String[scales.length];
+            for (int i = 0; i < scales.length; i++) names[i] = "1:" + scales[i];
+            box.addView(scrollRow(chipRow(names, -1, v -> {
+                marks.setScale(pageIndex, scales[v] * 25.4f / 72f);
+                page.refresh();
+                dimPanel();
+            })));
+        } else {
+            box.addView(dialogCaption("Or the units the drawing was drawn in"));
+            box.addView(chipRow(new String[]{"Millimetres", "Centimetres", "Metres"}, -1, v -> {
+                float per = v == 0 ? 1 : v == 1 ? 10 : 1000;
+                marks.setScale(pageIndex, cad.drawUnitsPerPageUnit * per);
+                page.refresh();
+                dimPanel();
+            }));
+        }
+        box.addView(dialogCaption("Show lengths in"));
+        box.addView(chipRow(new String[]{"mm", "m"}, Store.dimMetres(this) ? 1 : 0, v -> {
+            Store.setDimMetres(this, v == 1);
+            page.refresh();
+        }));
+        box.addView(dialogCaption("Drag between two points to add a dimension. Tap one to edit it."));
+        showToolPanel("dim", "Dimension & scale", box);
+    }
+
+    @Override
+    public void onCalibrate(final float pageLen) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 20);
+        box.setPadding(p, Ui.dp(this, 4), p, 0);
+        final EditText len = new EditText(this);
+        len.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        len.setHint("e.g. 5000");
+        box.addView(len);
+        final int[] unit = {0};
+        box.addView(chipRow(new String[]{"mm", "cm", "m"}, 0, v -> unit[0] = v));
+        new AlertDialog.Builder(this).setTitle("Real length of the line you drew").setView(box)
+                .setPositiveButton("Set scale", (d, w) -> {
+                    try {
+                        float v = Float.parseFloat(len.getText().toString().trim().replace(',', '.'));
+                        float mm = v * (unit[0] == 0 ? 1 : unit[0] == 1 ? 10 : 1000);
+                        if (mm > 0 && pageLen > 0) {
+                            marks.setScale(pageIndex, mm / pageLen);
+                            Ui.toast(this, "Scale set: " + scaleText());
+                        }
+                    } catch (Exception e) {
+                        Ui.toast(this, "Type the length as a number");
+                    }
+                    setTool(PageView.DIM);
+                    bDim.setOn(true);
+                    page.refresh();
+                    dimPanel();
+                })
+                .setNegativeButton("Cancel", (d, w) -> {
+                    setTool(PageView.DIM);
+                    bDim.setOn(true);
+                })
+                .show();
+    }
+
+    @Override
+    public Marks.Run newConnectedRun(Marks.Stamp from) {
+        int c = Mep.connectOf(from.sym);
+        if (c < 0) return null;
+        Marks.Run r = new Marks.Run();
+        r.kind = c >= 100 ? Marks.Run.DUCT : Marks.Run.PIPE;
+        r.sys = c >= 100 ? c - 100 : c;
+        r.size = presetFor(r.kind, r.sys);
+        r.w = Ui.dp(this, r.kind == Marks.Run.DUCT ? 16 : 3.5f) / page.viewScale();
+        r.th = Ui.dp(this, 11) / page.viewScale();
+        return r;
+    }
+
+    @Override
+    public void onPlusTap() {
+        Ui.toast(this, "Drag the + out to draw a pipe or duct from this item");
+    }
+
     // ---- editing anything already on the page (opened by tapping it) ----
 
     private interface TextChange {
@@ -1211,7 +1337,23 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         LinearLayout box = panelBox();
         String title = "Edit";
         boolean site = Marks.isSite(it);
-        if (site) {
+        if (it instanceof Marks.Dim) {
+            final Marks.Dim d = (Marks.Dim) it;
+            title = "Dimension";
+            String real = realLength(d.lengthPage());
+            box.addView(dialogCaption(real != null ? "Measured: " + real
+                    : "Set the page scale (Dim button) to see the real length"));
+            box.addView(dialogCaption("Text (leave empty to show the measured length)"));
+            liveField(box, d.text, "e.g. 4250 or \u00B1 3.20 m", false, t -> {
+                d.text = t;
+                changed(d);
+            });
+            box.addView(dialogCaption("Color"));
+            box.addView(colorRow(d.color, c -> {
+                d.color = c;
+                changed(d);
+            }, false));
+        } else if (site) {
             title = siteEditor(box, it);
         } else if (it instanceof Marks.Stamp) {
             final Marks.Stamp s = (Marks.Stamp) it;
@@ -1367,6 +1509,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 changed(r);
                 fillSizeChips(sizeChips, sizeField[0], Mep.sizesFor(r.kind, r.sys));
             })));
+        }
+        if (isRun) {
+            String real = realLength(r.lengthPage());
+            if (real != null) box.addView(dialogCaption("Length: " + real));
         }
         box.addView(dialogCaption("Size"));
         sizeField[0] = liveField(box, isRun ? r.size : s.size,
@@ -2102,7 +2248,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private void saveMarks() {
         try {
-            if (marks.isEmpty()) {
+            if (marks.isEmpty() && !marks.hasScales()) {
                 marksFile().delete();
                 return;
             }

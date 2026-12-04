@@ -78,11 +78,13 @@ final class Exporter {
     }
 
     /** Adds "Site notes" pages listing every pipe, duct, fixture and piece of equipment. */
+    private static boolean metresPref;
+
     private static void addSchedule(PDDocument doc, Marks marks, String title) throws Exception {
         ArrayList<Object[]> items = marks.siteItems();
         if (items.isEmpty()) return;
         boolean multi = doc.getNumberOfPages() > 1;
-        for (Bitmap b : Mep.schedulePages(items, title, multi)) {
+        for (Bitmap b : Mep.schedulePages(items, title, multi, marks, metresPref)) {
             PDPage pg = new PDPage(PDRectangle.A4);
             doc.addPage(pg);
             PDImageXObject img = LosslessFactory.createFromImage(doc, b);
@@ -157,6 +159,45 @@ final class Exporter {
         cs.closePath();
     }
 
+    private static String dimLabel(Context ctx, Marks marks, int page, Marks.Dim d) {
+        if (!d.text.trim().isEmpty()) return d.text.trim();
+        float mm = marks.scaleOf(page);
+        return mm <= 0 ? "" : Marks.fmtLen(d.lengthPage() * mm, Store.dimMetres(ctx));
+    }
+
+    /** A dimension: real vector lines, with its text as a picture. */
+    private static void dim(PDDocument doc, PDPageContentStream cs, Marks.Dim d, String text) throws Exception {
+        float len = d.lengthPage();
+        if (len <= 0) return;
+        cs.saveGraphicsState();
+        rgb(cs, d.color, true);
+        cs.setLineCapStyle(1);
+        cs.setLineWidth(d.th * 0.09f);
+        cs.moveTo(d.x1, d.y1);
+        cs.lineTo(d.x2, d.y2);
+        float ux = (d.x2 - d.x1) / len, uy = (d.y2 - d.y1) / len, nx = -uy, ny = ux;
+        float t = d.th * 0.45f, e = d.th * 0.6f;
+        for (int i = 0; i < 2; i++) {
+            float x = i == 0 ? d.x1 : d.x2, y = i == 0 ? d.y1 : d.y2;
+            cs.moveTo(x - nx * e, y - ny * e);
+            cs.lineTo(x + nx * e, y + ny * e);
+        }
+        cs.stroke();
+        cs.setLineWidth(d.th * 0.14f);
+        for (int i = 0; i < 2; i++) {
+            float x = i == 0 ? d.x1 : d.x2, y = i == 0 ? d.y1 : d.y2;
+            cs.moveTo(x - (ux + nx) * t, y - (uy + ny) * t);
+            cs.lineTo(x + (ux + nx) * t, y + (uy + ny) * t);
+        }
+        cs.stroke();
+        cs.restoreGraphicsState();
+        if (!text.isEmpty()) {
+            float[] lp = Mep.dimLabelPos(d, text);
+            image(doc, cs, Mep.labelBitmap(text, d.color, d.th, 0, new float[]{lp[3], lp[4]}),
+                    lp[0], lp[1], lp[2], lp[3], lp[4]);
+        }
+    }
+
     /** A fixture or piece of equipment, with its tag/size label under it. */
     private static void sym(PDDocument doc, PDPageContentStream cs, Marks.Stamp s, int num) throws Exception {
         image(doc, cs, Mep.symbolBitmap(s), s.rect.centerX(), s.rect.centerY(), 0,
@@ -169,6 +210,7 @@ final class Exporter {
     }
 
     private static void applyMarks(Context ctx, PDDocument doc, Marks marks) throws Exception {
+        metresPref = Store.dimMetres(ctx);
         {
             PDImageXObject sig = null;
             int num = 0; // note numbers run through the whole file, as on screen
@@ -205,6 +247,8 @@ final class Exporter {
                         int n = Marks.hasNote(it) ? ++num : 0;
                         if (it instanceof Marks.Stroke) {
                             stroke(cs, (Marks.Stroke) it);
+                        } else if (it instanceof Marks.Dim) {
+                            dim(doc, cs, (Marks.Dim) it, dimLabel(ctx, marks, index, (Marks.Dim) it));
                         } else if (it instanceof Marks.Run) {
                             run(doc, cs, (Marks.Run) it, n);
                         } else {

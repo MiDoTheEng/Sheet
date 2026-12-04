@@ -56,6 +56,8 @@ final class DxfDoc {
     volatile boolean mono;
     boolean truncated;
     boolean paperOnly;
+    /** Drawing units per page unit. */
+    float drawUnitsPerPageUnit = 1;
 
     private float cellW, cellH;
     private Batch[][] cells;
@@ -1916,6 +1918,7 @@ final class DxfDoc {
                 maxY += ex;
             }
             final float K = (float) kk, X0 = (float) minX, Y1 = (float) maxY;
+            d.drawUnitsPerPageUnit = (float) (1.0 / kk);
             d.pageW = (float) ((maxX - minX) * kk);
             d.pageH = (float) ((maxY - minY) * kk);
             float pw = d.pageW, ph = d.pageH;

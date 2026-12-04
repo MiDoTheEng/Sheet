@@ -48,6 +48,18 @@ final class PageView extends View {
 
         /** A new fixture/equipment stamp of the kind chosen in the MEP bar (or null). */
         Marks.Stamp makeSymbol();
+
+        /** The text a dimension shows (its real length, or a prompt to set the scale). */
+        String dimText(Marks.Dim d);
+
+        /** A calibration line was drawn: ask for its real length. */
+        void onCalibrate(float pageLength);
+
+        /** A new pipe/duct (system, size, widths set) drawn out of a fixture's "+". */
+        Marks.Run newConnectedRun(Marks.Stamp from);
+
+        /** The "+" was tapped instead of dragged. */
+        void onPlusTap();
     }
 
     /** What the render thread needs to know about the view. */
@@ -56,11 +68,11 @@ final class PageView extends View {
         float scale, offX, offY, pageW, pageH, baseScale;
     }
 
-    static final int HAND = 0, PEN = 1, HI = 2, ERASER = 3, RUN = 4, SYMBOL = 5;
+    static final int HAND = 0, PEN = 1, HI = 2, ERASER = 3, RUN = 4, SYMBOL = 5, DIM = 6, CAL = 7;
 
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
-            G_RUN_DRAG = 10, G_ROTATE = 11;
+            G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -88,6 +100,10 @@ final class PageView extends View {
     private Marks.Stamp selected;
     /** The pipe or duct being drawn point by point, and a selected one. */
     private Marks.Run draft, selRun;
+    private Marks.Dim selDim;
+    /** A dimension / calibration line or a "+" pipe being dragged out (page units). */
+    private boolean lineDrag;
+    private float lsx, lsy, lex, ley;
     private float downX, downY;
     private long downT;
     /** This touch already turned the page (so a slow swipe isn't counted twice). */
@@ -216,12 +232,12 @@ final class PageView extends View {
                 if (tool == RUN || tool == SYMBOL) return true;
                 Marks.Stamp hit = stampAt(e.getX(), e.getY());
                 Marks.Run r = hit == null ? runAt(e.getX(), e.getY()) : null;
-                if (hit != selected || r != selRun) {
-                    selected = hit;
-                    selRun = r;
-                    invalidate();
-                }
-                if (host != null) host.onTapItem(hit != null ? hit : r);
+                Marks.Dim dm = hit == null && r == null ? dimAt(e.getX(), e.getY()) : null;
+                selected = hit;
+                selRun = r;
+                selDim = dm;
+                invalidate();
+                if (host != null) host.onTapItem(hit != null ? hit : r != null ? r : dm);
                 return true;
             }
         });
@@ -459,6 +475,31 @@ final class PageView extends View {
         }
         c.restore();
 
+        if (lineDrag) {
+            if (tool == DIM || tool == CAL) {
+                Marks.Dim pv = new Marks.Dim();
+                pv.x1 = lsx;
+                pv.y1 = lsy;
+                pv.x2 = lex;
+                pv.y2 = ley;
+                pv.th = Ui.dp(getContext(), 11) / scale;
+                if (tool == CAL) pv.color = 0xFFE53935;
+                c.save();
+                c.translate(offX, offY);
+                c.scale(scale, scale);
+                Mep.drawDim(c, pv, tool == CAL ? "known length" : (host != null ? host.dimText(pv) : ""), true);
+                c.restore();
+            } else {
+                ink.setXfermode(null);
+                ink.setColor(0xB000A86B);
+                ink.setStrokeWidth(Ui.dp(getContext(), 3.5f));
+                c.drawLine(offX + lsx * scale, offY + lsy * scale, offX + lex * scale, offY + ley * scale, ink);
+            }
+        }
+        if (selDim != null) {
+            c.drawLine(offX + selDim.x1 * scale, offY + selDim.y1 * scale,
+                    offX + selDim.x2 * scale, offY + selDim.y2 * scale, selLine);
+        }
         if (selRun != null && selRun.points() >= 2) {
             android.graphics.Path sp = new android.graphics.Path();
             sp.moveTo(offX + selRun.pts[0] * scale, offY + selRun.pts[1] * scale);
@@ -500,11 +541,22 @@ final class PageView extends View {
             handle.setColor(Ui.ACCENT);
             c.drawCircle(br[0], br[1], handleR, handle);
             c.drawLine(br[0] - k, br[1] - k, br[0] + k, br[1] + k, handleMark);
+            float[] ph = plusHandle(selected);
+            if (ph != null) {
+                handle.setColor(0xFF00A86B);
+                c.drawCircle(ph[0], ph[1], handleR * 1.1f, handle);
+                float pk = handleR * 0.55f;
+                c.drawLine(ph[0] - pk, ph[1], ph[0] + pk, ph[1], handleMark);
+                c.drawLine(ph[0], ph[1] - pk, ph[0], ph[1] + pk, handleMark);
+            }
         }
     }
 
     private void drawItem(Canvas c, Marks.Item it, int num) {
-        if (it instanceof Marks.Run) {
+        if (it instanceof Marks.Dim) {
+            Marks.Dim d = (Marks.Dim) it;
+            Mep.drawDim(c, d, host != null ? host.dimText(d) : "", true);
+        } else if (it instanceof Marks.Run) {
             Mep.drawRun(c, (Marks.Run) it, num);
         } else if (it instanceof Marks.Stroke) {
             Marks.Stroke s = (Marks.Stroke) it;
@@ -570,6 +622,80 @@ final class PageView extends View {
         double a = Math.toRadians(-s.rot);
         float c = (float) Math.cos(a), n = (float) Math.sin(a);
         return new float[]{cx + dx * c - dy * n, cy + dx * n + dy * c};
+    }
+
+    /** Where the "+" sits on a fixture that takes a pipe or duct (null if it takes none). */
+    private float[] plusHandle(Marks.Stamp s) {
+        if (s == null || s.kind != Marks.Stamp.SYM || Mep.connectOf(s.sym) < 0) return null;
+        return stampPt(s, s.rect.right + Ui.dp(getContext(), 24) / scale, s.rect.centerY());
+    }
+
+    /** The point on a fixture's outline facing (fx, fy), so a new pipe starts at its edge. */
+    private float[] edgePoint(Marks.Stamp s, float fx, float fy) {
+        float cx = s.rect.centerX(), cy = s.rect.centerY();
+        double a = Math.toRadians(-s.rot);
+        float c = (float) Math.cos(a), n = (float) Math.sin(a);
+        float dx = (fx - cx) * c - (fy - cy) * n, dy = (fx - cx) * n + (fy - cy) * c;
+        float hw = s.rect.width() / 2, hh = s.rect.height() / 2;
+        float t = Math.min(dx == 0 ? Float.MAX_VALUE : hw / Math.abs(dx), dy == 0 ? Float.MAX_VALUE : hh / Math.abs(dy));
+        if (t == Float.MAX_VALUE) return new float[]{cx, cy};
+        float lx = dx * t, ly = dy * t;
+        double b = Math.toRadians(s.rot);
+        float cb = (float) Math.cos(b), nb = (float) Math.sin(b);
+        return new float[]{cx + lx * cb - ly * nb, cy + lx * nb + ly * cb};
+    }
+
+    /** Snaps a screen point to pipe/dimension ends, else to straight/45 degree from (sx, sy). */
+    private float[] snapLine(float x, float y, boolean fromStart, float sx, float sy) {
+        float px = Math.max(0, Math.min(pageW, (x - offX) / scale));
+        float py = Math.max(0, Math.min(pageH, (y - offY) / scale));
+        float best = Ui.dp(getContext(), 18) / scale;
+        boolean snapped = false;
+        if (items != null) {
+            for (Marks.Item it : items) {
+                float[] pts;
+                int n;
+                if (it instanceof Marks.Run) {
+                    pts = ((Marks.Run) it).pts;
+                    n = ((Marks.Run) it).n;
+                } else if (it instanceof Marks.Dim) {
+                    Marks.Dim d = (Marks.Dim) it;
+                    pts = new float[]{d.x1, d.y1, d.x2, d.y2};
+                    n = 4;
+                } else continue;
+                for (int i = 0; i + 1 < n; i += 2) {
+                    float d = (float) Math.hypot(pts[i] - px, pts[i + 1] - py);
+                    if (d < best) {
+                        best = d;
+                        px = pts[i];
+                        py = pts[i + 1];
+                        snapped = true;
+                    }
+                }
+            }
+        }
+        if (!snapped && fromStart) {
+            float dx = px - sx, dy = py - sy, len = (float) Math.hypot(dx, dy);
+            if (len > 0) {
+                double a = Math.atan2(dy, dx), step = Math.PI / 4, sa = Math.round(a / step) * step;
+                if (Math.abs(a - sa) < Math.toRadians(8)) {
+                    px = sx + (float) (Math.cos(sa) * len);
+                    py = sy + (float) (Math.sin(sa) * len);
+                }
+            }
+        }
+        return new float[]{px, py};
+    }
+
+    private Marks.Dim dimAt(float x, float y) {
+        if (items == null) return null;
+        float px = (x - offX) / scale, py = (y - offY) / scale;
+        float tol = Ui.dp(getContext(), 16) / scale;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Marks.Item it = items.get(i);
+            if (it instanceof Marks.Dim && ((Marks.Dim) it).near(px, py, tol)) return (Marks.Dim) it;
+        }
+        return null;
     }
 
     private float[] rotHandle(Marks.Stamp s) {
@@ -873,13 +999,14 @@ final class PageView extends View {
     }
 
     boolean hasSelection() {
-        return selected != null || selRun != null;
+        return selected != null || selRun != null || selDim != null;
     }
 
     void deselect() {
-        if (selected != null || selRun != null) {
+        if (selected != null || selRun != null || selDim != null) {
             selected = null;
             selRun = null;
+            selDim = null;
             invalidate();
         }
     }
@@ -900,6 +1027,7 @@ final class PageView extends View {
     void refresh() {
         if (selected != null && (items == null || !items.contains(selected))) selected = null;
         if (selRun != null && (items == null || !items.contains(selRun))) selRun = null;
+        if (selDim != null && (items == null || !items.contains(selDim))) selDim = null;
         invalidate();
     }
 
@@ -910,6 +1038,8 @@ final class PageView extends View {
             RectF r = selected.rect;
             float[] tl = stampPt(selected, r.left, r.top), br = stampPt(selected, r.right, r.bottom);
             float[] rh = rotHandle(selected);
+            float[] ph = plusHandle(selected);
+            if (ph != null && Math.hypot(x - ph[0], y - ph[1]) <= hitR * 1.2f) return G_PLUS;
             if (Math.hypot(x - rh[0], y - rh[1]) <= hitR) return G_ROTATE;
             if (Math.hypot(x - tl[0], y - tl[1]) <= hitR) return G_DELETE;
             if (Math.hypot(x - br[0], y - br[1]) <= hitR) {
@@ -933,6 +1063,7 @@ final class PageView extends View {
             }
         }
         if (tool == RUN) return G_RUN_DRAG;
+        if (tool == DIM || tool == CAL) return G_DIM_DRAG;
         if (tool == PEN || tool == HI) return G_DRAW;
         if (tool == ERASER) return G_ERASE;
         return G_NAV;
@@ -956,7 +1087,9 @@ final class PageView extends View {
         for (int i = items.size() - 1; i >= 0; i--) {
             Marks.Item it = items.get(i);
             if ((it instanceof Marks.Stroke && ((Marks.Stroke) it).near(px, py, r))
-                    || (it instanceof Marks.Run && ((Marks.Run) it).near(px, py, r))) {
+                    || (it instanceof Marks.Run && ((Marks.Run) it).near(px, py, r))
+                    || (it instanceof Marks.Dim && ((Marks.Dim) it).near(px, py, r))) {
+                if (it == selDim) selDim = null;
                 if (it == selRun) selRun = null;
                 marks.remove(pageIndex, it);
                 changed = true;
@@ -983,7 +1116,9 @@ final class PageView extends View {
             if (gesture == G_DRAW || gesture == G_ERASE) {
                 selected = null;
                 selRun = null;
+                selDim = null;
             }
+            lineDrag = false;
             downX = x;
             downY = y;
             downT = e.getEventTime();
@@ -1012,6 +1147,7 @@ final class PageView extends View {
                 host.onMarksChanged();
             }
             if (gesture == G_RUN_DRAG) cancelRubber();
+            lineDrag = false;
             cur = null;
             gesture = G_PINCH;
             invalidate();
@@ -1190,6 +1326,86 @@ final class PageView extends View {
                         symSizes.put(selected.sym, new float[]{selected.rect.width(), selected.rect.height()});
                     }
                     host.onMarksChanged();
+                }
+                break;
+            case G_DIM_DRAG:
+                if (a == MotionEvent.ACTION_MOVE) {
+                    if (!lineDrag && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    if (!lineDrag) {
+                        lineDrag = true;
+                        float[] s0 = snapLine(downX, downY, false, 0, 0);
+                        lsx = s0[0];
+                        lsy = s0[1];
+                    }
+                    float[] s1 = snapLine(x, y, true, lsx, lsy);
+                    lex = s1[0];
+                    ley = s1[1];
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP) {
+                    if (lineDrag) {
+                        lineDrag = false;
+                        float len = (float) Math.hypot(lex - lsx, ley - lsy);
+                        if (len > Ui.dp(getContext(), 6) / scale) {
+                            if (tool == CAL) {
+                                if (host != null) host.onCalibrate(len);
+                            } else {
+                                Marks.Dim d = new Marks.Dim();
+                                d.x1 = lsx;
+                                d.y1 = lsy;
+                                d.x2 = lex;
+                                d.y2 = ley;
+                                d.th = Ui.dp(getContext(), 11) / scale;
+                                marks.add(pageIndex, d);
+                                if (host != null) host.onMarksChanged();
+                            }
+                        }
+                        invalidate();
+                    } else {
+                        // A tap: open what's under the finger.
+                        Marks.Stamp hs = stampAt(x, y);
+                        Marks.Run hr = hs == null ? runAt(x, y) : null;
+                        Marks.Dim hd = hs == null && hr == null ? dimAt(x, y) : null;
+                        selected = hs;
+                        selRun = hr;
+                        selDim = hd;
+                        invalidate();
+                        if (host != null) host.onTapItem(hs != null ? hs : hr != null ? hr : hd);
+                    }
+                } else if (a == MotionEvent.ACTION_CANCEL) {
+                    lineDrag = false;
+                    invalidate();
+                }
+                break;
+            case G_PLUS:
+                if (a == MotionEvent.ACTION_MOVE && selected != null) {
+                    if (!lineDrag && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    lineDrag = true;
+                    float fx = (x - offX) / scale, fy = (y - offY) / scale;
+                    float[] st = edgePoint(selected, fx, fy);
+                    lsx = st[0];
+                    lsy = st[1];
+                    float[] en = snapLine(x, y, true, lsx, lsy);
+                    lex = en[0];
+                    ley = en[1];
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP && selected != null) {
+                    if (lineDrag) {
+                        lineDrag = false;
+                        Marks.Run r = host != null ? host.newConnectedRun(selected) : null;
+                        if (r != null && Math.hypot(lex - lsx, ley - lsy) > Ui.dp(getContext(), 6) / scale) {
+                            r.add(lsx, lsy);
+                            r.add(lex, ley);
+                            marks.add(pageIndex, r);
+                            selected = null;
+                            selRun = r;
+                            invalidate();
+                            host.onMarksChanged();
+                            host.onTapItem(r); // change system or size straight away
+                        }
+                        invalidate();
+                    } else if (host != null) {
+                        host.onPlusTap();
+                    }
                 }
                 break;
             case G_ROTATE:

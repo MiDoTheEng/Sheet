@@ -118,6 +118,12 @@ final class Marks {
             }
         }
 
+        float lengthPage() {
+            float l = 0;
+            for (int i = 2; i + 1 < n; i += 2) l += (float) Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+            return l;
+        }
+
         int color() {
             return kind == DUCT ? Mep.DUCT_COLOR[clampSys()] : Mep.PIPE_COLOR[clampSys()];
         }
@@ -153,6 +159,59 @@ final class Marks {
             }
             return false;
         }
+    }
+
+    /** A dimension between two points; shows the real length once the page has a scale. */
+    static final class Dim extends Item {
+        float x1, y1, x2, y2;
+        /** Text height, page units. */
+        float th;
+        int color = 0xFF1565C0;
+        /** Typed text instead of the measured length ("" = measured). */
+        String text = "";
+
+        float lengthPage() {
+            return (float) Math.hypot(x2 - x1, y2 - y1);
+        }
+
+        boolean near(float x, float y, float r) {
+            float dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
+            float t = len2 == 0 ? 0 : Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2));
+            return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy)) <= r + th;
+        }
+
+        void offset(float dx, float dy) {
+            x1 += dx;
+            y1 += dy;
+            x2 += dx;
+            y2 += dy;
+        }
+    }
+
+    // ---- drawing scale, per page: real millimetres per page unit (0 = not set) ----
+
+    private final SparseArray<Float> scales = new SparseArray<>();
+
+    float scaleOf(int page) {
+        Float v = scales.get(page);
+        return v == null ? 0 : v;
+    }
+
+    void setScale(int page, float mmPerUnit) {
+        if (mmPerUnit > 0) scales.put(page, mmPerUnit);
+        else scales.remove(page);
+    }
+
+    boolean hasScales() {
+        return scales.size() > 0;
+    }
+
+    /** "4250" (mm) or "4.25 m". */
+    static String fmtLen(float mm, boolean metres) {
+        if (metres) {
+            return String.format(java.util.Locale.ROOT, mm >= 10000 ? "%.1f m" : "%.2f m", mm / 1000f);
+        }
+        return String.valueOf(Math.round(mm));
     }
 
     /** True for site items (pipes, ducts, fixtures, equipment) that carry a written note. */
@@ -427,6 +486,7 @@ final class Marks {
             int page = pages.keyAt(i);
             JSONObject po = new JSONObject();
             po.put("page", page);
+            if (scaleOf(page) > 0) po.put("mm", scaleOf(page));
             float[] sz = sizes.get(page);
             if (sz != null) {
                 po.put("w", sz[0]);
@@ -444,6 +504,16 @@ final class Marks {
                     JSONArray p = new JSONArray();
                     for (int j = 0; j < s.n; j++) p.put(Math.round(s.pts[j] * 100f) / 100.0);
                     o.put("p", p);
+                } else if (it instanceof Dim) {
+                    Dim d = (Dim) it;
+                    o.put("k", "dim");
+                    o.put("x1", d.x1);
+                    o.put("y1", d.y1);
+                    o.put("x2", d.x2);
+                    o.put("y2", d.y2);
+                    o.put("th", d.th);
+                    o.put("c", d.color);
+                    o.put("t", d.text);
                 } else if (it instanceof Run) {
                     Run r = (Run) it;
                     o.put("k", "run");
@@ -490,15 +560,26 @@ final class Marks {
             po.put("items", items);
             all.put(po);
         }
+        for (int i = 0; i < scales.size(); i++) {
+            int page = scales.keyAt(i);
+            if (!list(page).isEmpty()) continue;
+            JSONObject po = new JSONObject();
+            po.put("page", page);
+            po.put("mm", scales.valueAt(i));
+            po.put("items", new JSONArray());
+            all.put(po);
+        }
         return all.toString();
     }
 
     void fromJson(String json) throws Exception {
         clear();
+        scales.clear();
         JSONArray all = new JSONArray(json);
         for (int i = 0; i < all.length(); i++) {
             JSONObject po = all.getJSONObject(i);
             int page = po.getInt("page");
+            if (po.has("mm")) setScale(page, (float) po.getDouble("mm"));
             if (po.has("w")) setSize(page, (float) po.getDouble("w"), (float) po.getDouble("h"));
             JSONArray items = po.getJSONArray("items");
             ArrayList<Item> l = list(page);
@@ -515,6 +596,16 @@ final class Marks {
                         s.add((float) p.getDouble(q), (float) p.getDouble(q + 1));
                     }
                     if (s.n >= 2) l.add(s);
+                } else if (k.equals("dim")) {
+                    Dim d = new Dim();
+                    d.x1 = (float) o.getDouble("x1");
+                    d.y1 = (float) o.getDouble("y1");
+                    d.x2 = (float) o.getDouble("x2");
+                    d.y2 = (float) o.getDouble("y2");
+                    d.th = (float) o.optDouble("th", 8);
+                    d.color = o.optInt("c", 0xFF1565C0);
+                    d.text = o.optString("t", "");
+                    l.add(d);
                 } else if (k.equals("run")) {
                     Run r = new Run();
                     r.kind = o.optInt("rk", Run.PIPE);
