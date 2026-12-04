@@ -449,13 +449,19 @@ final class Mep {
                 break;
             }
             default:
-                drawPlan(c, sym, r, color, p, f, bg, sw);
+                drawPlan(c, sym, r, color, p, f, bg, sw, rev);
                 break;
+        }
+        // air terminals: which way the air goes
+        int fd = flowOf(sym);
+        if (fd != 0 && sym != 58) {
+            if (rev) fd = -fd;
+            flowArrows(c, box, fd > 0, color);
         }
     }
 
     /** Plan (top-view) symbols added later: 16 onward. */
-    private static void drawPlan(Canvas c, int sym, RectF r, int color, Paint p, Paint f, Paint bg, float sw) {
+    private static void drawPlan(Canvas c, int sym, RectF r, int color, Paint p, Paint f, Paint bg, float sw, boolean rev) {
         float w = r.width(), h = r.height(), L = r.left, T = r.top, in = sw / 2f;
         float cx = L + w / 2, cy = T + h / 2, rr = Math.min(w, h) / 2 - in;
         RectF box = new RectF(L + in, T + in, L + w - in, T + h - in);
@@ -849,12 +855,6 @@ final class Mep {
             default:
                 c.drawCircle(cx, cy, rr, bg);
                 c.drawCircle(cx, cy, rr, p);
-        }
-        // air terminals: which way the air goes
-        int fl = flowOf(sym);
-        if (fl != 0 && sym != 58) {
-            if (rev) fl = -fl;
-            flowArrows(c, box, fl > 0, color);
         }
     }
 
