@@ -179,6 +179,15 @@ final class Store {
         p(c).edit().putBoolean("dimMetres", v).apply();
     }
 
+    /** New pipes get a dimension automatically. */
+    static boolean autoDim(Context c) {
+        return p(c).getBoolean("autoDim", false);
+    }
+
+    static void setAutoDim(Context c, boolean v) {
+        p(c).edit().putBoolean("autoDim", v).apply();
+    }
+
     static int dimColor(Context c) {
         return p(c).getInt("dimColor", 0xFF1E88E5);
     }

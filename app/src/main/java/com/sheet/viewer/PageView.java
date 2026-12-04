@@ -717,7 +717,14 @@ final class PageView extends View {
     }
 
     /** Adds a dimension along a pipe (its longest straight part), shifted off to one side. */
+    /** Draw a dimension with every new pipe/duct (switch in the pipe bar). */
+    boolean autoDim;
+
     Marks.Dim addDimFor(Marks.Run r) {
+        return addDimFor(r, true);
+    }
+
+    Marks.Dim addDimFor(Marks.Run r, boolean select) {
         if (r == null || r.points() < 2) return null;
         int best = 1;
         float bestL = -1;
@@ -739,11 +746,13 @@ final class PageView extends View {
         // The pipe's own label sits on its "upper" side, so the dimension goes the other way.
         d.off = -dimShift(r) * labelSide(d);
         marks.add(pageIndex, d);
-        selected = null;
-        selRun = null;
-        selDim = d;
+        if (select) {
+            selected = null;
+            selRun = null;
+            selDim = d;
+            if (host != null) host.onMarksChanged();
+        }
         invalidate();
-        if (host != null) host.onMarksChanged();
         return d;
     }
 
@@ -1253,6 +1262,7 @@ final class PageView extends View {
                         rubber = true;
                         selected = null;
                         selRun = null;
+                        selDim = null;
                         if (draft.points() > 0) draft = newDraft(draft.kind, draft.sys);
                         if (draft.points() == 0) {
                             // Finger down is where the pipe starts.
@@ -1275,6 +1285,7 @@ final class PageView extends View {
                         draft = newDraft(done.kind, done.sys);
                         if (done.points() >= 2) {
                             marks.add(pageIndex, done);
+                            if (autoDim) addDimFor(done, false);
                             if (host != null) host.onMarksChanged();
                         }
                         if (host != null) host.onDraftChanged(0);
@@ -1283,18 +1294,12 @@ final class PageView extends View {
                         // a tap on empty drawing adds a point to the pipe.
                         Marks.Stamp hs = stampAt(x, y);
                         Marks.Run hr = hs == null ? runAt(x, y) : null;
-                        if (hs != null || hr != null) {
-                            selected = hs;
-                            selRun = hr;
-                            invalidate();
-                            if (host != null) host.onTapItem(hs != null ? hs : hr);
-                        } else {
-                            if (selected != null || selRun != null) {
-                                selected = null;
-                                selRun = null;
-                            }
-                            if (host != null) host.onTapItem(null);
-                        }
+                        Marks.Dim hd = hs == null && hr == null ? dimAt(x, y) : null;
+                        selected = hs;
+                        selRun = hr;
+                        selDim = hd;
+                        invalidate();
+                        if (host != null) host.onTapItem(hs != null ? hs : hr != null ? hr : hd);
                     }
                     rubAddedStart = false;
                     invalidate();
@@ -1509,6 +1514,7 @@ final class PageView extends View {
                             r.add(lsx, lsy);
                             r.add(lex, ley);
                             marks.add(pageIndex, r);
+                            if (autoDim) addDimFor(r, false);
                             selected = null;
                             selRun = r;
                             invalidate();

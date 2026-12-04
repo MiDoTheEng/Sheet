@@ -46,7 +46,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private TextView pageLabel, saveBtn, layersBtn, prevBtn, nextBtn, mepBtn;
     private DxfDoc cad; // set when the file is a CAD drawing
     private LinearLayout runBar;
-    private TextView runTitle, runInfo, runDone;
+    private TextView runTitle, runInfo, runDone, autoDimBtn;
+
+    private void styleAutoDim() {
+        boolean on = Store.autoDim(this);
+        autoDimBtn.setTextColor(on ? 0xFF15161A : Ui.DIM);
+        autoDimBtn.setBackground(on ? Ui.round(Ui.ACCENT, Ui.dp(this, 10)) : null);
+    }
     private ToolButton bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim, bScale;
     private FrameLayout busy;
     private int barPos;
@@ -272,6 +278,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
         page.penColor = Store.stampColor(this);
         page.dimHead = Store.dimHead(this);
+        page.autoDim = Store.autoDim(this);
+        styleAutoDim();
         page.dimColor = Store.dimColor(this);
         loadMarks();
         busy.setVisibility(View.VISIBLE); // big drawings take a moment to read
@@ -467,6 +475,16 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         texts.addView(runInfo);
         runBar.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        autoDimBtn = Ui.barButton(this, "\u21D4 Dim");
+        autoDimBtn.setTextSize(13);
+        autoDimBtn.setOnClickListener(v -> {
+            boolean on = !Store.autoDim(this);
+            Store.setAutoDim(this, on);
+            page.autoDim = on;
+            styleAutoDim();
+            Ui.toast(this, on ? "Every new pipe gets its dimension" : "Pipes without dimensions");
+        });
+        runBar.addView(autoDimBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44)));
         runSizeBtn = Ui.barButton(this, "Size \u25BE");
         runSizeBtn.setTextSize(13);
         runSizeBtn.setOnClickListener(v -> sizePreset());
@@ -831,6 +849,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private void hideToolPanel() {
         if (toolPanel == null) return;
+        if ("edit".equals(curPanel)) page.deselect();
         toolPanel.setVisibility(View.GONE);
         curPanel = null;
         View f = getCurrentFocus();
