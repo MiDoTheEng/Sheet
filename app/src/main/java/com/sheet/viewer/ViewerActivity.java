@@ -366,16 +366,19 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     /** Undo / redo always at hand: a small pill in the corner of the drawing. */
     private void buildUndoPill(FrameLayout mid) {
+        // Two big, separate buttons with a gap between, so the wrong one isn't hit.
         LinearLayout pill = new LinearLayout(this);
         pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setBackground(Ui.round(0xE6202228, Ui.dp(this, 22)));
-        pill.setElevation(Ui.dp(this, 6));
-        fUndo = Ui.label(this, "\u21B6", 22, Ui.TEXT);
-        fRedo = Ui.label(this, "\u21B7", 22, Ui.TEXT);
+        fUndo = Ui.label(this, "\u21B6  Undo", 16, Ui.TEXT);
+        fRedo = Ui.label(this, "Redo  \u21B7", 16, Ui.TEXT);
         for (TextView t : new TextView[]{fUndo, fRedo}) {
             t.setGravity(Gravity.CENTER);
             t.setTypeface(Typeface.DEFAULT_BOLD);
-            pill.addView(t, new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 44)));
+            t.setBackground(Ui.round(0xE6202228, Ui.dp(this, 14)));
+            t.setElevation(Ui.dp(this, 6));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 52));
+            if (t == fUndo) blp.rightMargin = Ui.dp(this, 16);
+            pill.addView(t, blp);
         }
         fUndo.setOnClickListener(v -> doUndo());
         fRedo.setOnClickListener(v -> doRedo());
@@ -395,10 +398,6 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 return true;
             });
         }
-        View sep = new View(this);
-        sep.setBackgroundColor(0x33FFFFFF);
-        pill.addView(sep, 1, new LinearLayout.LayoutParams(Ui.dp(this, 1), Ui.dp(this, 24)));
-        ((LinearLayout.LayoutParams) sep.getLayoutParams()).gravity = Gravity.CENTER_VERTICAL;
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         // Top-left, right under the top bar; it steps down when the pipe bar shows there.

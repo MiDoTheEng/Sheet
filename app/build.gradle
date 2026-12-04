@@ -10,8 +10,8 @@ android {
         applicationId 'com.sheet.viewer'
         minSdk 26
         targetSdk 34
-        versionCode 43
-        versionName '1.42'
+        versionCode 44
+        versionName '1.43'
     }
 
     // A fixed key kept in the project, so every new build installs over the previous one
