@@ -240,7 +240,7 @@ final class Marks {
      * (cx, cy), starting at angle a1 (degrees) and turning sw degrees.
      */
     static final class Fit extends Item {
-        static final int ELBOW = 0, TEE = 1, TAKEOFF = 2;
+        static final int ELBOW = 0, TEE = 1, TAKEOFF = 2, REDUCER = 3;
         /** ELBOW (a bend), TEE (pipe branch: tee at 90, lateral/wye at 45) or TAKEOFF (duct branch shoe). */
         int type;
         int kind, sys, deg;
@@ -265,13 +265,14 @@ final class Marks {
             String sysName = kind == Run.DUCT ? Mep.DUCT_NAMES[clampSys()] + " duct"
                     : Mep.PIPE_NAMES[clampSys()];
             if (type == TEE) return (deg == 90 ? "Tee" : deg + "\u00B0 lateral (wye)") + " \u2013 " + sysName;
+            if (type == REDUCER) return "Reducer \u2013 " + sysName;
             if (type == TAKEOFF) return (deg == 90 ? "Take-off (shoe)" : deg + "\u00B0 take-off") + " \u2013 " + sysName;
             return "Elbow " + deg + "\u00B0 \u2013 " + sysName;
         }
 
         boolean near(float x, float y, float tol) {
             if (type != ELBOW) {
-                float reach = type == TAKEOFF ? mw / 2 + w : r * 1.5f;
+                float reach = type == TAKEOFF ? mw / 2 + w : type == REDUCER ? Math.max(r / 2, w / 2) : r * 1.5f;
                 return Math.hypot(x - cx, y - cy) <= tol + reach;
             }
             float d = (float) Math.abs(Math.hypot(x - cx, y - cy) - r);
@@ -555,7 +556,8 @@ final class Marks {
             r.union(L[2], L[3]);
         } else if (it instanceof Fit) {
             Fit f = (Fit) it;
-            float e = f.type == Fit.TAKEOFF ? f.mw / 2 + f.w * 1.3f : f.type == Fit.TEE ? f.r * 1.3f : f.r + f.w;
+            float e = f.type == Fit.TAKEOFF ? f.mw / 2 + f.w * 1.3f
+                    : f.type == Fit.REDUCER ? Math.max(f.r / 2, f.w / 2) : f.type == Fit.TEE ? f.r * 1.3f : f.r + f.w;
             r.set(f.cx - e, f.cy - e, f.cx + e, f.cy + e);
         } else if (it instanceof Stamp) {
             Stamp s = (Stamp) it;

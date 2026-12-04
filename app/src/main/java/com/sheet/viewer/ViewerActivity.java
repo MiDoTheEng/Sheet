@@ -629,6 +629,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     private void selectPanel() {
+        flushEditRun();
         final java.util.List<Marks.Item> picked = new java.util.ArrayList<>(page.picked);
         LinearLayout box = panelBox();
         if (picked.isEmpty()) {
@@ -764,7 +765,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     if (f < 2) holder.setOrientation(LinearLayout.VERTICAL);
                     liveField(holder, same && common != null ? common : "",
                             hints[f] + (same ? "" : " (mixed)"), false, t -> {
-                                for (Marks.Item it : site) setSiteField(it, ff, t.trim());
+                                for (Marks.Item it : site) {
+                                    setSiteField(it, ff, t.trim());
+                                    if (ff == 0 && it instanceof Marks.Run) selSized.add((Marks.Run) it);
+                                }
                                 pickedChanged();
                             });
                     if (f < 2) {
@@ -1214,6 +1218,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             hidePalette();
         }
         boolean wasShown = toolPanel.getVisibility() == View.VISIBLE;
+        if ("edit".equals(curPanel) && !"edit".equals(key)) flushEditRun();
         curPanel = key;
         toolTitle.setText(title);
         toolBody.removeAllViews();
@@ -1232,6 +1237,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private void hideToolPanel() {
         if (toolPanel == null) return;
+        if ("edit".equals(curPanel) || "select".equals(curPanel)) flushEditRun();
         if ("select".equals(curPanel) && page.tool == PageView.SELECT) {
             curPanel = null;
             setTool(PageView.HAND);
@@ -1785,7 +1791,30 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         marksChangedUi();
     }
 
+    /** The pipe / duct open in the edit panel, and its size when opened (for reducers). */
+    private Marks.Run editRun;
+    private String editRunSize;
+    /** Pipes / ducts whose size was changed from the Select panel. */
+    private final java.util.LinkedHashSet<Marks.Run> selSized = new java.util.LinkedHashSet<>();
+
+    /** After editing a pipe / duct: put in or take out reducers where it joins others. */
+    private void flushEditRun() {
+        if (editRun != null) {
+            page.updateReducers(editRun, !editRun.size.equals(editRunSize));
+            editRun = null;
+        }
+        if (!selSized.isEmpty()) {
+            for (Marks.Run r : selSized) page.updateReducers(r, true);
+            selSized.clear();
+        }
+    }
+
     private void editPanel(final Marks.Item it) {
+        flushEditRun();
+        if (it instanceof Marks.Run) {
+            editRun = (Marks.Run) it;
+            editRunSize = editRun.size;
+        }
         LinearLayout box = panelBox();
         String title = "Edit";
         boolean site = Marks.isSite(it);
@@ -1833,7 +1862,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         } else if (it instanceof Marks.Fit) {
             final Marks.Fit f = (Marks.Fit) it;
             title = f.type == Marks.Fit.TEE ? (f.deg == 90 ? "Tee" : f.deg + "\u00B0 lateral")
-                    : f.type == Marks.Fit.TAKEOFF ? "Take-off" : "Elbow " + f.deg + "\u00B0";
+                    : f.type == Marks.Fit.TAKEOFF ? "Take-off"
+                    : f.type == Marks.Fit.REDUCER ? "Reducer" : "Elbow " + f.deg + "\u00B0";
             box.addView(dialogCaption(f.describe()));
             box.addView(dialogCaption("Size"));
             liveField(box, f.size, "e.g. \u00D850", false, t -> {

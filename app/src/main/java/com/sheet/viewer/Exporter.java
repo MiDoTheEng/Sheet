@@ -164,8 +164,8 @@ final class Exporter {
             cs.fill();
             return;
         }
-        if (f.type == Marks.Fit.TAKEOFF) {
-            float[] o = Mep.shoeOutline(f);
+        if (f.type == Marks.Fit.TAKEOFF || f.type == Marks.Fit.REDUCER) {
+            float[] o = f.type == Marks.Fit.REDUCER ? Mep.reducerOutline(f) : Mep.shoeOutline(f);
             cs.saveGraphicsState();
             PDExtendedGraphicsState gs = new PDExtendedGraphicsState();
             gs.setNonStrokingAlphaConstant(0.33f);

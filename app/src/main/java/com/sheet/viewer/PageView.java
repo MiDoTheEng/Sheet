@@ -959,6 +959,115 @@ final class PageView extends View {
         marks.add(pageIndex, f);
     }
 
+    /**
+     * Puts reducers where this pipe / duct joins another straight on with a different size
+     * (and takes away ones no longer needed). sizeChanged: its size was just edited, so a
+     * duct's drawn width follows the new size compared with its neighbour.
+     */
+    void updateReducers(Marks.Run r, boolean sizeChanged) {
+        if (items == null || r.points() < 2) return;
+        boolean any = false;
+        for (int e = 0; e < 2; e++) {
+            boolean last = e == 1;
+            int ri = last ? r.n - 2 : 0, rp = last ? r.n - 4 : 2;
+            float tol = Math.max(r.w * 0.3f, Ui.dp(getContext(), 2) / scale);
+            // 1. an existing reducer on this end: undo its trimming and remove it
+            for (int k = items.size() - 1; k >= 0; k--) {
+                Marks.Item it = items.get(k);
+                if (!(it instanceof Marks.Fit) || ((Marks.Fit) it).type != Marks.Fit.REDUCER) continue;
+                Marks.Fit f = (Marks.Fit) it;
+                if (f.kind != r.kind) continue;
+                double a = Math.toRadians(f.a1);
+                float dx = (float) Math.cos(a) * f.r / 2, dy = (float) Math.sin(a) * f.r / 2;
+                float[][] ends = {{f.cx - dx, f.cy - dy}, {f.cx + dx, f.cy + dy}};
+                int mine = -1;
+                for (int q = 0; q < 2; q++) {
+                    if (Math.hypot(r.pts[ri] - ends[q][0], r.pts[ri + 1] - ends[q][1]) < tol) mine = q;
+                }
+                if (mine < 0) continue;
+                float[] other = ends[1 - mine];
+                for (Marks.Item ot : items) {
+                    if (!(ot instanceof Marks.Run) || ot == r) continue;
+                    Marks.Run o = (Marks.Run) ot;
+                    if (o.points() < 2) continue;
+                    for (int oe = 0; oe < 2; oe++) {
+                        int oi = oe == 0 ? 0 : o.n - 2;
+                        if (Math.hypot(o.pts[oi] - other[0], o.pts[oi + 1] - other[1]) < tol) {
+                            o.pts[oi] = f.cx;
+                            o.pts[oi + 1] = f.cy;
+                        }
+                    }
+                }
+                r.pts[ri] = f.cx;
+                r.pts[ri + 1] = f.cy;
+                marks.remove(pageIndex, f);
+                any = true;
+                break;
+            }
+            // 2. what this end joins now
+            float jx = r.pts[ri], jy = r.pts[ri + 1];
+            Marks.Run o = null;
+            int oi = 0, op = 0;
+            for (Marks.Item ot : items) {
+                if (!(ot instanceof Marks.Run) || ot == r) continue;
+                Marks.Run c = (Marks.Run) ot;
+                if (c.kind != r.kind || c.points() < 2) continue;
+                for (int oe = 0; oe < 2; oe++) {
+                    int ci = oe == 0 ? 0 : c.n - 2;
+                    if (Math.hypot(c.pts[ci] - jx, c.pts[ci + 1] - jy) < tol) {
+                        o = c;
+                        oi = ci;
+                        op = oe == 0 ? 2 : c.n - 4;
+                    }
+                }
+                if (o != null) break;
+            }
+            if (o == null) continue;
+            float l1 = (float) Math.hypot(jx - r.pts[rp], jy - r.pts[rp + 1]);
+            float l2 = (float) Math.hypot(o.pts[op] - jx, o.pts[op + 1] - jy);
+            if (l1 <= 0 || l2 <= 0) continue;
+            // straight on? (a turn gets an elbow instead)
+            float ux = (jx - r.pts[rp]) / l1, uy = (jy - r.pts[rp + 1]) / l1;
+            float vx = (o.pts[op] - jx) / l2, vy = (o.pts[op + 1] - jy) / l2;
+            if (ux * vx + uy * vy < 0.998f) continue;
+            String rs = r.size.trim(), os = o.size.trim();
+            if (rs.isEmpty() || os.isEmpty() || rs.equalsIgnoreCase(os)) continue;
+            float rm = Mep.sizeMm(rs), om = Mep.sizeMm(os);
+            if (r.kind == Marks.Run.DUCT && sizeChanged && rm > 0 && om > 0) {
+                r.w = o.w * Math.max(0.2f, Math.min(5f, rm / om));
+            }
+            boolean rBig = rm > 0 && om > 0 ? rm > om : r.w > o.w;
+            Marks.Run big = rBig ? r : o, small = rBig ? o : r;
+            Marks.Fit f = new Marks.Fit();
+            f.type = Marks.Fit.REDUCER;
+            f.kind = r.kind;
+            f.sys = big.sys;
+            f.size = big.size.trim() + "\u00D7" + small.size.trim();
+            f.th = Math.max(r.th, o.th);
+            boolean duct = r.kind == Marks.Run.DUCT;
+            f.w = duct ? big.w : Math.max(big.w, small.w) * 2.8f;
+            f.mw = duct ? Math.min(small.w, big.w * 0.98f) : Math.max(big.w, small.w) * 1.7f;
+            f.r = duct ? Math.max(big.w * 0.6f, (big.w - f.mw) * 1.5f) : f.w * 1.6f;
+            if (l1 < f.r * 0.8f || l2 < f.r * 0.8f) continue; // too short for it
+            // pointing from the big end to the small end
+            float dx = big == r ? vx : -vx, dy = big == r ? vy : -vy;
+            f.a1 = (float) Math.toDegrees(Math.atan2(dy, dx));
+            f.cx = jx;
+            f.cy = jy;
+            // each pipe now stops at its end of the reducer
+            r.pts[ri] = jx - ux * f.r / 2;
+            r.pts[ri + 1] = jy - uy * f.r / 2;
+            o.pts[oi] = jx + vx * f.r / 2;
+            o.pts[oi + 1] = jy + vy * f.r / 2;
+            marks.add(pageIndex, f);
+            any = true;
+        }
+        if (any) {
+            invalidate();
+            if (host != null) host.onMarksChanged();
+        }
+    }
+
     /** How far a new dimension of a pipe sits off it. */
     private float dimShift(Marks.Run r) {
         return (r != null ? r.w / 2 : 0) + Ui.dp(getContext(), 22) / scale;
@@ -1531,6 +1640,11 @@ final class PageView extends View {
         return out;
     }
 
+    /** Items that go on the end of a duct, pointing out of it (fresh air outlet). */
+    static boolean endSym(int s) {
+        return s == 58;
+    }
+
     /** Fittings that sit in the line of a pipe / duct, turned along it (valves, dampers, diffusers...). */
     static boolean inlineSym(int s) {
         switch (s) {
@@ -1626,6 +1740,8 @@ final class PageView extends View {
             ex += ux * best.w / 2;
             ey += uy * best.w / 2;
         }
+        // an outlet on a duct's end turns to point straight out of it
+        if (atEnd && endSym(s.sym)) s.rot = Math.round((float) Math.toDegrees(Math.atan2(uy, ux)) * 10) / 10f;
         // half the item's size along that direction, in its own (turned) frame
         double a = Math.toRadians(s.rot);
         float co = (float) Math.cos(a), si = (float) Math.sin(a);
@@ -2077,6 +2193,8 @@ final class PageView extends View {
                             if (inRun == null) addBranchFit(done, true);
                             if (outRun == null) addBranchFit(done, false);
                             marks.add(pageIndex, done);
+                            // Joined straight on to one of another size: a reducer.
+                            updateReducers(done, false);
                             // Its dimension shows the side handle right away (no tap needed).
                             if (autoDim) selDim = addDimFor(done, false);
                             if (host != null) host.onMarksChanged();

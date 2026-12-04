@@ -67,17 +67,17 @@ final class Mep {
     static final String[] SYM_NAMES = {"WC", "Wash basin", "Kitchen sink", "Shower",
             "Floor drain", "Water heater", "Split AC unit", "FCU / AHU", "Supply diffuser",
             "Return grille", "Exhaust fan", "Thermostat", "Valve", "Pump", "Electrical panel (DB)",
-            "Light", "Floor trap", "Urinal", "Bathtub", "Bidet", "Hose tap", "Clean out", "Manhole", "Gully trap", "Water meter", "Water tank", "Cassette unit (4-way)", "Ducted unit", "Wall-mounted unit", "Floor-standing unit", "VRF outdoor unit", "Refrigerant branch joint", "Linear slot diffuser", "Round diffuser", "Exhaust grille", "Fresh air louver", "Volume damper", "Fire damper", "Pendent sprinkler", "Upright sprinkler", "Sidewall sprinkler", "Fire hose reel", "Fire extinguisher", "Smoke detector", "Heat detector", "Manual call point", "Fire alarm bell / sounder", "Alarm check valve", "Fire department connection", "Socket outlet", "Light switch", "Emergency light", "Exit sign", "Isolator", "Data outlet", "CCTV camera", "Check valve", "Pressure gauge"};
+            "Light", "Floor trap", "Urinal", "Bathtub", "Bidet", "Hose tap", "Clean out", "Manhole", "Gully trap", "Water meter", "Water tank", "Cassette unit (4-way)", "Ducted unit", "Wall-mounted unit", "Floor-standing unit", "VRF outdoor unit", "Refrigerant branch joint", "Linear slot diffuser", "Round diffuser", "Exhaust grille", "Fresh air louver", "Volume damper", "Fire damper", "Pendent sprinkler", "Upright sprinkler", "Sidewall sprinkler", "Fire hose reel", "Fire extinguisher", "Smoke detector", "Heat detector", "Manual call point", "Fire alarm bell / sounder", "Alarm check valve", "Fire department connection", "Socket outlet", "Light switch", "Emergency light", "Exit sign", "Isolator", "Data outlet", "CCTV camera", "Check valve", "Pressure gauge", "Fresh air outlet (cone)"};
     /** Short names: shown in the MEP bar and under each placed item. */
     static final String[] SYM_SHORT = {"WC", "Wash basin", "Kitchen sink", "Shower", "Floor drain",
             "Water heater", "Split AC", "FCU / AHU", "Diffuser", "Return grille", "Exhaust fan",
-            "Thermostat", "Valve", "Pump", "Panel (DB)", "Light", "Floor trap", "Urinal", "Bathtub", "Bidet", "Hose tap", "Clean out", "Manhole", "Gully trap", "Water meter", "Water tank", "Cassette", "Ducted unit", "Wall unit", "Floor unit", "VRF outdoor", "Branch joint", "Slot diffuser", "Round diffuser", "Exhaust grille", "Fresh air", "Vol. damper", "Fire damper", "Pendent spr.", "Upright spr.", "Sidewall spr.", "Hose reel", "Extinguisher", "Smoke det.", "Heat det.", "Call point", "Alarm bell", "Alarm valve", "FDC", "Socket", "Switch", "Emergency light", "Exit sign", "Isolator", "Data outlet", "CCTV", "Check valve", "Gauge"};
+            "Thermostat", "Valve", "Pump", "Panel (DB)", "Light", "Floor trap", "Urinal", "Bathtub", "Bidet", "Hose tap", "Clean out", "Manhole", "Gully trap", "Water meter", "Water tank", "Cassette", "Ducted unit", "Wall unit", "Floor unit", "VRF outdoor", "Branch joint", "Slot diffuser", "Round diffuser", "Exhaust grille", "Fresh air", "Vol. damper", "Fire damper", "Pendent spr.", "Upright spr.", "Sidewall spr.", "Hose reel", "Extinguisher", "Smoke det.", "Heat det.", "Call point", "Alarm bell", "Alarm valve", "FDC", "Socket", "Switch", "Emergency light", "Exit sign", "Isolator", "Data outlet", "CCTV", "Check valve", "Gauge", "FA outlet"};
     /** Pipe names short enough for the MEP panel. */
     static final String[] PIPE_SHORT = {"Cold water", "Hot water", "Drainage", "Vent",
             "CHW supply", "CHW return", "CDP (AC drain)", "Fire fighting", "Gas", "Rain water",
             "Copper Split AC", "Copper VRF"};
     /** 0 plumbing, 1 HVAC, 2 general, 3 electrical / low current, 4 fire fighting. */
-    static final int[] SYM_GROUP = {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 2, 2};
+    static final int[] SYM_GROUP = {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 2, 2, 1};
     static final int[] GROUP_COLOR = {0xFF1565C0, 0xFF00897B, 0xFF6D4C41, 0xFFEF6C00, 0xFFC62828};
     static final String[] GROUP_NAMES = {"Plumbing", "HVAC", "General", "Electrical & low current",
             "Fire fighting"};
@@ -85,7 +85,7 @@ final class Mep {
     static final int[] PANEL_GROUPS = {0, 1, 4, 3, 2};
     /** Width / height of each symbol. */
     static final float[] SYM_ASPECT = {0.7f, 1.3f, 1.8f, 1f, 1f, 1f, 2.8f, 1.8f, 1f, 1.6f, 1f, 1f,
-            1.6f, 1f, 2f, 1f, 1.0f, 1.0f, 2.1f, 0.75f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.0f, 2.2f, 4.0f, 2.0f, 1.9f, 1.6f, 4.0f, 1.0f, 1.0f, 1.6f, 1.6f, 1.6f, 1.0f, 1.0f, 1.6f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.6f, 1.5f, 1.0f, 1.0f, 2.4f, 1.4f, 1.15f, 1.6f, 1.6f, 1.0f};
+            1.6f, 1f, 2f, 1f, 1.0f, 1.0f, 2.1f, 0.75f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.0f, 2.2f, 4.0f, 2.0f, 1.9f, 1.6f, 4.0f, 1.0f, 1.0f, 1.6f, 1.6f, 1.6f, 1.0f, 1.0f, 1.6f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.6f, 1.5f, 1.0f, 1.0f, 2.4f, 1.4f, 1.15f, 1.6f, 1.6f, 1.0f, 1.3f};
 
     /**
      * What the "+" on a fixture/equipment draws: a pipe system (0..99), a duct system (100 + n),
@@ -100,7 +100,8 @@ final class Mep {
             100, 100, 103, 102, 100, 100,     // slot diff, round diff, exhaust grille, fresh air, vol damper, fire damper
             7, 7, 7, 7, -1, -1, -1, -1, -1, 7, 7, // sprinklers x3, hose reel, extinguisher, smoke, heat, call point, bell, ACV, FDC
             -1, -1, -1, -1, -1, -1, -1,       // socket, switch, emergency light, exit, isolator, data, CCTV
-            0, 0                              // check valve, gauge
+            0, 0,                             // check valve, gauge
+            102                               // fresh air outlet (on a fresh air duct)
     };
 
     static int connectOf(int sym) {
@@ -725,6 +726,26 @@ final class Mep {
                 c.drawPath(b, p);
                 break;
             }
+            case 58: { // fresh air outlet: a cone flaring out from the duct, louvre lines in its mouth
+                Path t = new Path();
+                t.moveTo(box.left, T + h * 0.32f);
+                t.lineTo(box.right, box.top);
+                t.lineTo(box.right, box.bottom);
+                t.lineTo(box.left, T + h * 0.68f);
+                t.close();
+                Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
+                g.setColor((color & 0x00FFFFFF) | 0x40000000);
+                c.drawPath(t, bg);
+                c.drawPath(t, g);
+                c.drawPath(t, p);
+                for (int i = 1; i <= 3; i++) {
+                    float x = box.left + (box.right - box.left) * (0.45f + 0.15f * i);
+                    float k = (x - box.left) / (box.right - box.left);
+                    float half = h * (0.18f + 0.32f * k) * 0.8f;
+                    c.drawLine(x, cy - half, x, cy + half, p);
+                }
+                break;
+            }
             case 57: { // pressure gauge: dial with needle
                 c.drawCircle(cx, cy, rr, bg);
                 c.drawCircle(cx, cy, rr, p);
@@ -911,6 +932,40 @@ final class Mep {
         return o;
     }
 
+    /**
+     * A reducer: a tapered piece centred on (cx, cy), r long, along a1 (from the big end to
+     * the small end); w is the big end's width, mw the small end's.
+     */
+    static float[] reducerOutline(Marks.Fit f) {
+        double a = Math.toRadians(f.a1);
+        float dx = (float) Math.cos(a), dy = (float) Math.sin(a), nx = -dy, ny = dx;
+        float h = f.r / 2, bw = f.w / 2, sw = f.mw / 2;
+        float ax = f.cx - dx * h, ay = f.cy - dy * h, bx = f.cx + dx * h, by = f.cy + dy * h;
+        return new float[]{ax + nx * bw, ay + ny * bw, bx + nx * sw, by + ny * sw,
+                bx - nx * sw, by - ny * sw, ax - nx * bw, ay - ny * bw};
+    }
+
+    /** The plan width (mm) in a size like "600x400", "Ø250", "Ø50" or 1-1/4"; 0 if none. */
+    static float sizeMm(String s) {
+        if (s == null) return 0;
+        s = s.trim();
+        java.util.regex.Matcher m;
+        if (s.contains("\"")) {
+            m = java.util.regex.Pattern.compile("(?:(\\d+)[- ])?(\\d+)(?:/(\\d+))?").matcher(s);
+            if (!m.find()) return 0;
+            float v;
+            if (m.group(3) != null) {
+                v = Float.parseFloat(m.group(2)) / Float.parseFloat(m.group(3));
+                if (m.group(1) != null) v += Float.parseFloat(m.group(1));
+            } else {
+                v = Float.parseFloat(m.group(2));
+            }
+            return v * 25.4f;
+        }
+        m = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)").matcher(s);
+        return m.find() ? Float.parseFloat(m.group(1)) : 0;
+    }
+
     /** How far from the main's centre line a take-off shoe's outer end is, along the branch. */
     static float shoeReach(Marks.Fit f) {
         return shoeBase(f) + shoeLen(f);
@@ -970,8 +1025,8 @@ final class Mep {
             c.drawCircle(f.cx, f.cy, f.r, d);
             return;
         }
-        if (f.type == Marks.Fit.TAKEOFF) {
-            float[] o = shoeOutline(f);
+        if (f.type == Marks.Fit.TAKEOFF || f.type == Marks.Fit.REDUCER) {
+            float[] o = f.type == Marks.Fit.REDUCER ? reducerOutline(f) : shoeOutline(f);
             Path s = new Path();
             s.moveTo(o[0], o[1]);
             for (int i = 2; i < o.length; i += 2) s.lineTo(o[i], o[i + 1]);
