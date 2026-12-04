@@ -642,8 +642,24 @@ final class PageView extends View {
             outline.lineTo(bl[0], bl[1]);
             outline.close();
             c.drawPath(outline, selLine);
+            // a small item: show the bigger grab frame its handles sit on
+            RectF hf = handleFrame(selected);
+            if (hf.width() > rr.width() + 0.001f || hf.height() > rr.height() + 0.001f) {
+                tl = stampPt(selected, hf.left, hf.top);
+                tr = stampPt(selected, hf.right, hf.top);
+                br = stampPt(selected, hf.right, hf.bottom);
+                bl = stampPt(selected, hf.left, hf.bottom);
+                android.graphics.Path fr = new android.graphics.Path();
+                fr.moveTo(tl[0], tl[1]);
+                fr.lineTo(tr[0], tr[1]);
+                fr.lineTo(br[0], br[1]);
+                fr.lineTo(bl[0], bl[1]);
+                fr.close();
+                c.drawPath(fr, pickFill);
+                c.drawPath(fr, selLine);
+            }
             // rotate handle on a short stem above the top edge
-            float[] tc = stampPt(selected, rr.centerX(), rr.top), rh = rotHandle(selected);
+            float[] tc = stampPt(selected, hf.centerX(), hf.top), rh = rotHandle(selected);
             c.drawLine(tc[0], tc[1], rh[0], rh[1], selLine);
             handle.setColor(0xFF1E88E5);
             c.drawCircle(rh[0], rh[1], handleR, handle);
@@ -745,7 +761,8 @@ final class PageView extends View {
     /** Where the "+" sits on a fixture that takes a pipe or duct (null if it takes none). */
     private float[] plusHandle(Marks.Stamp s) {
         if (s == null || s.kind != Marks.Stamp.SYM || Mep.connectOf(s.sym) < 0) return null;
-        return stampPt(s, s.rect.right + Ui.dp(getContext(), 24) / scale, s.rect.centerY());
+        RectF f = handleFrame(s);
+        return stampPt(s, f.right + Ui.dp(getContext(), 24) / scale, f.centerY());
     }
 
     /** The point on a fixture's outline facing (fx, fy), so a new pipe starts at its edge. */
@@ -1198,7 +1215,21 @@ final class PageView extends View {
     }
 
     private float[] rotHandle(Marks.Stamp s) {
-        return stampPt(s, s.rect.centerX(), s.rect.top - Ui.dp(getContext(), 30) / scale);
+        RectF f = handleFrame(s);
+        return stampPt(s, f.centerX(), f.top - Ui.dp(getContext(), 30) / scale);
+    }
+
+    /**
+     * The selected item's frame for its handles (page units, unturned): its own box, but never
+     * smaller on screen than a good finger target, so tiny fixtures keep their delete / resize
+     * handles well clear of the item and of each other.
+     */
+    private RectF handleFrame(Marks.Stamp s) {
+        float min = hitR * 3.4f / scale;
+        RectF f = new RectF(s.rect);
+        if (f.width() < min) f.inset(-(min - f.width()) / 2, 0);
+        if (f.height() < min) f.inset(0, -(min - f.height()) / 2);
+        return f;
     }
 
     private RectF screenRect(Marks.Stamp s) {
@@ -1222,8 +1253,11 @@ final class PageView extends View {
                     qx = l[0];
                     qy = l[1];
                 }
-                if (qx >= r.left - slack && qx <= r.right + slack
-                        && qy >= r.top - slack && qy <= r.bottom + slack) {
+                // tiny items still get a finger-sized target
+                float minHalf = Ui.dp(getContext(), 22) / scale;
+                float sx = Math.max(slack, minHalf - r.width() / 2), sy = Math.max(slack, minHalf - r.height() / 2);
+                if (qx >= r.left - sx && qx <= r.right + sx
+                        && qy >= r.top - sy && qy <= r.bottom + sy) {
                     return st;
                 }
             }
@@ -1852,7 +1886,9 @@ final class PageView extends View {
         }
         if (selected != null) {
             RectF r = selected.rect;
-            float[] tl = stampPt(selected, r.left, r.top), br = stampPt(selected, r.right, r.bottom);
+            RectF hf = handleFrame(selected);
+            float[] tl = stampPt(selected, hf.left, hf.top), br = stampPt(selected, hf.right, hf.bottom);
+            float[] realTl = stampPt(selected, r.left, r.top);
             float[] rh = rotHandle(selected);
             float[] ph = plusHandle(selected);
             if (ph != null && Math.hypot(x - ph[0], y - ph[1]) <= hitR * 1.2f) return G_PLUS;
@@ -1860,8 +1896,8 @@ final class PageView extends View {
             if (Math.hypot(x - tl[0], y - tl[1]) <= hitR) return G_DELETE;
             if (Math.hypot(x - br[0], y - br[1]) <= hitR) {
                 // Resize in the item's own (turned) frame, keeping its top-left corner fixed.
-                anchorX = (tl[0] - offX) / scale;
-                anchorY = (tl[1] - offY) / scale;
+                anchorX = (realTl[0] - offX) / scale;
+                anchorY = (realTl[1] - offY) / scale;
                 float[] lf = cornerLocal(x, y, selected.rot);
                 grabDx = r.width() - lf[0];
                 grabDy = r.height() - lf[1];
@@ -1869,7 +1905,7 @@ final class PageView extends View {
                 return G_RESIZE;
             }
             float[] l = toLocal(selected, x, y);
-            if (r.contains(l[0], l[1])) return G_MOVE;
+            if (hf.contains(l[0], l[1])) return G_MOVE;
         }
         if (selDim != null) {
             float[] h = dimHandle(selDim);
@@ -2536,7 +2572,8 @@ final class PageView extends View {
                 break;
             case G_DELETE:
                 if (a == MotionEvent.ACTION_UP && selected != null) {
-                    float[] tlh = stampPt(selected, selected.rect.left, selected.rect.top);
+                    RectF hf = handleFrame(selected);
+                    float[] tlh = stampPt(selected, hf.left, hf.top);
                     if (Math.hypot(x - tlh[0], y - tlh[1]) <= hitR * 1.5f) {
                         marks.remove(pageIndex, selected);
                         selected = null;
