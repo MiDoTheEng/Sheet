@@ -821,6 +821,60 @@ final class PageView extends View {
         marks.add(pageIndex, f);
     }
 
+    /**
+     * If the new run's start (or end) sits on the side of another run of the same kind,
+     * adds the branch fitting there: a tee or lateral for pipes, a take-off shoe for ducts.
+     */
+    private void addBranchFit(Marks.Run br, boolean atStart) {
+        if (items == null || br.points() < 2) return;
+        int ji = atStart ? 0 : br.n - 2, ni = atStart ? 2 : br.n - 4;
+        float jx = br.pts[ji], jy = br.pts[ji + 1];
+        float eps = 0.02f;
+        for (int k = items.size() - 1; k >= 0; k--) {
+            Marks.Item it = items.get(k);
+            if (!(it instanceof Marks.Run) || it == br) continue;
+            Marks.Run m = (Marks.Run) it;
+            if (m.kind != br.kind) continue;
+            for (int i = 2; i + 1 < m.n; i += 2) {
+                float ax = m.pts[i - 2], ay = m.pts[i - 1], bx = m.pts[i], by = m.pts[i + 1];
+                float dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+                if (len2 == 0) continue;
+                float t = ((jx - ax) * dx + (jy - ay) * dy) / len2;
+                if (t <= 0.001f || t >= 0.999f) continue; // that's an end, not the side
+                float qx = ax + t * dx, qy = ay + t * dy;
+                if (Math.hypot(qx - jx, qy - jy) > eps) continue;
+                // the angle between the branch and the main
+                float len = (float) Math.sqrt(len2);
+                float mx = dx / len, my = dy / len;
+                float bl = (float) Math.hypot(br.pts[ni] - jx, br.pts[ni + 1] - jy);
+                if (bl <= 0) return;
+                float ux = (br.pts[ni] - jx) / bl, uy = (br.pts[ni + 1] - jy) / bl;
+                double ang = Math.toDegrees(Math.acos(Math.min(1, Math.abs(ux * mx + uy * my))));
+                int deg;
+                if (Math.abs(ang - 90) < 7) deg = 90;
+                else if (Math.abs(ang - 45) < 7) deg = 45;
+                else return;
+                Marks.Fit f = new Marks.Fit();
+                f.type = br.kind == Marks.Run.DUCT ? Marks.Fit.TAKEOFF : Marks.Fit.TEE;
+                f.kind = br.kind;
+                f.sys = m.sys;
+                f.deg = deg;
+                String ms = m.size.trim(), bs = br.size.trim();
+                f.size = ms.isEmpty() ? bs : bs.isEmpty() || bs.equals(ms) ? ms : ms + "\u00D7" + bs;
+                f.w = br.w;
+                f.mw = m.w;
+                f.th = Math.max(m.th, br.th);
+                f.cx = jx;
+                f.cy = jy;
+                f.r = Math.max(m.w, br.w) * 1.3f;
+                f.a1 = (float) Math.toDegrees(Math.atan2(uy, ux));
+                f.sw = (float) Math.toDegrees(Math.atan2(my, mx));
+                marks.add(pageIndex, f);
+                return;
+            }
+        }
+    }
+
     /** How far a new dimension of a pipe sits off it. */
     private float dimShift(Marks.Run r) {
         return (r != null ? r.w / 2 : 0) + Ui.dp(getContext(), 22) / scale;
@@ -1542,6 +1596,9 @@ final class PageView extends View {
                             if (outRun != null) {
                                 addElbow(done, true, outRun, isLast(outRun, done.pts[done.n - 2], done.pts[done.n - 1]));
                             }
+                            // Started / ended on the side of another: tee, lateral or take-off.
+                            if (inRun == null) addBranchFit(done, true);
+                            if (outRun == null) addBranchFit(done, false);
                             marks.add(pageIndex, done);
                             // Its dimension shows the side handle right away (no tap needed).
                             if (autoDim) selDim = addDimFor(done, false);

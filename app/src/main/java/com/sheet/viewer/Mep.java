@@ -911,8 +911,57 @@ final class Mep {
         return o;
     }
 
+    /** A duct take-off shoe: flared where it leaves the main duct, as wide as the branch further out. */
+    static float[] shoeOutline(Marks.Fit f) {
+        double b = Math.toRadians(f.a1), m = Math.toRadians(f.sw);
+        float bx = (float) Math.cos(b), by = (float) Math.sin(b);
+        float mx = (float) Math.cos(m), my = (float) Math.sin(m);
+        // the main's direction pointing "upstream" of the branch side
+        if (bx * mx + by * my > 0) {
+            mx = -mx;
+            my = -my;
+        }
+        // sideways across the branch
+        float nx = -by, ny = bx;
+        float side = nx * mx + ny * my >= 0 ? 1 : -1;
+        float base = f.mw / 2, len = f.w * 0.7f, half = f.w / 2, flare = f.w * 0.55f;
+        float sx = f.cx + bx * base, sy = f.cy + by * base;
+        float ex = sx + bx * len, ey = sy + by * len;
+        return new float[]{
+                sx - nx * side * half, sy - ny * side * half,
+                sx + nx * side * (half + flare), sy + ny * side * (half + flare),
+                ex + nx * side * half, ey + ny * side * half,
+                ex - nx * side * half, ey - ny * side * half};
+    }
+
     static void drawFit(Canvas c, Marks.Fit f) {
         int color = f.color();
+        if (f.type == Marks.Fit.TEE) {
+            // a solid joint dot with a white ring, so branches stand out on the main
+            Paint d = new Paint(Paint.ANTI_ALIAS_FLAG);
+            d.setColor(0xFFFFFFFF);
+            c.drawCircle(f.cx, f.cy, f.r * 1.25f, d);
+            d.setColor(color);
+            c.drawCircle(f.cx, f.cy, f.r, d);
+            return;
+        }
+        if (f.type == Marks.Fit.TAKEOFF) {
+            float[] o = shoeOutline(f);
+            Path s = new Path();
+            s.moveTo(o[0], o[1]);
+            for (int i = 2; i < o.length; i += 2) s.lineTo(o[i], o[i + 1]);
+            s.close();
+            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fill.setColor((color & 0x00FFFFFF) | 0x55000000);
+            c.drawPath(s, fill);
+            Paint e = new Paint(Paint.ANTI_ALIAS_FLAG);
+            e.setStyle(Paint.Style.STROKE);
+            e.setStrokeJoin(Paint.Join.ROUND);
+            e.setColor(color);
+            e.setStrokeWidth(Math.max(f.w * 0.1f, f.th * 0.12f));
+            c.drawPath(s, e);
+            return;
+        }
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.STROKE);
         p.setColor(color);

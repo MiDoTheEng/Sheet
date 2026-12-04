@@ -155,6 +155,38 @@ final class Exporter {
     /** An elbow: a bend in the pipe, or a curved duct piece. */
     private static void fit(PDPageContentStream cs, Marks.Fit f) throws Exception {
         int color = f.color();
+        if (f.type == Marks.Fit.TEE) {
+            circle(cs, f.cx, f.cy, f.r * 1.25f);
+            cs.setNonStrokingColor(1f, 1f, 1f);
+            cs.fill();
+            circle(cs, f.cx, f.cy, f.r);
+            rgb(cs, color, false);
+            cs.fill();
+            return;
+        }
+        if (f.type == Marks.Fit.TAKEOFF) {
+            float[] o = Mep.shoeOutline(f);
+            cs.saveGraphicsState();
+            PDExtendedGraphicsState gs = new PDExtendedGraphicsState();
+            gs.setNonStrokingAlphaConstant(0.33f);
+            cs.setGraphicsStateParameters(gs);
+            rgb(cs, color, false);
+            cs.moveTo(o[0], o[1]);
+            for (int i = 2; i < o.length; i += 2) cs.lineTo(o[i], o[i + 1]);
+            cs.closePath();
+            cs.fill();
+            cs.restoreGraphicsState();
+            cs.saveGraphicsState();
+            rgb(cs, color, true);
+            cs.setLineJoinStyle(1);
+            cs.setLineWidth(Math.max(f.w * 0.1f, f.th * 0.12f));
+            cs.moveTo(o[0], o[1]);
+            for (int i = 2; i < o.length; i += 2) cs.lineTo(o[i], o[i + 1]);
+            cs.closePath();
+            cs.stroke();
+            cs.restoreGraphicsState();
+            return;
+        }
         cs.saveGraphicsState();
         cs.setLineCapStyle(1);
         cs.setLineJoinStyle(1);
@@ -188,6 +220,16 @@ final class Exporter {
             cs.stroke();
         }
         cs.restoreGraphicsState();
+    }
+
+    private static void circle(PDPageContentStream cs, float x, float y, float r) throws Exception {
+        float k = 0.5523f * r;
+        cs.moveTo(x + r, y);
+        cs.curveTo(x + r, y + k, x + k, y + r, x, y + r);
+        cs.curveTo(x - k, y + r, x - r, y + k, x - r, y);
+        cs.curveTo(x - r, y - k, x - k, y - r, x, y - r);
+        cs.curveTo(x + k, y - r, x + r, y - k, x + r, y);
+        cs.closePath();
     }
 
     private static void ductPath(PDPageContentStream cs, float[][] e, int n) throws Exception {

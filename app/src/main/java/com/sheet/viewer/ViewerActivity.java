@@ -1468,7 +1468,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             }, false));
         } else if (it instanceof Marks.Fit) {
             final Marks.Fit f = (Marks.Fit) it;
-            title = "Elbow " + f.deg + "\u00B0";
+            title = f.type == Marks.Fit.TEE ? (f.deg == 45 ? "Lateral (wye)" : "Tee")
+                    : f.type == Marks.Fit.TAKEOFF ? "Take-off" : "Elbow " + f.deg + "\u00B0";
             box.addView(dialogCaption(f.describe()));
             box.addView(dialogCaption("Size"));
             liveField(box, f.size, "e.g. \u00D850", false, t -> {

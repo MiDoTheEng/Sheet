@@ -240,9 +240,17 @@ final class Marks {
      * (cx, cy), starting at angle a1 (degrees) and turning sw degrees.
      */
     static final class Fit extends Item {
+        static final int ELBOW = 0, TEE = 1, TAKEOFF = 2;
+        /** ELBOW (a bend), TEE (pipe branch: tee at 90, lateral/wye at 45) or TAKEOFF (duct branch shoe). */
+        int type;
         int kind, sys, deg;
         String size = "", tag = "", note = "";
-        float w, th, cx, cy, r, a1, sw;
+        /**
+         * Elbow: bend of radius r around (cx, cy) from angle a1 turning sw degrees.
+         * Tee / take-off: (cx, cy) is the joint, a1 the branch direction, sw the main's direction
+         * (degrees); w the branch width and mw the main's width.
+         */
+        float w, th, cx, cy, r, a1, sw, mw;
 
         int color() {
             return kind == Run.DUCT ? Mep.DUCT_COLOR[clampSys()] : Mep.PIPE_COLOR[clampSys()];
@@ -256,10 +264,16 @@ final class Marks {
         String describe() {
             String sysName = kind == Run.DUCT ? Mep.DUCT_NAMES[clampSys()] + " duct"
                     : Mep.PIPE_NAMES[clampSys()];
+            if (type == TEE) return (deg == 45 ? "45\u00B0 lateral (wye)" : "Tee") + " \u2013 " + sysName;
+            if (type == TAKEOFF) return (deg == 45 ? "45\u00B0 take-off" : "Take-off (shoe)") + " \u2013 " + sysName;
             return "Elbow " + deg + "\u00B0 \u2013 " + sysName;
         }
 
         boolean near(float x, float y, float tol) {
+            if (type != ELBOW) {
+                float reach = type == TAKEOFF ? mw / 2 + w : r * 1.5f;
+                return Math.hypot(x - cx, y - cy) <= tol + reach;
+            }
             float d = (float) Math.abs(Math.hypot(x - cx, y - cy) - r);
             if (d > tol + (kind == Run.DUCT ? w / 2 : w)) return false;
             float ang = (float) Math.toDegrees(Math.atan2(y - cy, x - cx));
@@ -588,6 +602,8 @@ final class Marks {
                 } else if (it instanceof Fit) {
                     Fit f = (Fit) it;
                     o.put("k", "fit");
+                    o.put("ft", f.type);
+                    o.put("mw", f.mw);
                     o.put("fk", f.kind);
                     o.put("sys", f.sys);
                     o.put("deg", f.deg);
@@ -672,6 +688,8 @@ final class Marks {
                     if (s.n >= 2) l.add(s);
                 } else if (k.equals("fit")) {
                     Fit f = new Fit();
+                    f.type = o.optInt("ft", Fit.ELBOW);
+                    f.mw = (float) o.optDouble("mw", 0);
                     f.kind = o.optInt("fk", Run.PIPE);
                     f.sys = o.optInt("sys", 0);
                     f.deg = o.optInt("deg", 90);
