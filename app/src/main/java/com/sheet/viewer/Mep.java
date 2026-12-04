@@ -111,13 +111,35 @@ final class Mep {
 
     /** Where a dimension's text goes: {centre x, centre y, angle, width, height}. */
     static float[] dimLabelPos(Marks.Dim d, String text) {
-        float ang = (float) Math.atan2(d.y2 - d.y1, d.x2 - d.x1);
+        float[] L = d.line();
+        float ang = (float) Math.atan2(L[3] - L[1], L[2] - L[0]);
         if (ang > Math.PI / 2 + 0.01) ang -= (float) Math.PI;
         else if (ang < -Math.PI / 2 - 0.01) ang += (float) Math.PI;
         float[] sz = labelSize(text, d.th, 0);
-        float off = sz[1] / 2 + d.th * 0.25f;
-        float nx = (float) Math.sin(ang), ny = (float) -Math.cos(ang);
-        return new float[]{(d.x1 + d.x2) / 2 + nx * off, (d.y1 + d.y2) / 2 + ny * off, ang, sz[0], sz[1]};
+        float gap = sz[1] / 2 + d.th * 0.25f;
+        float nx, ny;
+        if (d.off != 0) {
+            // On the outer side, away from what is measured.
+            float[] n = d.normal();
+            float s = Math.signum(d.off);
+            nx = n[0] * s;
+            ny = n[1] * s;
+        } else {
+            nx = (float) Math.sin(ang);
+            ny = (float) -Math.cos(ang);
+        }
+        return new float[]{(L[0] + L[2]) / 2 + nx * gap, (L[1] + L[3]) / 2 + ny * gap, ang, sz[0], sz[1]};
+    }
+
+    /** Extension lines from the measured points out past the shifted dimension line (or null). */
+    static float[] extLines(Marks.Dim d) {
+        if (d.off == 0) return null;
+        float[] n = d.normal();
+        float s = Math.signum(d.off), gap = d.th * 0.3f, over = d.th * 0.55f;
+        float a = s * gap, b = d.off + s * over;
+        return new float[]{
+                d.x1 + n[0] * a, d.y1 + n[1] * a, d.x1 + n[0] * b, d.y1 + n[1] * b,
+                d.x2 + n[0] * a, d.y2 + n[1] * a, d.x2 + n[0] * b, d.y2 + n[1] * b};
     }
 
     /** A filled arrow head with its tip at (x, y), pointing against (ux, uy): {tip, base1, base2}. */
@@ -133,18 +155,22 @@ final class Mep {
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setColor(d.color);
         p.setStrokeWidth(d.th * 0.09f);
-        c.drawLine(d.x1, d.y1, d.x2, d.y2, p);
+        float[] DL = d.line();
+        float X1 = DL[0], Y1 = DL[1], X2 = DL[2], Y2 = DL[3];
+        c.drawLine(X1, Y1, X2, Y2, p);
+        float[] ext = extLines(d);
+        if (ext != null) c.drawLines(ext, p);
         float len = d.lengthPage();
         if (len > 0) {
-            float ux = (d.x2 - d.x1) / len, uy = (d.y2 - d.y1) / len, nx = -uy, ny = ux;
+            float ux = (X2 - X1) / len, uy = (Y2 - Y1) / len, nx = -uy, ny = ux;
             float t = d.th * 0.45f, e = d.th * 0.6f;
             Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
             f.setColor(d.color);
             for (int i = 0; i < 2; i++) {
-                float x = i == 0 ? d.x1 : d.x2, y = i == 0 ? d.y1 : d.y2;
+                float x = i == 0 ? X1 : X2, y = i == 0 ? Y1 : Y2;
                 float dir = i == 0 ? 1 : -1; // pointing back along the line, inwards
                 p.setStrokeWidth(d.th * 0.09f);
-                c.drawLine(x - nx * e, y - ny * e, x + nx * e, y + ny * e, p);
+                if (d.off == 0) c.drawLine(x - nx * e, y - ny * e, x + nx * e, y + ny * e, p);
                 if (d.head == 1) {
                     float[] ar = arrowHead(x, y, ux * dir, uy * dir, d.th);
                     Path a = new Path();

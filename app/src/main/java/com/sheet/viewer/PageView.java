@@ -72,7 +72,8 @@ final class PageView extends View {
 
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
-            G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13;
+            G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13,
+            G_DIM_OFF = 14;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -502,8 +503,20 @@ final class PageView extends View {
             }
         }
         if (selDim != null) {
-            c.drawLine(offX + selDim.x1 * scale, offY + selDim.y1 * scale,
-                    offX + selDim.x2 * scale, offY + selDim.y2 * scale, selLine);
+            float[] L = selDim.line();
+            c.drawLine(offX + L[0] * scale, offY + L[1] * scale, offX + L[2] * scale, offY + L[3] * scale, selLine);
+            float[] h = dimHandle(selDim);
+            handle.setColor(0xFF1E88E5);
+            c.drawCircle(h[0], h[1], handleR, handle);
+            // a two-way arrow across the line: tap = other side, drag = nearer / farther
+            float[] n = selDim.normal();
+            float k = handleR * 0.55f, w = handleR * 0.28f;
+            float ax = h[0] - n[0] * k, ay = h[1] - n[1] * k, bx = h[0] + n[0] * k, by = h[1] + n[1] * k;
+            c.drawLine(ax, ay, bx, by, handleMark);
+            c.drawLine(ax, ay, ax + n[0] * w - n[1] * w, ay + n[1] * w + n[0] * w, handleMark);
+            c.drawLine(ax, ay, ax + n[0] * w + n[1] * w, ay + n[1] * w - n[0] * w, handleMark);
+            c.drawLine(bx, by, bx - n[0] * w - n[1] * w, by - n[1] * w + n[0] * w, handleMark);
+            c.drawLine(bx, by, bx - n[0] * w + n[1] * w, by - n[1] * w - n[0] * w, handleMark);
         }
         if (selRun != null && selRun.points() >= 2) {
             android.graphics.Path sp = new android.graphics.Path();
@@ -690,6 +703,75 @@ final class PageView extends View {
             }
         }
         return new float[]{px, py};
+    }
+
+    /** The side handle of a dimension: the middle of its line, on screen. */
+    private float[] dimHandle(Marks.Dim d) {
+        float[] L = d.line();
+        return new float[]{offX + (L[0] + L[2]) / 2 * scale, offY + (L[1] + L[3]) / 2 * scale};
+    }
+
+    /** How far a new dimension of a pipe sits off it. */
+    private float dimShift(Marks.Run r) {
+        return (r != null ? r.w / 2 : 0) + Ui.dp(getContext(), 22) / scale;
+    }
+
+    /** Adds a dimension along a pipe (its longest straight part), shifted off to one side. */
+    Marks.Dim addDimFor(Marks.Run r) {
+        if (r == null || r.points() < 2) return null;
+        int best = 1;
+        float bestL = -1;
+        for (int i = 1; i < r.points(); i++) {
+            float l = (float) Math.hypot(r.pts[2 * i] - r.pts[2 * i - 2], r.pts[2 * i + 1] - r.pts[2 * i - 1]);
+            if (l > bestL) {
+                bestL = l;
+                best = i;
+            }
+        }
+        Marks.Dim d = new Marks.Dim();
+        d.x1 = r.pts[2 * best - 2];
+        d.y1 = r.pts[2 * best - 1];
+        d.x2 = r.pts[2 * best];
+        d.y2 = r.pts[2 * best + 1];
+        d.th = Ui.dp(getContext(), 11) / scale;
+        d.head = dimHead;
+        d.color = dimColor;
+        // The pipe's own label sits on its "upper" side, so the dimension goes the other way.
+        d.off = -dimShift(r) * labelSide(d);
+        marks.add(pageIndex, d);
+        selected = null;
+        selRun = null;
+        selDim = d;
+        invalidate();
+        if (host != null) host.onMarksChanged();
+        return d;
+    }
+
+    /** +1 if a dimension's +off side is where a pipe label would sit (above the line), else -1. */
+    private static float labelSide(Marks.Dim d) {
+        float ang = (float) Math.atan2(d.y2 - d.y1, d.x2 - d.x1);
+        if (ang > Math.PI / 2 + 0.01) ang -= (float) Math.PI;
+        else if (ang < -Math.PI / 2 - 0.01) ang += (float) Math.PI;
+        float lx = (float) Math.sin(ang), ly = (float) -Math.cos(ang);
+        float[] n = d.normal();
+        return n[0] * lx + n[1] * ly >= 0 ? 1 : -1;
+    }
+
+    /** A pipe that has both of these points as corners/ends, or null. */
+    private Marks.Run runWithPoints(float ax, float ay, float bx, float by) {
+        if (items == null) return null;
+        float eps = 0.01f;
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Run)) continue;
+            Marks.Run r = (Marks.Run) it;
+            boolean fa = false, fb = false;
+            for (int i = 0; i + 1 < r.n; i += 2) {
+                if (Math.abs(r.pts[i] - ax) < eps && Math.abs(r.pts[i + 1] - ay) < eps) fa = true;
+                if (Math.abs(r.pts[i] - bx) < eps && Math.abs(r.pts[i + 1] - by) < eps) fb = true;
+            }
+            if (fa && fb) return r;
+        }
+        return null;
     }
 
     private Marks.Dim dimAt(float x, float y) {
@@ -1060,6 +1142,10 @@ final class PageView extends View {
             float[] l = toLocal(selected, x, y);
             if (r.contains(l[0], l[1])) return G_MOVE;
         }
+        if (selDim != null) {
+            float[] h = dimHandle(selDim);
+            if (Math.hypot(x - h[0], y - h[1]) <= hitR * 1.2f) return G_DIM_OFF;
+        }
         if (selRun != null && tool != RUN && selRun.points() >= 1) {
             float hx = offX + selRun.pts[0] * scale, hy = offY + selRun.pts[1] * scale;
             if (Math.hypot(x - hx, y - hy) <= hitR) return G_RUN_DELETE;
@@ -1362,6 +1448,8 @@ final class PageView extends View {
                                 d.th = Ui.dp(getContext(), 11) / scale;
                                 d.head = dimHead;
                                 d.color = dimColor;
+                                Marks.Run along = runWithPoints(lsx, lsy, lex, ley);
+                                if (along != null) d.off = -dimShift(along) * labelSide(d);
                                 marks.add(pageIndex, d);
                                 if (host != null) host.onMarksChanged();
                             }
@@ -1381,6 +1469,24 @@ final class PageView extends View {
                 } else if (a == MotionEvent.ACTION_CANCEL) {
                     lineDrag = false;
                     invalidate();
+                }
+                break;
+            case G_DIM_OFF:
+                if (a == MotionEvent.ACTION_MOVE && selDim != null) {
+                    if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    // Distance (and side) follow the finger, measured square off the line.
+                    float[] n = selDim.normal();
+                    float px = (x - offX) / scale - selDim.x1, py = (y - offY) / scale - selDim.y1;
+                    selDim.off = px * n[0] + py * n[1];
+                    moved = true;
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP && selDim != null) {
+                    if (!moved) {
+                        // Tap: to the other side (or off the line if it was on it).
+                        selDim.off = selDim.off != 0 ? -selDim.off : Ui.dp(getContext(), 22) / scale;
+                        invalidate();
+                    }
+                    if (host != null) host.onMarksChanged();
                 }
                 break;
             case G_PLUS:

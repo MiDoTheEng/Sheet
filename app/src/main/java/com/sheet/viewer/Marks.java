@@ -171,15 +171,34 @@ final class Marks {
         String text = "";
         /** Line ends: 0 slanted ticks, 1 arrows, 2 dots. */
         int head;
+        /**
+         * How far the dimension line sits off the measured points, sideways (page units);
+         * the sign picks the side. 0 = drawn right on the points.
+         */
+        float off;
+
+        /** Unit vector sideways from the measured line (the +off side). */
+        float[] normal() {
+            float len = lengthPage();
+            if (len == 0) return new float[]{0, -1};
+            return new float[]{-(y2 - y1) / len, (x2 - x1) / len};
+        }
+
+        /** The dimension line itself: {x1, y1, x2, y2}, shifted by off. */
+        float[] line() {
+            float[] n = normal();
+            return new float[]{x1 + n[0] * off, y1 + n[1] * off, x2 + n[0] * off, y2 + n[1] * off};
+        }
 
         float lengthPage() {
             return (float) Math.hypot(x2 - x1, y2 - y1);
         }
 
         boolean near(float x, float y, float r) {
-            float dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
-            float t = len2 == 0 ? 0 : Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2));
-            return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy)) <= r + th;
+            float[] L = line();
+            float ax = L[0], ay = L[1], dx = L[2] - ax, dy = L[3] - ay, len2 = dx * dx + dy * dy;
+            float t = len2 == 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+            return Math.hypot(x - (ax + t * dx), y - (ay + t * dy)) <= r + th;
         }
 
         void offset(float dx, float dy) {
@@ -517,6 +536,7 @@ final class Marks {
                     o.put("c", d.color);
                     o.put("t", d.text);
                     o.put("hd", d.head);
+                    if (d.off != 0) o.put("of", d.off);
                 } else if (it instanceof Run) {
                     Run r = (Run) it;
                     o.put("k", "run");
@@ -609,6 +629,7 @@ final class Marks {
                     d.color = o.optInt("c", 0xFF1565C0);
                     d.text = o.optString("t", "");
                     d.head = o.optInt("hd", 0);
+                    d.off = (float) o.optDouble("of", 0);
                     l.add(d);
                 } else if (k.equals("run")) {
                     Run r = new Run();

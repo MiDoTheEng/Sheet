@@ -1399,6 +1399,11 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     editPanel(d);
                 });
             }
+            panelRow(box, d.off != 0 ? "\u21C5  Flip to the other side" : "\u21C5  Move off the line", Ui.TEXT, v -> {
+                d.off = d.off != 0 ? -d.off : Ui.dp(this, 22) / page.viewScale();
+                changed(d);
+            });
+            box.addView(dialogCaption("Or drag the blue \u21C5 handle: tap = other side, drag = nearer / farther."));
             box.addView(dialogCaption("Line ends"));
             box.addView(chipRow(new String[]{"\u2215 Ticks", "\u25C0\u25B6 Arrows", "\u25CF Dots"}, d.head, v -> {
                 d.head = v;
@@ -1569,6 +1574,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         if (isRun) {
             String real = realLength(r.lengthPage());
             if (real != null) box.addView(dialogCaption("Length: " + real));
+            panelRow(box, "\u21D4  Dimension this " + (r.kind == Marks.Run.DUCT ? "duct" : "pipe"), Ui.ACCENT, v -> {
+                Marks.Dim d = page.addDimFor(r);
+                if (d != null) {
+                    marksChangedUi();
+                    editPanel(d);
+                }
+            });
         }
         box.addView(dialogCaption("Size"));
         sizeField[0] = liveField(box, isRun ? r.size : s.size,

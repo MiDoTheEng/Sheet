@@ -169,24 +169,34 @@ final class Exporter {
     private static void dim(PDDocument doc, PDPageContentStream cs, Marks.Dim d, String text) throws Exception {
         float len = d.lengthPage();
         if (len <= 0) return;
+        float[] DL = d.line();
+        float X1 = DL[0], Y1 = DL[1], X2 = DL[2], Y2 = DL[3];
         cs.saveGraphicsState();
         rgb(cs, d.color, true);
         cs.setLineCapStyle(1);
         cs.setLineWidth(d.th * 0.09f);
-        cs.moveTo(d.x1, d.y1);
-        cs.lineTo(d.x2, d.y2);
-        float ux = (d.x2 - d.x1) / len, uy = (d.y2 - d.y1) / len, nx = -uy, ny = ux;
+        cs.moveTo(X1, Y1);
+        cs.lineTo(X2, Y2);
+        float ux = (X2 - X1) / len, uy = (Y2 - Y1) / len, nx = -uy, ny = ux;
         float t = d.th * 0.45f, e = d.th * 0.6f;
-        for (int i = 0; i < 2; i++) {
-            float x = i == 0 ? d.x1 : d.x2, y = i == 0 ? d.y1 : d.y2;
-            cs.moveTo(x - nx * e, y - ny * e);
-            cs.lineTo(x + nx * e, y + ny * e);
+        float[] ext = Mep.extLines(d);
+        if (ext != null) {
+            for (int i = 0; i + 3 < ext.length; i += 4) {
+                cs.moveTo(ext[i], ext[i + 1]);
+                cs.lineTo(ext[i + 2], ext[i + 3]);
+            }
+        } else {
+            for (int i = 0; i < 2; i++) {
+                float x = i == 0 ? X1 : X2, y = i == 0 ? Y1 : Y2;
+                cs.moveTo(x - nx * e, y - ny * e);
+                cs.lineTo(x + nx * e, y + ny * e);
+            }
         }
         cs.stroke();
         if (d.head == 1 || d.head == 2) {
             rgb(cs, d.color, false);
             for (int i = 0; i < 2; i++) {
-                float x = i == 0 ? d.x1 : d.x2, y = i == 0 ? d.y1 : d.y2;
+                float x = i == 0 ? X1 : X2, y = i == 0 ? Y1 : Y2;
                 if (d.head == 1) {
                     float dir = i == 0 ? 1 : -1;
                     float[] ar = Mep.arrowHead(x, y, ux * dir, uy * dir, d.th);
@@ -208,7 +218,7 @@ final class Exporter {
         } else {
             cs.setLineWidth(d.th * 0.14f);
             for (int i = 0; i < 2; i++) {
-                float x = i == 0 ? d.x1 : d.x2, y = i == 0 ? d.y1 : d.y2;
+                float x = i == 0 ? X1 : X2, y = i == 0 ? Y1 : Y2;
                 cs.moveTo(x - (ux + nx) * t, y - (uy + ny) * t);
                 cs.lineTo(x + (ux + nx) * t, y + (uy + ny) * t);
             }
