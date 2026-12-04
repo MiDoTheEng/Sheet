@@ -1536,10 +1536,12 @@ final class PageView extends View {
                         draft = newDraft(done.kind, done.sys);
                         if (done.points() >= 2) {
                             // Joined end-to-end with another at 90 / 45 degrees: add an elbow.
-                            Marks.Run a = runEndAt(done.pts[0], done.pts[1], done.kind);
-                            if (a != null) addElbow(a, isLast(a, done.pts[0], done.pts[1]), done, false);
-                            Marks.Run b = runEndAt(done.pts[done.n - 2], done.pts[done.n - 1], done.kind);
-                            if (b != null) addElbow(done, true, b, isLast(b, done.pts[done.n - 2], done.pts[done.n - 1]));
+                            Marks.Run inRun = runEndAt(done.pts[0], done.pts[1], done.kind);
+                            if (inRun != null) addElbow(inRun, isLast(inRun, done.pts[0], done.pts[1]), done, false);
+                            Marks.Run outRun = runEndAt(done.pts[done.n - 2], done.pts[done.n - 1], done.kind);
+                            if (outRun != null) {
+                                addElbow(done, true, outRun, isLast(outRun, done.pts[done.n - 2], done.pts[done.n - 1]));
+                            }
                             marks.add(pageIndex, done);
                             // Its dimension shows the side handle right away (no tap needed).
                             if (autoDim) selDim = addDimFor(done, false);
