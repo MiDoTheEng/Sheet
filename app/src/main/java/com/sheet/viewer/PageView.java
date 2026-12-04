@@ -66,6 +66,9 @@ final class PageView extends View {
 
         /** The box selection changed (Select tool). */
         void onPicked();
+
+        /** A quick tap with two fingers (undo) or three fingers (redo). */
+        void onFingerTap(int fingers);
     }
 
     /** What the render thread needs to know about the view. */
@@ -107,6 +110,10 @@ final class PageView extends View {
     final ArrayList<Marks.Item> picked = new ArrayList<>();
     /** The selection box being dragged (screen pixels), and how far a group move has gone (page units). */
     private float boxX0, boxY0, boxX1, boxY1, groupDx, groupDy;
+    /** A multi-finger tap: when the first finger went down, how many fingers, and the view then. */
+    private long tapDownT;
+    private int tapFingers;
+    private float tapScale, tapOffX, tapOffY;
     private Marks.Stroke cur;
     private Marks.Stamp selected;
     /** The pipe or duct being drawn point by point, and a selected one. */
@@ -1674,6 +1681,25 @@ final class PageView extends View {
         scaleDet.onTouchEvent(e);
         float x = e.getX(), y = e.getY();
 
+        if (a == MotionEvent.ACTION_DOWN) {
+            tapDownT = e.getEventTime();
+            tapFingers = 1;
+            tapScale = scale;
+            tapOffX = offX;
+            tapOffY = offY;
+        } else if (a == MotionEvent.ACTION_POINTER_DOWN) {
+            tapFingers = Math.max(tapFingers, e.getPointerCount());
+        } else if (a == MotionEvent.ACTION_UP && tapFingers >= 2) {
+            // Two / three fingers touched and lifted quickly without moving or zooming: undo / redo.
+            boolean still = Math.abs(scale / tapScale - 1) < 0.04f
+                    && Math.hypot(offX - tapOffX, offY - tapOffY) < touchSlop * 1.5f;
+            if (still && e.getEventTime() - tapDownT < 320 && host != null) {
+                int n = Math.min(3, tapFingers);
+                tapFingers = 0;
+                host.onFingerTap(n);
+            }
+            tapFingers = 0;
+        }
         if (a == MotionEvent.ACTION_DOWN) {
             scroller.forceFinished(true);
             if (anim != null) anim.cancel();

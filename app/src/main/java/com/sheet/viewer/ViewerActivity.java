@@ -172,6 +172,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         busy.addView(pb, plp);
         busy.setVisibility(View.GONE);
         buildRunBar(mid);
+        buildUndoPill(mid);
         buildPalette(mid);
         buildToolPanel(mid);
         mid.addView(busy, new FrameLayout.LayoutParams(
@@ -288,18 +289,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 dimPanel();
             }
         });
-        bUndo = tool(bar, ToolButton.UNDO, "Undo", v -> {
-            int p = marks.undo();
-            if (p == pageIndex) page.refresh();
-            else if (p >= 0) go(p);
-            marksChangedUi();
-        });
-        bRedo = tool(bar, ToolButton.REDO, "Redo", v -> {
-            int p = marks.redo();
-            if (p == pageIndex) page.refresh();
-            else if (p >= 0) go(p);
-            marksChangedUi();
-        });
+        bUndo = tool(bar, ToolButton.UNDO, "Undo", v -> doUndo());
+        bRedo = tool(bar, ToolButton.REDO, "Redo", v -> doRedo());
         tool(bar, ToolButton.BARPOS, "Bar", v -> {
             Store.setBarPos(this, (barPos + 1) % 4);
             recreate();
@@ -355,6 +346,79 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private void marksChangedUi() {
         bUndo.setDim(!marks.canUndo());
         bRedo.setDim(!marks.canRedo());
+        if (fUndo != null) {
+            fUndo.setAlpha(marks.canUndo() ? 1f : 0.35f);
+            fRedo.setAlpha(marks.canRedo() ? 1f : 0.35f);
+        }
+    }
+
+    private TextView fUndo, fRedo;
+
+    private void doUndo() {
+        int p = marks.undo();
+        if (p < 0) return;
+        if (p == pageIndex) page.refresh();
+        else go(p);
+        marksChangedUi();
+        if ("select".equals(curPanel)) selectPanel();
+    }
+
+    private void doRedo() {
+        int p = marks.redo();
+        if (p < 0) return;
+        if (p == pageIndex) page.refresh();
+        else go(p);
+        marksChangedUi();
+        if ("select".equals(curPanel)) selectPanel();
+    }
+
+    @Override
+    public void onFingerTap(int fingers) {
+        if (fingers == 2) doUndo();
+        else doRedo();
+    }
+
+    /** Undo / redo always at hand: a small pill in the corner of the drawing. */
+    private void buildUndoPill(FrameLayout mid) {
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setBackground(Ui.round(0xE6202228, Ui.dp(this, 22)));
+        pill.setElevation(Ui.dp(this, 6));
+        fUndo = Ui.label(this, "\u21B6", 22, Ui.TEXT);
+        fRedo = Ui.label(this, "\u21B7", 22, Ui.TEXT);
+        for (TextView t : new TextView[]{fUndo, fRedo}) {
+            t.setGravity(Gravity.CENTER);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            pill.addView(t, new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 44)));
+        }
+        fUndo.setOnClickListener(v -> doUndo());
+        fRedo.setOnClickListener(v -> doRedo());
+        // hold: undo / redo repeatedly
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        for (final TextView t : new TextView[]{fUndo, fRedo}) {
+            t.setOnLongClickListener(v -> {
+                final Runnable[] rep = new Runnable[1];
+                rep[0] = () -> {
+                    if (!t.isPressed()) return;
+                    if (t == fUndo ? !marks.canUndo() : !marks.canRedo()) return;
+                    if (t == fUndo) doUndo();
+                    else doRedo();
+                    h.postDelayed(rep[0], 160);
+                };
+                h.post(rep[0]);
+                return true;
+            });
+        }
+        View sep = new View(this);
+        sep.setBackgroundColor(0x33FFFFFF);
+        pill.addView(sep, 1, new LinearLayout.LayoutParams(Ui.dp(this, 1), Ui.dp(this, 24)));
+        ((LinearLayout.LayoutParams) sep.getLayoutParams()).gravity = Gravity.CENTER_VERTICAL;
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.BOTTOM | Gravity.START;
+        lp.leftMargin = Ui.dp(this, 10);
+        lp.bottomMargin = Ui.dp(this, 10);
+        mid.addView(pill, lp);
     }
 
     // ---- renderer callbacks ----
