@@ -235,15 +235,50 @@ final class Marks {
         return String.valueOf(Math.round(mm));
     }
 
+    /**
+     * An elbow where two pipes (or ducts) meet at 90 or 45 degrees: a bend of radius r around
+     * (cx, cy), starting at angle a1 (degrees) and turning sw degrees.
+     */
+    static final class Fit extends Item {
+        int kind, sys, deg;
+        String size = "", tag = "", note = "";
+        float w, th, cx, cy, r, a1, sw;
+
+        int color() {
+            return kind == Run.DUCT ? Mep.DUCT_COLOR[clampSys()] : Mep.PIPE_COLOR[clampSys()];
+        }
+
+        int clampSys() {
+            int max = kind == Run.DUCT ? Mep.DUCT_NAMES.length : Mep.PIPE_NAMES.length;
+            return Math.max(0, Math.min(max - 1, sys));
+        }
+
+        String describe() {
+            String sysName = kind == Run.DUCT ? Mep.DUCT_NAMES[clampSys()] + " duct"
+                    : Mep.PIPE_NAMES[clampSys()];
+            return "Elbow " + deg + "\u00B0 \u2013 " + sysName;
+        }
+
+        boolean near(float x, float y, float tol) {
+            float d = (float) Math.abs(Math.hypot(x - cx, y - cy) - r);
+            if (d > tol + (kind == Run.DUCT ? w / 2 : w)) return false;
+            float ang = (float) Math.toDegrees(Math.atan2(y - cy, x - cx));
+            float rel = (((ang - a1) % 360f) + 360f) % 360f;
+            return sw >= 0 ? rel <= sw + 5 : (360f - rel) <= -sw + 5 || rel < 5;
+        }
+    }
+
     /** True for site items (pipes, ducts, fixtures, equipment) that carry a written note. */
     static boolean hasNote(Item it) {
         if (it instanceof Run) return !((Run) it).note.trim().isEmpty();
+        if (it instanceof Fit) return !((Fit) it).note.trim().isEmpty();
         if (it instanceof Stamp && ((Stamp) it).kind == Stamp.SYM) return !((Stamp) it).note.trim().isEmpty();
         return false;
     }
 
     static boolean isSite(Item it) {
-        return it instanceof Run || (it instanceof Stamp && ((Stamp) it).kind == Stamp.SYM);
+        return it instanceof Run || it instanceof Fit
+                || (it instanceof Stamp && ((Stamp) it).kind == Stamp.SYM);
     }
 
     /** How many noted site items come before this page (so note numbers run through the file). */
@@ -550,6 +585,22 @@ final class Marks {
                     JSONArray p = new JSONArray();
                     for (int j = 0; j < r.n; j++) p.put(Math.round(r.pts[j] * 100f) / 100.0);
                     o.put("p", p);
+                } else if (it instanceof Fit) {
+                    Fit f = (Fit) it;
+                    o.put("k", "fit");
+                    o.put("fk", f.kind);
+                    o.put("sys", f.sys);
+                    o.put("deg", f.deg);
+                    o.put("sz", f.size);
+                    o.put("tg", f.tag);
+                    o.put("nt", f.note);
+                    o.put("w", f.w);
+                    o.put("th", f.th);
+                    o.put("cx", f.cx);
+                    o.put("cy", f.cy);
+                    o.put("r", f.r);
+                    o.put("a1", f.a1);
+                    o.put("sw", f.sw);
                 } else {
                     Stamp s = (Stamp) it;
                     o.put("k", s.kind == Stamp.SIG ? "sig" : s.kind == Stamp.TICK ? "tick"
@@ -619,6 +670,22 @@ final class Marks {
                         s.add((float) p.getDouble(q), (float) p.getDouble(q + 1));
                     }
                     if (s.n >= 2) l.add(s);
+                } else if (k.equals("fit")) {
+                    Fit f = new Fit();
+                    f.kind = o.optInt("fk", Run.PIPE);
+                    f.sys = o.optInt("sys", 0);
+                    f.deg = o.optInt("deg", 90);
+                    f.size = o.optString("sz", "");
+                    f.tag = o.optString("tg", "");
+                    f.note = o.optString("nt", "");
+                    f.w = (float) o.optDouble("w", 2);
+                    f.th = (float) o.optDouble("th", 8);
+                    f.cx = (float) o.getDouble("cx");
+                    f.cy = (float) o.getDouble("cy");
+                    f.r = (float) o.getDouble("r");
+                    f.a1 = (float) o.getDouble("a1");
+                    f.sw = (float) o.getDouble("sw");
+                    l.add(f);
                 } else if (k.equals("dim")) {
                     Dim d = new Dim();
                     d.x1 = (float) o.getDouble("x1");

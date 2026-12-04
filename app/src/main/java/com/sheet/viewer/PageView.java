@@ -254,7 +254,7 @@ final class PageView extends View {
                 selRun = r;
                 selDim = dm;
                 invalidate();
-                if (host != null) host.onTapItem(hit != null ? hit : r != null ? r : dm);
+                if (host != null) host.onTapItem(hit != null ? hit : r != null ? r : dm != null ? dm : fitAt(e.getX(), e.getY()));
                 return true;
             }
         });
@@ -589,6 +589,8 @@ final class PageView extends View {
         if (it instanceof Marks.Dim) {
             Marks.Dim d = (Marks.Dim) it;
             Mep.drawDim(c, d, host != null ? host.dimText(d) : "", true);
+        } else if (it instanceof Marks.Fit) {
+            Mep.drawFit(c, (Marks.Fit) it);
         } else if (it instanceof Marks.Run) {
             Mep.drawRun(c, (Marks.Run) it, num);
         } else if (it instanceof Marks.Stroke) {
@@ -748,6 +750,77 @@ final class PageView extends View {
         return along;
     }
 
+    /** A pipe (or duct) of this kind that starts or ends exactly at this point, or null. */
+    private Marks.Run runEndAt(float px, float py, int kind) {
+        if (items == null) return null;
+        float eps = 0.02f;
+        for (int k = items.size() - 1; k >= 0; k--) {
+            Marks.Item it = items.get(k);
+            if (!(it instanceof Marks.Run) || ((Marks.Run) it).kind != kind) continue;
+            Marks.Run r = (Marks.Run) it;
+            if (r.points() < 2) continue;
+            if ((Math.abs(r.pts[0] - px) < eps && Math.abs(r.pts[1] - py) < eps)
+                    || (Math.abs(r.pts[r.n - 2] - px) < eps && Math.abs(r.pts[r.n - 1] - py) < eps)) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isLast(Marks.Run r, float px, float py) {
+        return Math.abs(r.pts[r.n - 2] - px) < 0.02f && Math.abs(r.pts[r.n - 1] - py) < 0.02f;
+    }
+
+    /**
+     * Where run a's end meets run b's end (a flows in, b flows out) at 90 or 45 degrees:
+     * both are trimmed back and an elbow bend joins them.
+     */
+    private void addElbow(Marks.Run a, boolean aLast, Marks.Run b, boolean bLast) {
+        if (a.points() < 2 || b.points() < 2) return;
+        int ai = aLast ? a.n - 2 : 0, ap = aLast ? a.n - 4 : 2;
+        int bi = bLast ? b.n - 2 : 0, bp = bLast ? b.n - 4 : 2;
+        float jx = a.pts[ai], jy = a.pts[ai + 1];
+        float l1 = (float) Math.hypot(jx - a.pts[ap], jy - a.pts[ap + 1]);
+        float l2 = (float) Math.hypot(b.pts[bp] - jx, b.pts[bp + 1] - jy);
+        if (l1 <= 0 || l2 <= 0) return;
+        float u1x = (jx - a.pts[ap]) / l1, u1y = (jy - a.pts[ap + 1]) / l1;
+        float u2x = (b.pts[bp] - jx) / l2, u2y = (b.pts[bp + 1] - jy) / l2;
+        double turn = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, u1x * u2x + u1y * u2y))));
+        int deg;
+        if (Math.abs(turn - 90) < 7) deg = 90;
+        else if (Math.abs(turn - 45) < 7) deg = 45;
+        else return;
+        float w = Math.max(a.w, b.w);
+        float r = a.kind == Marks.Run.DUCT ? w : w * 3f;
+        float t = r * (float) Math.tan(Math.toRadians(turn) / 2);
+        if (l1 < t * 1.3f || l2 < t * 1.3f) return; // too short to bend
+        float t1x = jx - u1x * t, t1y = jy - u1y * t, t2x = jx + u2x * t, t2y = jy + u2y * t;
+        float sg = (u1x * u2y - u1y * u2x) >= 0 ? 1 : -1;
+        float cx = t1x - u1y * sg * r, cy = t1y + u1x * sg * r;
+        float a1 = (float) Math.toDegrees(Math.atan2(t1y - cy, t1x - cx));
+        float a2 = (float) Math.toDegrees(Math.atan2(t2y - cy, t2x - cx));
+        float sw = a2 - a1;
+        while (sw > 180) sw -= 360;
+        while (sw <= -180) sw += 360;
+        a.pts[ai] = t1x;
+        a.pts[ai + 1] = t1y;
+        b.pts[bi] = t2x;
+        b.pts[bi + 1] = t2y;
+        Marks.Fit f = new Marks.Fit();
+        f.kind = a.kind;
+        f.sys = b.sys;
+        f.size = !b.size.isEmpty() ? b.size : a.size;
+        f.deg = deg;
+        f.w = w;
+        f.th = Math.max(a.th, b.th);
+        f.cx = cx;
+        f.cy = cy;
+        f.r = r;
+        f.a1 = a1;
+        f.sw = sw;
+        marks.add(pageIndex, f);
+    }
+
     /** How far a new dimension of a pipe sits off it. */
     private float dimShift(Marks.Run r) {
         return (r != null ? r.w / 2 : 0) + Ui.dp(getContext(), 22) / scale;
@@ -819,6 +892,17 @@ final class PageView extends View {
                 if (Math.abs(r.pts[i] - bx) < eps && Math.abs(r.pts[i + 1] - by) < eps) fb = true;
             }
             if (fa && fb) return r;
+        }
+        return null;
+    }
+
+    private Marks.Fit fitAt(float x, float y) {
+        if (items == null) return null;
+        float px = (x - offX) / scale, py = (y - offY) / scale;
+        float tol = Ui.dp(getContext(), 16) / scale;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Marks.Item it = items.get(i);
+            if (it instanceof Marks.Fit && ((Marks.Fit) it).near(px, py, tol)) return (Marks.Fit) it;
         }
         return null;
     }
@@ -1241,6 +1325,7 @@ final class PageView extends View {
             Marks.Item it = items.get(i);
             if ((it instanceof Marks.Stroke && ((Marks.Stroke) it).near(px, py, r))
                     || (it instanceof Marks.Run && ((Marks.Run) it).near(px, py, r))
+                    || (it instanceof Marks.Fit && ((Marks.Fit) it).near(px, py, r))
                     || (it instanceof Marks.Dim && ((Marks.Dim) it).near(px, py, r))) {
                 if (it == selDim) selDim = null;
                 if (it == selRun) selRun = null;
@@ -1450,6 +1535,11 @@ final class PageView extends View {
                         Marks.Run done = draft;
                         draft = newDraft(done.kind, done.sys);
                         if (done.points() >= 2) {
+                            // Joined end-to-end with another at 90 / 45 degrees: add an elbow.
+                            Marks.Run a = runEndAt(done.pts[0], done.pts[1], done.kind);
+                            if (a != null) addElbow(a, isLast(a, done.pts[0], done.pts[1]), done, false);
+                            Marks.Run b = runEndAt(done.pts[done.n - 2], done.pts[done.n - 1], done.kind);
+                            if (b != null) addElbow(done, true, b, isLast(b, done.pts[done.n - 2], done.pts[done.n - 1]));
                             marks.add(pageIndex, done);
                             // Its dimension shows the side handle right away (no tap needed).
                             if (autoDim) selDim = addDimFor(done, false);
@@ -1466,7 +1556,7 @@ final class PageView extends View {
                         selRun = hr;
                         selDim = hd;
                         invalidate();
-                        if (host != null) host.onTapItem(hs != null ? hs : hr != null ? hr : hd);
+                        if (host != null) host.onTapItem(hs != null ? hs : hr != null ? hr : hd != null ? hd : fitAt(x, y));
                     }
                     rubAddedStart = false;
                     invalidate();
@@ -1499,7 +1589,7 @@ final class PageView extends View {
                     selRun = hr;
                     selDim = hd;
                     invalidate();
-                    if (host != null) host.onTapItem(hs != null ? hs : hr != null ? hr : hd);
+                    if (host != null) host.onTapItem(hs != null ? hs : hr != null ? hr : hd != null ? hd : fitAt(x, y));
                 }
                 break;
             case G_RUN_MOVE:
@@ -1641,7 +1731,7 @@ final class PageView extends View {
                         selRun = hr;
                         selDim = hd;
                         invalidate();
-                        if (host != null) host.onTapItem(hs != null ? hs : hr != null ? hr : hd);
+                        if (host != null) host.onTapItem(hs != null ? hs : hr != null ? hr : hd != null ? hd : fitAt(x, y));
                     }
                 } else if (a == MotionEvent.ACTION_CANCEL) {
                     lineDrag = false;

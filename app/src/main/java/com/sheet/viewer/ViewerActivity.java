@@ -1466,6 +1466,25 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 d.color = c;
                 changed(d);
             }, false));
+        } else if (it instanceof Marks.Fit) {
+            final Marks.Fit f = (Marks.Fit) it;
+            title = "Elbow " + f.deg + "\u00B0";
+            box.addView(dialogCaption(f.describe()));
+            box.addView(dialogCaption("Size"));
+            liveField(box, f.size, "e.g. \u00D850", false, t -> {
+                f.size = t.trim();
+                changed(f);
+            });
+            box.addView(dialogCaption("Tag"));
+            liveField(box, f.tag, "e.g. EL-01", false, t -> {
+                f.tag = t.trim();
+                changed(f);
+            });
+            box.addView(dialogCaption("Note"));
+            liveField(box, f.note, "e.g. long radius", true, t -> {
+                f.note = t.trim();
+                changed(f);
+            });
         } else if (site) {
             title = siteEditor(box, it);
         } else if (it instanceof Marks.Stamp) {

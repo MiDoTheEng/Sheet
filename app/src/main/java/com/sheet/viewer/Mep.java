@@ -887,6 +887,63 @@ final class Mep {
         }
     }
 
+    /** Points along an elbow's centre line (or at radius rr), for drawing and saving. */
+    static float[] arcPts(Marks.Fit f, float rr) {
+        int n = Math.max(6, (int) Math.ceil(Math.abs(f.sw) / 6f));
+        float[] o = new float[(n + 1) * 2];
+        for (int i = 0; i <= n; i++) {
+            double a = Math.toRadians(f.a1 + f.sw * i / n);
+            o[2 * i] = f.cx + (float) (Math.cos(a) * rr);
+            o[2 * i + 1] = f.cy + (float) (Math.sin(a) * rr);
+        }
+        return o;
+    }
+
+    /** The outline of a duct elbow: outer bend, then the inner bend back. */
+    static float[] ductElbowOutline(Marks.Fit f) {
+        float[] out = arcPts(f, f.r + f.w / 2), in = arcPts(f, Math.max(0.01f, f.r - f.w / 2));
+        float[] o = new float[out.length + in.length];
+        System.arraycopy(out, 0, o, 0, out.length);
+        for (int i = 0; i < in.length; i += 2) {
+            o[out.length + i] = in[in.length - 2 - i];
+            o[out.length + i + 1] = in[in.length - 1 - i];
+        }
+        return o;
+    }
+
+    static void drawFit(Canvas c, Marks.Fit f) {
+        int color = f.color();
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(color);
+        if (f.kind == Marks.Run.DUCT) {
+            float[] o = ductElbowOutline(f);
+            Path body = new Path();
+            body.moveTo(o[0], o[1]);
+            for (int i = 2; i < o.length; i += 2) body.lineTo(o[i], o[i + 1]);
+            body.close();
+            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fill.setColor((color & 0x00FFFFFF) | 0x33000000);
+            c.drawPath(body, fill);
+            p.setStrokeWidth(Math.max(f.w * 0.1f, f.th * 0.12f));
+            // only the two curved sides: the ends join the ducts
+            float[] out = arcPts(f, f.r + f.w / 2), in = arcPts(f, Math.max(0.01f, f.r - f.w / 2));
+            for (float[] a : new float[][]{out, in}) {
+                Path e = new Path();
+                e.moveTo(a[0], a[1]);
+                for (int i = 2; i < a.length; i += 2) e.lineTo(a[i], a[i + 1]);
+                c.drawPath(e, p);
+            }
+        } else {
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(f.w);
+            if (PIPE_DASH[f.clampSys()]) {
+                p.setPathEffect(new DashPathEffect(new float[]{f.w * 4f, f.w * 2.5f}, 0));
+            }
+            c.drawArc(f.cx - f.r, f.cy - f.r, f.cx + f.r, f.cy + f.r, f.a1, f.sw, false, p);
+        }
+    }
+
     /** Where a run's label goes: {centre x, centre y, angle (radians), width, height}. */
     static float[] runLabelPos(Marks.Run r, int num) {
         if (r.points() < 2) return null;
@@ -1024,6 +1081,7 @@ final class Mep {
 
     static String describe(Marks.Item it) {
         if (it instanceof Marks.Run) return ((Marks.Run) it).describe();
+        if (it instanceof Marks.Fit) return ((Marks.Fit) it).describe();
         Marks.Stamp s = (Marks.Stamp) it;
         return SYM_NAMES[Math.max(0, Math.min(SYM_NAMES.length - 1, s.sym))];
     }
@@ -1038,18 +1096,22 @@ final class Mep {
     }
 
     static String sizeOf(Marks.Item it) {
+        if (it instanceof Marks.Fit) return ((Marks.Fit) it).size;
         return it instanceof Marks.Run ? ((Marks.Run) it).size : ((Marks.Stamp) it).size;
     }
 
     static String tagOf(Marks.Item it) {
+        if (it instanceof Marks.Fit) return ((Marks.Fit) it).tag;
         return it instanceof Marks.Run ? ((Marks.Run) it).tag : ((Marks.Stamp) it).tag;
     }
 
     static String noteOf(Marks.Item it) {
+        if (it instanceof Marks.Fit) return ((Marks.Fit) it).note;
         return it instanceof Marks.Run ? ((Marks.Run) it).note : ((Marks.Stamp) it).note;
     }
 
     static int colorOf(Marks.Item it) {
+        if (it instanceof Marks.Fit) return ((Marks.Fit) it).color();
         return it instanceof Marks.Run ? ((Marks.Run) it).color() : ((Marks.Stamp) it).color;
     }
 

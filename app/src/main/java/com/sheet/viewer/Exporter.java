@@ -152,6 +152,44 @@ final class Exporter {
         }
     }
 
+    /** An elbow: a bend in the pipe, or a curved duct piece. */
+    private static void fit(PDPageContentStream cs, Marks.Fit f) throws Exception {
+        int color = f.color();
+        cs.saveGraphicsState();
+        cs.setLineCapStyle(1);
+        cs.setLineJoinStyle(1);
+        if (f.kind == Marks.Run.DUCT) {
+            float[] o = Mep.ductElbowOutline(f);
+            cs.saveGraphicsState();
+            PDExtendedGraphicsState gs = new PDExtendedGraphicsState();
+            gs.setNonStrokingAlphaConstant(0.2f);
+            cs.setGraphicsStateParameters(gs);
+            rgb(cs, color, false);
+            cs.moveTo(o[0], o[1]);
+            for (int i = 2; i < o.length; i += 2) cs.lineTo(o[i], o[i + 1]);
+            cs.closePath();
+            cs.fill();
+            cs.restoreGraphicsState();
+            rgb(cs, color, true);
+            cs.setLineWidth(Math.max(f.w * 0.1f, f.th * 0.12f));
+            for (float rr : new float[]{f.r + f.w / 2, Math.max(0.01f, f.r - f.w / 2)}) {
+                float[] a = Mep.arcPts(f, rr);
+                cs.moveTo(a[0], a[1]);
+                for (int i = 2; i < a.length; i += 2) cs.lineTo(a[i], a[i + 1]);
+            }
+            cs.stroke();
+        } else {
+            rgb(cs, color, true);
+            cs.setLineWidth(f.w);
+            if (Mep.PIPE_DASH[f.clampSys()]) cs.setLineDashPattern(new float[]{f.w * 4f, f.w * 2.5f}, 0);
+            float[] a = Mep.arcPts(f, f.r);
+            cs.moveTo(a[0], a[1]);
+            for (int i = 2; i < a.length; i += 2) cs.lineTo(a[i], a[i + 1]);
+            cs.stroke();
+        }
+        cs.restoreGraphicsState();
+    }
+
     private static void ductPath(PDPageContentStream cs, float[][] e, int n) throws Exception {
         cs.moveTo(e[0][0], e[0][1]);
         for (int i = 2; i < n; i += 2) cs.lineTo(e[0][i], e[0][i + 1]);
@@ -283,6 +321,8 @@ final class Exporter {
                             stroke(cs, (Marks.Stroke) it);
                         } else if (it instanceof Marks.Dim) {
                             dim(doc, cs, (Marks.Dim) it, dimLabel(ctx, marks, index, (Marks.Dim) it));
+                        } else if (it instanceof Marks.Fit) {
+                            fit(cs, (Marks.Fit) it);
                         } else if (it instanceof Marks.Run) {
                             run(doc, cs, (Marks.Run) it, n);
                         } else {
