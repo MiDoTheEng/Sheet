@@ -730,6 +730,24 @@ final class PageView extends View {
         return new float[]{offX + (L[0] + L[2]) / 2 * scale, offY + (L[1] + L[3]) / 2 * scale};
     }
 
+    /** A pipe (or duct) of this kind that has this point on it (end, corner or along it), or null. */
+    private Marks.Run runThrough(float px, float py, int kind) {
+        if (items == null) return null;
+        float eps = 0.02f;
+        Marks.Run along = null;
+        for (int k = items.size() - 1; k >= 0; k--) {
+            Marks.Item it = items.get(k);
+            if (!(it instanceof Marks.Run)) continue;
+            Marks.Run r = (Marks.Run) it;
+            if (r.kind != kind) continue;
+            for (int i = 0; i + 1 < r.n; i += 2) {
+                if (Math.abs(r.pts[i] - px) < eps && Math.abs(r.pts[i + 1] - py) < eps) return r; // an end
+            }
+            if (along == null && r.near(px, py, eps - r.w / 2)) along = r; // a branch along it
+        }
+        return along;
+    }
+
     /** How far a new dimension of a pipe sits off it. */
     private float dimShift(Marks.Run r) {
         return (r != null ? r.w / 2 : 0) + Ui.dp(getContext(), 22) / scale;
@@ -1409,6 +1427,13 @@ final class PageView extends View {
                             // Finger down is where the pipe starts.
                             float[] s = snapRun(downX, downY);
                             draft.add(s[0], s[1]);
+                            // Started from another pipe/duct of the same kind: carry on its size.
+                            Marks.Run from = runThrough(s[0], s[1], draft.kind);
+                            if (from != null) {
+                                draft.size = from.size;
+                                draft.w = from.w;
+                                draft.th = from.th;
+                            }
                             rubAddedStart = true;
                             if (host != null) host.onDraftChanged(draft.points());
                         }
