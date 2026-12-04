@@ -1376,14 +1376,29 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         if (it instanceof Marks.Dim) {
             final Marks.Dim d = (Marks.Dim) it;
             title = "Dimension";
-            String real = realLength(d.lengthPage());
-            box.addView(dialogCaption(real != null ? "Measured: " + real
-                    : "Set the page scale (Dim button) to see the real length"));
-            box.addView(dialogCaption("Text (leave empty to show the measured length)"));
-            liveField(box, d.text, "e.g. 4250 or \u00B1 3.20 m", false, t -> {
-                d.text = t;
-                changed(d);
-            });
+            final float mm = marks.scaleOf(pageIndex);
+            final String measured = mm > 0 ? Marks.fmtLen(d.lengthPage() * mm, Store.dimMetres(this)) : "";
+            boolean typed = !d.text.trim().isEmpty();
+            box.addView(dialogCaption(mm <= 0
+                    ? "No scale on this page yet \u2014 set it with the Scale button to see the real length."
+                    : typed ? "Showing your own text \u00B7 real length: " + measured
+                    : "Showing the real length"));
+            box.addView(dialogCaption("Number / text on the dimension"));
+            final EditText numField = liveField(box, typed ? d.text : measured,
+                    "e.g. 4250 or \u00B1 3.20 m", false, t -> {
+                        // Typing the measured value again (or clearing) means "the real length".
+                        String v = t.trim();
+                        d.text = v.isEmpty() || v.equals(measured) ? "" : v;
+                        changed(d);
+                    });
+            numField.setSelectAllOnFocus(true);
+            if (mm > 0 && typed) {
+                panelRow(box, "\u21BA  Back to the real length (" + measured + ")", Ui.ACCENT, v -> {
+                    d.text = "";
+                    changed(d);
+                    editPanel(d);
+                });
+            }
             box.addView(dialogCaption("Line ends"));
             box.addView(chipRow(new String[]{"\u2215 Ticks", "\u25C0\u25B6 Arrows", "\u25CF Dots"}, d.head, v -> {
                 d.head = v;
