@@ -183,15 +183,26 @@ final class ToolButton extends View {
             float m = 3 * d;
             c.drawRoundRect(m, m, w - m, h - m, 10 * d, 10 * d, back);
         }
-        float size = 24 * d;
-        float top = (h - size - 14 * d) / 2f;
+        // Fit whatever space the bar gives: the label shrinks to the width, the icon to what is left.
+        float ts = 10.5f * d;
+        text.setTextSize(ts);
+        float tw = text.measureText(label), avail = w - 3 * d;
+        if (tw > avail && tw > 0) {
+            ts = Math.max(7.5f * d, ts * avail / tw);
+            text.setTextSize(ts);
+        }
+        float size = Math.min(24 * d, Math.min(w * 0.62f, h - ts - 9 * d));
+        size = Math.max(12 * d, size);
+        float k = size / 24f;
+        float top = (h - size - ts - 3 * d) / 2f;
         c.save();
         c.translate((w - size) / 2f, top);
-        c.scale(d, d);
+        c.scale(k, k);
         line.setColor(color);
+        line.setStrokeWidth(1.7f * d / k);
         c.drawPath(icon, line);
         c.restore();
         text.setColor(on ? Ui.ACCENT : Ui.DIM);
-        c.drawText(label, w / 2f, top + size + 12 * d, text);
+        c.drawText(label, w / 2f, top + size + ts, text);
     }
 }

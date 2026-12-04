@@ -184,24 +184,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(barVertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER);
-        View barWrap;
-        if (barVertical) {
-            android.widget.ScrollView sv = new android.widget.ScrollView(this);
-            sv.setBackgroundColor(Ui.BAR);
-            sv.setVerticalScrollBarEnabled(false);
-            sv.setFillViewport(true);
-            sv.addView(bar, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            barWrap = sv;
-        } else {
-            HorizontalScrollView hs = new HorizontalScrollView(this);
-            hs.setBackgroundColor(Ui.BAR);
-            hs.setHorizontalScrollBarEnabled(false);
-            hs.setFillViewport(true);
-            hs.addView(bar, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            barWrap = hs;
-        }
+        // No scrolling: every button gets an equal share of the bar.
+        bar.setBackgroundColor(Ui.BAR);
+        View barWrap = bar;
 
         LinearLayout midRow = new LinearLayout(this);
         midRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -289,8 +274,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 dimPanel();
             }
         });
-        bUndo = tool(bar, ToolButton.UNDO, "Undo", v -> doUndo());
-        bRedo = tool(bar, ToolButton.REDO, "Redo", v -> doRedo());
+        // Undo / redo live in the floating pill at the top of the drawing.
+        bUndo = new ToolButton(this, ToolButton.UNDO, "Undo");
+        bRedo = new ToolButton(this, ToolButton.REDO, "Redo");
         tool(bar, ToolButton.BARPOS, "Bar", v -> {
             Store.setBarPos(this, (barPos + 1) % 4);
             recreate();
@@ -323,8 +309,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         ToolButton t = new ToolButton(this, kind, label);
         t.setOnClickListener(l);
         bar.addView(t, barVertical
-                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 60))
-                : new LinearLayout.LayoutParams(Ui.dp(this, 62), ViewGroup.LayoutParams.MATCH_PARENT));
+                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         return t;
     }
 
