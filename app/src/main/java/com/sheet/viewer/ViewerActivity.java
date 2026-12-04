@@ -272,6 +272,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
         page.penColor = Store.stampColor(this);
         page.dimHead = Store.dimHead(this);
+        page.dimColor = Store.dimColor(this);
         loadMarks();
         busy.setVisibility(View.VISIBLE); // big drawings take a moment to read
         renderer = new Renderer(this, this, page);
@@ -1261,6 +1262,11 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     Store.setDimHead(this, v);
                     page.dimHead = v;
                 }));
+        box.addView(dialogCaption("Color"));
+        box.addView(colorRow(Store.dimColor(this), c -> {
+            Store.setDimColor(this, c);
+            page.dimColor = c;
+        }, false));
         box.addView(dialogCaption("Show lengths in"));
         box.addView(chipRow(new String[]{"mm", "m"}, Store.dimMetres(this) ? 1 : 0, v -> {
             Store.setDimMetres(this, v == 1);

@@ -103,6 +103,8 @@ final class PageView extends View {
     private Marks.Dim selDim;
     /** End style for new dimensions: 0 ticks, 1 arrows, 2 dots. */
     int dimHead;
+    /** Colour for new dimensions. */
+    int dimColor = 0xFF1E88E5;
     /** A dimension / calibration line or a "+" pipe being dragged out (page units). */
     private boolean lineDrag;
     private float lsx, lsy, lex, ley;
@@ -486,7 +488,7 @@ final class PageView extends View {
                 pv.y2 = ley;
                 pv.th = Ui.dp(getContext(), 11) / scale;
                 pv.head = dimHead;
-                if (tool == CAL) pv.color = 0xFFE53935;
+                pv.color = tool == CAL ? 0xFFE53935 : dimColor;
                 c.save();
                 c.translate(offX, offY);
                 c.scale(scale, scale);
@@ -1359,6 +1361,7 @@ final class PageView extends View {
                                 d.y2 = ley;
                                 d.th = Ui.dp(getContext(), 11) / scale;
                                 d.head = dimHead;
+                                d.color = dimColor;
                                 marks.add(pageIndex, d);
                                 if (host != null) host.onMarksChanged();
                             }

@@ -179,6 +179,14 @@ final class Store {
         p(c).edit().putBoolean("dimMetres", v).apply();
     }
 
+    static int dimColor(Context c) {
+        return p(c).getInt("dimColor", 0xFF1E88E5);
+    }
+
+    static void setDimColor(Context c, int v) {
+        p(c).edit().putInt("dimColor", v).apply();
+    }
+
     static int dimHead(Context c) {
         return p(c).getInt("dimHead", 0);
     }
