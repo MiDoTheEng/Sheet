@@ -2016,6 +2016,17 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         final HorizontalScrollView sizeChips = new HorizontalScrollView(this);
         sizeChips.setHorizontalScrollBarEnabled(false);
         final EditText[] sizeField = new EditText[1];
+        if (!isRun && s.kind == Marks.Stamp.SYM && Mep.flowOf(s.sym) != 0) {
+            // which way the air goes (arrows on the symbol)
+            boolean usualOut = Mep.flowOf(s.sym) > 0;
+            boolean out = usualOut != (s.flow == 1);
+            box.addView(dialogCaption("Air"));
+            box.addView(chipRow(new String[]{"\u2197 Out (supply)", "\u2199 In (return / intake)"}, out ? 0 : 1, v -> {
+                boolean wantOut = v == 0;
+                s.flow = wantOut == usualOut ? 0 : 1;
+                changed(s);
+            }));
+        }
         if (isRun) {
             final int[] order;
             if (r.kind == Marks.Run.DUCT) {

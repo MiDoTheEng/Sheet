@@ -84,8 +84,7 @@ final class Mep {
     /** The order the sectors appear in the MEP panel. */
     static final int[] PANEL_GROUPS = {0, 1, 4, 3, 2};
     /** Width / height of each symbol. */
-    static final float[] SYM_ASPECT = {0.7f, 1.3f, 1.8f, 1f, 1f, 1f, 2.8f, 1.8f, 1f, 1.6f, 1f, 1f,
-            1.6f, 1f, 2f, 1f, 1.0f, 1.0f, 2.1f, 0.75f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.0f, 2.2f, 4.0f, 2.0f, 1.9f, 1.6f, 4.0f, 1.0f, 1.0f, 1.6f, 1.6f, 1.6f, 1.0f, 1.0f, 1.6f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.6f, 1.5f, 1.0f, 1.0f, 2.4f, 1.4f, 1.15f, 1.6f, 1.6f, 1.0f, 1.3f};
+    static final float[] SYM_ASPECT = {0.7f, 1.3f, 1.8f, 1f, 1f, 1f, 2.8f, 1.8f, 1f, 1.6f, 1f, 1f, 1.6f, 1f, 2f, 1f, 1.0f, 1.0f, 2.1f, 0.75f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.0f, 2.2f, 4.0f, 2.0f, 1.9f, 1.6f, 4.0f, 1.0f, 1.0f, 1.6f, 0.42f, 1.6f, 1.0f, 1.0f, 1.6f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.6f, 1.5f, 1.0f, 1.0f, 2.4f, 1.4f, 1.15f, 1.6f, 1.6f, 1.0f, 0.95f};
 
     /**
      * What the "+" on a fixture/equipment draws: a pipe system (0..99), a duct system (100 + n),
@@ -208,6 +207,88 @@ final class Mep {
 
     /** Draws a fixture or equipment symbol filling r. */
     static void drawSymbol(Canvas c, int sym, RectF r, int color) {
+        drawSymbol(c, sym, r, color, false);
+    }
+
+    /** Which way air goes at an air terminal: 1 out of the duct, -1 into it, 0 not a terminal. */
+    static int flowOf(int sym) {
+        switch (sym) {
+            case 8: case 32: case 33: case 58: // supply / slot / round diffusers, fresh air outlet
+                return 1;
+            case 9: case 34: case 35: // return grille, exhaust grille, fresh air louver
+                return -1;
+            default:
+                return 0;
+        }
+    }
+
+    /** Small arrowheads on each side of an air terminal: pointing out (supply) or in (return). */
+    private static void flowArrows(Canvas c, RectF box, boolean out, int color) {
+        Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+        f.setColor(color);
+        Paint e = new Paint(Paint.ANTI_ALIAS_FLAG);
+        e.setColor(0xFFFFFFFF);
+        e.setStyle(Paint.Style.STROKE);
+        float w = box.width(), h = box.height();
+        boolean longX = w > h * 2f, longY = h > w * 2f;
+        float s = Math.min(w, h) * (longX || longY ? 0.32f : 0.17f);
+        float cx = box.centerX(), cy = box.centerY();
+        // {x, y, dx, dy}: a side's middle and its outward direction
+        java.util.ArrayList<float[]> sides = new java.util.ArrayList<>();
+        if (!longY) {
+            sides.add(new float[]{cx, box.top, 0, -1});
+            sides.add(new float[]{cx, box.bottom, 0, 1});
+        }
+        if (!longX) {
+            sides.add(new float[]{box.left, cy, -1, 0});
+            sides.add(new float[]{box.right, cy, 1, 0});
+        }
+        e.setStrokeWidth(s * 0.18f);
+        for (float[] d : sides) {
+            // the head sits just inside the edge, pointing out of (or into) the terminal
+            float bx = d[0] - d[2] * s * 1.25f, by = d[1] - d[3] * s * 1.25f; // base centre
+            float tipX = out ? d[0] - d[2] * s * 0.2f : bx - d[2] * s * 0.95f;
+            float tipY = out ? d[1] - d[3] * s * 0.2f : by - d[3] * s * 0.95f;
+            float baseX = out ? bx : d[0] - d[2] * s * 0.2f, baseY = out ? by : d[1] - d[3] * s * 0.2f;
+            float nx = -d[3], ny = d[2];
+            Path t = new Path();
+            t.moveTo(tipX, tipY);
+            t.lineTo(baseX + nx * s * 0.55f, baseY + ny * s * 0.55f);
+            t.lineTo(baseX - nx * s * 0.55f, baseY - ny * s * 0.55f);
+            t.close();
+            c.drawPath(t, e);
+            c.drawPath(t, f);
+        }
+    }
+
+    /** A hollow arrow along x through (cx..), pointing right if right, filling x0..x1. */
+    private static void hollowArrow(Canvas c, float x0, float x1, float cy, float hh, boolean right, Paint p, Paint bg) {
+        float len = x1 - x0, head = Math.min(len * 0.5f, hh * 2.2f), shaft = hh * 0.42f;
+        Path a = new Path();
+        if (right) {
+            a.moveTo(x0, cy - shaft);
+            a.lineTo(x1 - head, cy - shaft);
+            a.lineTo(x1 - head, cy - hh);
+            a.lineTo(x1, cy);
+            a.lineTo(x1 - head, cy + hh);
+            a.lineTo(x1 - head, cy + shaft);
+            a.lineTo(x0, cy + shaft);
+        } else {
+            a.moveTo(x1, cy - shaft);
+            a.lineTo(x0 + head, cy - shaft);
+            a.lineTo(x0 + head, cy - hh);
+            a.lineTo(x0, cy);
+            a.lineTo(x0 + head, cy + hh);
+            a.lineTo(x0 + head, cy + shaft);
+            a.lineTo(x1, cy + shaft);
+        }
+        a.close();
+        c.drawPath(a, bg);
+        c.drawPath(a, p);
+    }
+
+    /** rev: an air terminal whose air goes the other way (see Marks.Stamp.flow). */
+    static void drawSymbol(Canvas c, int sym, RectF r, int color, boolean rev) {
         float w = r.width(), h = r.height(), L = r.left, T = r.top;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.STROKE);
@@ -551,11 +632,23 @@ final class Mep {
                 }
                 break;
             }
-            case 36: { // volume damper: duct section with blade and spindle
-                c.drawRect(box, bg);
-                c.drawRect(box, p);
-                c.drawLine(L + w * 0.3f, T + h * 0.85f, L + w * 0.7f, T + h * 0.15f, p);
-                c.drawCircle(cx, cy, sw * 1.5f, f);
+            case 36: { // volume control damper: a thin frame across the duct, blades on a spindle, handle on top
+                float lw = Math.max(h * 0.012f, w * 0.035f);
+                p.setStrokeWidth(lw);
+                float top = T + h * 0.1f, bot = T + h - lw / 2, l = L + w * 0.12f, rt = L + w * 0.88f;
+                RectF fr = new RectF(l, top, rt, bot);
+                c.drawRect(fr, bg);
+                c.drawRect(fr, p);
+                // spindle along the middle, five blades turned across it
+                c.drawLine(cx, top, cx, bot, p);
+                float bl = (rt - l) * 0.32f;
+                for (int i = 0; i < 5; i++) {
+                    float y = top + (bot - top) * (0.14f + 0.18f * i);
+                    c.drawLine(cx - bl, y + bl * 0.45f, cx + bl, y - bl * 0.45f, p);
+                }
+                // the quadrant handle sticking out of the top
+                c.drawLine(cx, top, cx, T + lw / 2, p);
+                c.drawLine(cx, T + lw / 2, Math.min(L + w - lw / 2, cx + w * 0.38f), T + lw / 2, p);
                 break;
             }
             case 37: { // fire damper: duct section with a cross and filled triangle
@@ -726,24 +819,24 @@ final class Mep {
                 c.drawPath(b, p);
                 break;
             }
-            case 58: { // fresh air outlet: a cone flaring out from the duct, louvre lines in its mouth
+            case 58: { // fresh air outlet: short cone off the duct end (duct side on the left), flange, flow arrow
+                float lw = Math.max(h * 0.012f, w * 0.012f);
+                p.setStrokeWidth(lw);
+                float x0 = L + lw / 2, x1 = L + w * 0.40f, x2 = L + w * 0.46f;
+                float narrow = h * 0.345f, wide = h * 0.47f;
                 Path t = new Path();
-                t.moveTo(box.left, T + h * 0.32f);
-                t.lineTo(box.right, box.top);
-                t.lineTo(box.right, box.bottom);
-                t.lineTo(box.left, T + h * 0.68f);
+                t.moveTo(x0, cy - narrow);
+                t.lineTo(x1, cy - wide);
+                t.lineTo(x1, cy + wide);
+                t.lineTo(x0, cy + narrow);
                 t.close();
-                Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
-                g.setColor((color & 0x00FFFFFF) | 0x40000000);
                 c.drawPath(t, bg);
-                c.drawPath(t, g);
                 c.drawPath(t, p);
-                for (int i = 1; i <= 3; i++) {
-                    float x = box.left + (box.right - box.left) * (0.45f + 0.15f * i);
-                    float k = (x - box.left) / (box.right - box.left);
-                    float half = h * (0.18f + 0.32f * k) * 0.8f;
-                    c.drawLine(x, cy - half, x, cy + half, p);
-                }
+                RectF fl = new RectF(x1, T + lw / 2, x2, T + h - lw / 2);
+                c.drawRect(fl, bg);
+                c.drawRect(fl, p);
+                // air leaving (or, reversed, coming in)
+                hollowArrow(c, L + w * 0.56f, L + w - lw, cy, h * 0.13f, !rev, p, bg);
                 break;
             }
             case 57: { // pressure gauge: dial with needle
@@ -756,6 +849,12 @@ final class Mep {
             default:
                 c.drawCircle(cx, cy, rr, bg);
                 c.drawCircle(cx, cy, rr, p);
+        }
+        // air terminals: which way the air goes
+        int fl = flowOf(sym);
+        if (fl != 0 && sym != 58) {
+            if (rev) fl = -fl;
+            flowArrows(c, box, fl > 0, color);
         }
     }
 
@@ -1171,7 +1270,7 @@ final class Mep {
 
     /** Draws a placed fixture/equipment: the symbol and, under it, its tag, size and number. */
     static void drawSym(Canvas c, Marks.Stamp s, int num) {
-        drawSymbol(c, s.sym, s.rect, s.color);
+        drawSymbol(c, s.sym, s.rect, s.color, s.flow == 1);
         String lab = symLabel(s);
         if (lab.isEmpty() && num == 0) return;
         float[] sz = labelSize(lab, s.th, num);
@@ -1200,7 +1299,7 @@ final class Mep {
         int bw = Math.max(1, (int) Math.ceil(w * k)), bh = Math.max(1, (int) Math.ceil(h * k));
         Bitmap b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
-        drawSymbol(c, s.sym, new RectF(0, 0, bw, bh), s.color);
+        drawSymbol(c, s.sym, new RectF(0, 0, bw, bh), s.color, s.flow == 1);
         return b;
     }
 

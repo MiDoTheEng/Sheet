@@ -347,6 +347,8 @@ final class Marks {
         long when;
         /** Line thickness of a rectangle or oval, in page units; 0 means the old automatic size. */
         float lw;
+        /** Air terminals: 1 = air flows the other way from the symbol's usual (in instead of out). */
+        int flow;
 
         /** The line thickness a rectangle or oval is drawn with. */
         float shapeWidth() {
@@ -790,6 +792,7 @@ final class Marks {
                     if (s.rot != 0) o.put("ro", s.rot);
                     if (s.dfmt >= 0) {
                         o.put("df", s.dfmt);
+                        if (s.flow != 0) o.put("fw", s.flow);
                         o.put("wh", s.when);
                     }
                     o.put("lw", s.lw);
@@ -900,6 +903,7 @@ final class Marks {
                     s.tick = o.optInt("tk", 0);
                     s.rot = (float) o.optDouble("ro", 0);
                     s.dfmt = o.optInt("df", -1);
+                    s.flow = o.optInt("fw", 0);
                     s.when = o.optLong("wh", 0);
                     s.lw = (float) o.optDouble("lw", 0);
                     s.rect.set((float) o.getDouble("l"), (float) o.getDouble("tp"),

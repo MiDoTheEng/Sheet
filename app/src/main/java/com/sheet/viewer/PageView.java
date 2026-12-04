@@ -1784,17 +1784,22 @@ final class PageView extends View {
 
         if (inline) {
             if (bestD > Math.max(w, h) / 2 + best.w / 2 + grab) return false;
+            if (s.sym == 36 && kind == Marks.Run.DUCT) {
+                // a damper fills the duct across, thin along it (handle sticks out a little)
+                h = best.w * 1.12f;
+                w = h * 0.42f;
+            }
             float ang = (float) Math.toDegrees(Math.atan2(sy, sx));
             if (ang > 90.5f) ang -= 180;
             else if (ang < -89.5f) ang += 180;
-            s.rect.offsetTo(fx - w / 2, fy - h / 2);
+            s.rect.set(fx - w / 2, fy - h / 2, fx + w / 2, fy + h / 2);
             s.rot = Math.round(ang * 10) / 10f;
             return true;
         }
 
         // Equipment: touch a nearby end of the pipe / duct, else its side.
         float reach = Math.max(w, h) / 2 + best.w / 2 + grab;
-        float ex = 0, ey = 0, ux = 0, uy = 0;
+        float ex = 0, ey = 0, ux = 0, uy = 0, endW = best.w;
         boolean atEnd = false;
         float endD = Float.MAX_VALUE;
         for (Marks.Item it : items) {
@@ -1809,6 +1814,7 @@ final class PageView extends View {
                 if (l == 0 || d > reach || d >= endD) continue;
                 endD = d;
                 atEnd = true;
+                endW = r.w;
                 ex = px;
                 ey = py;
                 ux = (px - r.pts[j]) / l; // pointing out of the end
@@ -1824,8 +1830,13 @@ final class PageView extends View {
             ex += ux * best.w / 2;
             ey += uy * best.w / 2;
         }
-        // an outlet on a duct's end turns to point straight out of it
-        if (atEnd && endSym(s.sym)) s.rot = Math.round((float) Math.toDegrees(Math.atan2(uy, ux)) * 10) / 10f;
+        // an outlet on a duct's end turns to point straight out of it, its neck as wide as the duct
+        if (atEnd && endSym(s.sym)) {
+            s.rot = Math.round((float) Math.toDegrees(Math.atan2(uy, ux)) * 10) / 10f;
+            h = endW / 0.69f;
+            w = h * 0.95f;
+            s.rect.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
+        }
         // half the item's size along that direction, in its own (turned) frame
         double a = Math.toRadians(s.rot);
         float co = (float) Math.cos(a), si = (float) Math.sin(a);
