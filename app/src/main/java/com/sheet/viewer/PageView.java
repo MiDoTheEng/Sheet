@@ -1102,9 +1102,60 @@ final class PageView extends View {
         d.kind = kind;
         d.sys = sys;
         d.size = runSize;
-        d.w = Ui.dp(getContext(), kind == Marks.Run.DUCT ? 16 : 3.5f) / scale;
+        // the thickness last chosen for this kind (page units), else a normal look at this zoom
+        d.w = newRunW(kind);
         d.th = Ui.dp(getContext(), 11) / scale;
         return d;
+    }
+
+    /** The thickness last set from a menu, per kind (pipe / duct), page units; 0 = none yet. */
+    private final float[] lastW = new float[2];
+
+    /** The thickness a new pipe / duct of this kind gets. */
+    float newRunW(int kind) {
+        float l = lastW[kind == Marks.Run.DUCT ? 1 : 0];
+        return l > 0 ? l : normalW(kind);
+    }
+
+    /** A normal-looking thickness at the current zoom. */
+    float normalW(int kind) {
+        return Ui.dp(getContext(), kind == Marks.Run.DUCT ? 16 : 3.5f) / scale;
+    }
+
+    /**
+     * Changes pipe / duct thicknesses: k > 0 multiplies them, k == 0 sets the normal look for
+     * the current zoom. Fittings on their ends follow; new pipes of that kind use it too.
+     */
+    void setRunWidths(java.util.List<Marks.Run> runs, float k) {
+        for (Marks.Run r : runs) {
+            float old = r.w;
+            float nw = k > 0 ? r.w * k : normalW(r.kind);
+            nw = Math.max(0.05f, nw);
+            r.w = nw;
+            lastW[r.kind == Marks.Run.DUCT ? 1 : 0] = nw;
+            if (items == null) continue;
+            float tol = Math.max(old, nw) * 0.6f + Ui.dp(getContext(), 2) / scale;
+            for (Marks.Item it : items) {
+                if (!(it instanceof Marks.Fit)) continue;
+                Marks.Fit f = (Marks.Fit) it;
+                if (f.kind != r.kind) continue;
+                if (f.type == Marks.Fit.ELBOW) {
+                    double a1 = Math.toRadians(f.a1), a2 = Math.toRadians(f.a1 + f.sw);
+                    float p1x = f.cx + f.r * (float) Math.cos(a1), p1y = f.cy + f.r * (float) Math.sin(a1);
+                    float p2x = f.cx + f.r * (float) Math.cos(a2), p2y = f.cy + f.r * (float) Math.sin(a2);
+                    if (r.near(p1x, p1y, tol) || r.near(p2x, p2y, tol)) f.w = nw;
+                } else if (r.near(f.cx, f.cy, tol)) {
+                    boolean branch = r.points() >= 2
+                            && (Math.hypot(r.pts[0] - f.cx, r.pts[1] - f.cy) < tol
+                            || Math.hypot(r.pts[r.n - 2] - f.cx, r.pts[r.n - 1] - f.cy) < tol);
+                    if (branch) f.w = nw;
+                    else f.mw = nw;
+                    if (f.type == Marks.Fit.TEE) f.r = Math.max(f.w, f.mw) * 1.3f;
+                }
+            }
+        }
+        invalidate();
+        if (host != null) host.onMarksChanged();
     }
 
     void startRun(int kind, int sys) {

@@ -599,6 +599,19 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }
     }
 
+    /** Thinner / thicker / normal-for-this-zoom buttons for pipes and ducts. */
+    private void thicknessRow(LinearLayout box, final java.util.List<Marks.Run> runs) {
+        LinearLayout row = hRow();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView cap = Ui.label(this, "Thickness", 12, Ui.DIM);
+        cap.setPadding(0, Ui.dp(this, 4), Ui.dp(this, 8), 0);
+        row.addView(cap);
+        miniChip(row, "\u2212 Thinner", Ui.TEXT, v -> page.setRunWidths(runs, 0.7f));
+        miniChip(row, "+ Thicker", Ui.TEXT, v -> page.setRunWidths(runs, 1.4f));
+        miniChip(row, "Normal", Ui.ACCENT, v -> page.setRunWidths(runs, 0));
+        box.addView(scrollRow(row));
+    }
+
     private void pickedChanged() {
         page.refresh();
         marksChangedUi();
@@ -746,6 +759,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     pickedChanged();
                 })));
             }
+            final java.util.List<Marks.Run> pickedRuns = new java.util.ArrayList<>();
+            for (Marks.Item it : picked) if (it instanceof Marks.Run) pickedRuns.add((Marks.Run) it);
+            if (!pickedRuns.isEmpty()) thicknessRow(box, pickedRuns);
             if (!site.isEmpty()) {
                 String[] hints = {"Size", "Tag", "Note"};
                 LinearLayout two = hRow();
@@ -1721,7 +1737,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         r.kind = c >= 100 ? Marks.Run.DUCT : Marks.Run.PIPE;
         r.sys = c >= 100 ? c - 100 : c;
         r.size = presetFor(r.kind, r.sys);
-        r.w = Ui.dp(this, r.kind == Marks.Run.DUCT ? 16 : 3.5f) / page.viewScale();
+        r.w = page.newRunW(r.kind);
         r.th = Ui.dp(this, 11) / page.viewScale();
         return r;
     }
@@ -2006,6 +2022,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 changed(r);
                 fillSizeChips(sizeChips, sizeField[0], Mep.sizesFor(r.kind, r.sys));
             })));
+            thicknessRow(box, java.util.Collections.singletonList(r));
         }
         if (isRun) {
             String real = realLength(r.lengthPage());
