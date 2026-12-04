@@ -264,8 +264,8 @@ final class Marks {
         String describe() {
             String sysName = kind == Run.DUCT ? Mep.DUCT_NAMES[clampSys()] + " duct"
                     : Mep.PIPE_NAMES[clampSys()];
-            if (type == TEE) return (deg == 45 ? "45\u00B0 lateral (wye)" : "Tee") + " \u2013 " + sysName;
-            if (type == TAKEOFF) return (deg == 45 ? "45\u00B0 take-off" : "Take-off (shoe)") + " \u2013 " + sysName;
+            if (type == TEE) return (deg == 90 ? "Tee" : deg + "\u00B0 lateral (wye)") + " \u2013 " + sysName;
+            if (type == TAKEOFF) return (deg == 90 ? "Take-off (shoe)" : deg + "\u00B0 take-off") + " \u2013 " + sysName;
             return "Elbow " + deg + "\u00B0 \u2013 " + sysName;
         }
 

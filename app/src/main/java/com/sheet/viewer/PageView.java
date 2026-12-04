@@ -837,14 +837,24 @@ final class PageView extends View {
         float u1x = (jx - a.pts[ap]) / l1, u1y = (jy - a.pts[ap + 1]) / l1;
         float u2x = (b.pts[bp] - jx) / l2, u2y = (b.pts[bp + 1] - jy) / l2;
         double turn = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, u1x * u2x + u1y * u2y))));
+        // Any angle gets an elbow; within a couple of degrees of 90 / 45 it counts as exactly that.
+        if (turn < 3 || turn > 165) return; // straight on, or doubling back
         int deg;
-        if (Math.abs(turn - 90) < 7) deg = 90;
-        else if (Math.abs(turn - 45) < 7) deg = 45;
-        else return;
+        if (Math.abs(turn - 90) < 2.5) deg = 90;
+        else if (Math.abs(turn - 45) < 2.5) deg = 45;
+        else deg = (int) Math.round(turn);
         float w = Math.max(a.w, b.w);
         float r = a.kind == Marks.Run.DUCT ? w : w * 3f;
-        float t = r * (float) Math.tan(Math.toRadians(turn) / 2);
-        if (l1 < t * 1.3f || l2 < t * 1.3f) return; // too short to bend
+        float tan = (float) Math.tan(Math.toRadians(turn) / 2);
+        float t = r * tan;
+        float tMax = Math.min(l1, l2) / 1.3f;
+        if (t > tMax) {
+            // short legs or a sharp turn: a tighter bend, as long as it still looks like one
+            float rMin = a.kind == Marks.Run.DUCT ? w * 0.5f : w * 1.2f;
+            r = tMax / tan;
+            if (r < rMin) return; // too short to bend
+            t = r * tan;
+        }
         float t1x = jx - u1x * t, t1y = jy - u1y * t, t2x = jx + u2x * t, t2y = jy + u2y * t;
         float sg = (u1x * u2y - u1y * u2x) >= 0 ? 1 : -1;
         float cx = t1x - u1y * sg * r, cy = t1y + u1x * sg * r;
@@ -901,10 +911,11 @@ final class PageView extends View {
                 if (bl <= 0) return;
                 float ux = (br.pts[ni] - jx) / bl, uy = (br.pts[ni + 1] - jy) / bl;
                 double ang = Math.toDegrees(Math.acos(Math.min(1, Math.abs(ux * mx + uy * my))));
+                if (ang < 10) return; // running along the main, not off it
                 int deg;
-                if (Math.abs(ang - 90) < 7) deg = 90;
-                else if (Math.abs(ang - 45) < 7) deg = 45;
-                else return;
+                if (Math.abs(ang - 90) < 2.5) deg = 90;
+                else if (Math.abs(ang - 45) < 2.5) deg = 45;
+                else deg = (int) Math.round(ang);
                 Marks.Fit f = new Marks.Fit();
                 f.type = br.kind == Marks.Run.DUCT ? Marks.Fit.TAKEOFF : Marks.Fit.TEE;
                 f.kind = br.kind;

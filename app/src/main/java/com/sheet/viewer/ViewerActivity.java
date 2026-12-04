@@ -1825,7 +1825,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             }, false));
         } else if (it instanceof Marks.Fit) {
             final Marks.Fit f = (Marks.Fit) it;
-            title = f.type == Marks.Fit.TEE ? (f.deg == 45 ? "Lateral (wye)" : "Tee")
+            title = f.type == Marks.Fit.TEE ? (f.deg == 90 ? "Tee" : f.deg + "\u00B0 lateral")
                     : f.type == Marks.Fit.TAKEOFF ? "Take-off" : "Elbow " + f.deg + "\u00B0";
             box.addView(dialogCaption(f.describe()));
             box.addView(dialogCaption("Size"));
