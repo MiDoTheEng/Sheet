@@ -169,6 +169,8 @@ final class Marks {
         int color = 0xFF1565C0;
         /** Typed text instead of the measured length ("" = measured). */
         String text = "";
+        /** Line ends: 0 slanted ticks, 1 arrows, 2 dots. */
+        int head;
 
         float lengthPage() {
             return (float) Math.hypot(x2 - x1, y2 - y1);
@@ -514,6 +516,7 @@ final class Marks {
                     o.put("th", d.th);
                     o.put("c", d.color);
                     o.put("t", d.text);
+                    o.put("hd", d.head);
                 } else if (it instanceof Run) {
                     Run r = (Run) it;
                     o.put("k", "run");
@@ -605,6 +608,7 @@ final class Marks {
                     d.th = (float) o.optDouble("th", 8);
                     d.color = o.optInt("c", 0xFF1565C0);
                     d.text = o.optString("t", "");
+                    d.head = o.optInt("hd", 0);
                     l.add(d);
                 } else if (k.equals("run")) {
                     Run r = new Run();

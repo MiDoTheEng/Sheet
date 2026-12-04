@@ -101,6 +101,8 @@ final class PageView extends View {
     /** The pipe or duct being drawn point by point, and a selected one. */
     private Marks.Run draft, selRun;
     private Marks.Dim selDim;
+    /** End style for new dimensions: 0 ticks, 1 arrows, 2 dots. */
+    int dimHead;
     /** A dimension / calibration line or a "+" pipe being dragged out (page units). */
     private boolean lineDrag;
     private float lsx, lsy, lex, ley;
@@ -483,6 +485,7 @@ final class PageView extends View {
                 pv.x2 = lex;
                 pv.y2 = ley;
                 pv.th = Ui.dp(getContext(), 11) / scale;
+                pv.head = dimHead;
                 if (tool == CAL) pv.color = 0xFFE53935;
                 c.save();
                 c.translate(offX, offY);
@@ -1355,6 +1358,7 @@ final class PageView extends View {
                                 d.x2 = lex;
                                 d.y2 = ley;
                                 d.th = Ui.dp(getContext(), 11) / scale;
+                                d.head = dimHead;
                                 marks.add(pageIndex, d);
                                 if (host != null) host.onMarksChanged();
                             }

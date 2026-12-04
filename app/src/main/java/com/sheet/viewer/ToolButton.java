@@ -10,7 +10,7 @@ import android.view.View;
 /** A toolbar button: a small line icon drawn in code with a label under it. */
 final class ToolButton extends View {
     static final int PAN = 0, PEN = 1, MARKER = 2, ERASER = 3, SIGN = 4, DATE = 5, STAMP = 6,
-            UNDO = 7, REDO = 8, TEXT = 9, TICK = 10, BARPOS = 11, SHAPES = 12, MEP = 13, DIM = 14;
+            UNDO = 7, REDO = 8, TEXT = 9, TICK = 10, BARPOS = 11, SHAPES = 12, MEP = 13, DIM = 14, SCALE = 15;
 
     private final int kind;
     private final String label;
@@ -122,6 +122,14 @@ final class ToolButton extends View {
                 break;
             case TICK:
                 p.moveTo(4, 13); p.lineTo(9.5f, 19); p.lineTo(20, 5.5f);
+                break;
+            case SCALE:
+                // a ruler
+                p.addRoundRect(2, 8, 22, 16, 1.5f, 1.5f, Path.Direction.CW);
+                p.moveTo(6, 8); p.lineTo(6, 11.5f);
+                p.moveTo(10, 8); p.lineTo(10, 13);
+                p.moveTo(14, 8); p.lineTo(14, 11.5f);
+                p.moveTo(18, 8); p.lineTo(18, 13);
                 break;
             case DIM:
                 // a dimension: line with end bars and ticks

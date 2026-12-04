@@ -120,7 +120,13 @@ final class Mep {
         return new float[]{(d.x1 + d.x2) / 2 + nx * off, (d.y1 + d.y2) / 2 + ny * off, ang, sz[0], sz[1]};
     }
 
-    /** The line with slanted end ticks and short end bars, plus its text. */
+    /** A filled arrow head with its tip at (x, y), pointing against (ux, uy): {tip, base1, base2}. */
+    static float[] arrowHead(float x, float y, float ux, float uy, float th) {
+        float L = th * 0.95f, hw = th * 0.3f, bx = x + ux * L, by = y + uy * L;
+        return new float[]{x, y, bx - uy * hw, by + ux * hw, bx + uy * hw, by - ux * hw};
+    }
+
+    /** The line with its end marks (ticks, arrows or dots) and short end bars, plus its text. */
     static void drawDim(Canvas c, Marks.Dim d, String text, boolean withText) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.STROKE);
@@ -132,12 +138,27 @@ final class Mep {
         if (len > 0) {
             float ux = (d.x2 - d.x1) / len, uy = (d.y2 - d.y1) / len, nx = -uy, ny = ux;
             float t = d.th * 0.45f, e = d.th * 0.6f;
+            Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+            f.setColor(d.color);
             for (int i = 0; i < 2; i++) {
                 float x = i == 0 ? d.x1 : d.x2, y = i == 0 ? d.y1 : d.y2;
-                p.setStrokeWidth(d.th * 0.14f);
-                c.drawLine(x - (ux + nx) * t, y - (uy + ny) * t, x + (ux + nx) * t, y + (uy + ny) * t, p);
+                float dir = i == 0 ? 1 : -1; // pointing back along the line, inwards
                 p.setStrokeWidth(d.th * 0.09f);
                 c.drawLine(x - nx * e, y - ny * e, x + nx * e, y + ny * e, p);
+                if (d.head == 1) {
+                    float[] ar = arrowHead(x, y, ux * dir, uy * dir, d.th);
+                    Path a = new Path();
+                    a.moveTo(ar[0], ar[1]);
+                    a.lineTo(ar[2], ar[3]);
+                    a.lineTo(ar[4], ar[5]);
+                    a.close();
+                    c.drawPath(a, f);
+                } else if (d.head == 2) {
+                    c.drawCircle(x, y, d.th * 0.22f, f);
+                } else {
+                    p.setStrokeWidth(d.th * 0.14f);
+                    c.drawLine(x - (ux + nx) * t, y - (uy + ny) * t, x + (ux + nx) * t, y + (uy + ny) * t, p);
+                }
             }
         }
         if (withText && !text.isEmpty()) {

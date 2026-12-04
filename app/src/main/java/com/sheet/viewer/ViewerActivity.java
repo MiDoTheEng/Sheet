@@ -47,7 +47,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private DxfDoc cad; // set when the file is a CAD drawing
     private LinearLayout runBar;
     private TextView runTitle, runInfo, runDone;
-    private ToolButton bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim;
+    private ToolButton bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim, bScale;
     private FrameLayout busy;
     private int barPos;
     private boolean barVertical;
@@ -235,6 +235,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             if ("shape".equals(curPanel)) hideToolPanel();
             else shapeMenu();
         });
+        bScale = tool(bar, ToolButton.SCALE, "Scale", v -> {
+            if ("scale".equals(curPanel)) hideToolPanel();
+            else scalePanel();
+        });
         bDim = tool(bar, ToolButton.DIM, "Dim", v -> {
             if (page.tool == PageView.DIM && "dim".equals(curPanel)) {
                 hideToolPanel();
@@ -267,6 +271,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         marksChangedUi();
 
         page.penColor = Store.stampColor(this);
+        page.dimHead = Store.dimHead(this);
         loadMarks();
         busy.setVisibility(View.VISIBLE); // big drawings take a moment to read
         renderer = new Renderer(this, this, page);
@@ -296,7 +301,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         bPen.setOn(t == PageView.PEN);
         bHi.setOn(t == PageView.HI);
         bEraser.setOn(t == PageView.ERASER);
-        if (bDim != null) bDim.setOn(t == PageView.DIM || t == PageView.CAL);
+        if (bDim != null) bDim.setOn(t == PageView.DIM);
+        if (bScale != null) bScale.setOn(t == PageView.CAL);
     }
 
     private void marksChangedUi() {
@@ -1200,12 +1206,12 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         return "1:" + Math.round(n) + " (on this page size)";
     }
 
-    private void dimPanel() {
+    /** The Scale panel: calibrate on the drawing, or pick the paper scale / drawing units. */
+    private void scalePanel() {
         LinearLayout box = panelBox();
         box.addView(dialogCaption("Scale of this page: " + scaleText()));
         panelRow(box, "\u21D4  Calibrate: drag along a known length", Ui.ACCENT, v -> {
             setTool(PageView.CAL);
-            bDim.setOn(true);
             Ui.toast(this, "Drag along a length you know (e.g. a grid dimension)");
         });
         if (cad == null) {
@@ -1215,25 +1221,52 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             for (int i = 0; i < scales.length; i++) names[i] = "1:" + scales[i];
             box.addView(scrollRow(chipRow(names, -1, v -> {
                 marks.setScale(pageIndex, scales[v] * 25.4f / 72f);
+                saveMarks();
                 page.refresh();
-                dimPanel();
+                scalePanel();
             })));
         } else {
             box.addView(dialogCaption("Or the units the drawing was drawn in"));
             box.addView(chipRow(new String[]{"Millimetres", "Centimetres", "Metres"}, -1, v -> {
                 float per = v == 0 ? 1 : v == 1 ? 10 : 1000;
                 marks.setScale(pageIndex, cad.drawUnitsPerPageUnit * per);
+                saveMarks();
                 page.refresh();
-                dimPanel();
+                scalePanel();
             }));
         }
+        if (marks.scaleOf(pageIndex) > 0) {
+            TextView clear = Ui.label(this, "Remove the scale", 13, Ui.DIM);
+            clear.setPadding(Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 4));
+            clear.setOnClickListener(v -> {
+                marks.setScale(pageIndex, 0);
+                saveMarks();
+                page.refresh();
+                scalePanel();
+            });
+            box.addView(clear);
+        }
+        showToolPanel("scale", "Scale", box);
+    }
+
+    /** The Dim panel: what new dimensions look like. */
+    private void dimPanel() {
+        LinearLayout box = panelBox();
+        box.addView(dialogCaption(marks.scaleOf(pageIndex) > 0
+                ? "Drag between two points to add a dimension. Tap one to edit it."
+                : "This page has no scale yet \u2014 set it with the Scale button to see real lengths."));
+        box.addView(dialogCaption("Line ends"));
+        box.addView(chipRow(new String[]{"\u2215 Ticks", "\u25C0\u25B6 Arrows", "\u25CF Dots"},
+                Store.dimHead(this), v -> {
+                    Store.setDimHead(this, v);
+                    page.dimHead = v;
+                }));
         box.addView(dialogCaption("Show lengths in"));
         box.addView(chipRow(new String[]{"mm", "m"}, Store.dimMetres(this) ? 1 : 0, v -> {
             Store.setDimMetres(this, v == 1);
             page.refresh();
         }));
-        box.addView(dialogCaption("Drag between two points to add a dimension. Tap one to edit it."));
-        showToolPanel("dim", "Dimension & scale", box);
+        showToolPanel("dim", "Dimension", box);
     }
 
     @Override
@@ -1260,15 +1293,12 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     } catch (Exception e) {
                         Ui.toast(this, "Type the length as a number");
                     }
-                    setTool(PageView.DIM);
-                    bDim.setOn(true);
+                    saveMarks();
+                    setTool(PageView.HAND);
                     page.refresh();
-                    dimPanel();
+                    scalePanel();
                 })
-                .setNegativeButton("Cancel", (d, w) -> {
-                    setTool(PageView.DIM);
-                    bDim.setOn(true);
-                })
+                .setNegativeButton("Cancel", (d, w) -> setTool(PageView.HAND))
                 .show();
     }
 
@@ -1348,6 +1378,11 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 d.text = t;
                 changed(d);
             });
+            box.addView(dialogCaption("Line ends"));
+            box.addView(chipRow(new String[]{"\u2215 Ticks", "\u25C0\u25B6 Arrows", "\u25CF Dots"}, d.head, v -> {
+                d.head = v;
+                changed(d);
+            }));
             box.addView(dialogCaption("Color"));
             box.addView(colorRow(d.color, c -> {
                 d.color = c;

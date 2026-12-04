@@ -179,6 +179,14 @@ final class Store {
         p(c).edit().putBoolean("dimMetres", v).apply();
     }
 
+    static int dimHead(Context c) {
+        return p(c).getInt("dimHead", 0);
+    }
+
+    static void setDimHead(Context c, int v) {
+        p(c).edit().putInt("dimHead", v).apply();
+    }
+
     static int dateFormat(Context c) {
         return p(c).getInt("dateFormat", 0);
     }

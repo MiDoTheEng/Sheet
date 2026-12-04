@@ -183,13 +183,37 @@ final class Exporter {
             cs.lineTo(x + nx * e, y + ny * e);
         }
         cs.stroke();
-        cs.setLineWidth(d.th * 0.14f);
-        for (int i = 0; i < 2; i++) {
-            float x = i == 0 ? d.x1 : d.x2, y = i == 0 ? d.y1 : d.y2;
-            cs.moveTo(x - (ux + nx) * t, y - (uy + ny) * t);
-            cs.lineTo(x + (ux + nx) * t, y + (uy + ny) * t);
+        if (d.head == 1 || d.head == 2) {
+            rgb(cs, d.color, false);
+            for (int i = 0; i < 2; i++) {
+                float x = i == 0 ? d.x1 : d.x2, y = i == 0 ? d.y1 : d.y2;
+                if (d.head == 1) {
+                    float dir = i == 0 ? 1 : -1;
+                    float[] ar = Mep.arrowHead(x, y, ux * dir, uy * dir, d.th);
+                    cs.moveTo(ar[0], ar[1]);
+                    cs.lineTo(ar[2], ar[3]);
+                    cs.lineTo(ar[4], ar[5]);
+                    cs.closePath();
+                } else {
+                    float r = d.th * 0.22f, k = 0.5523f * r;
+                    cs.moveTo(x + r, y);
+                    cs.curveTo(x + r, y + k, x + k, y + r, x, y + r);
+                    cs.curveTo(x - k, y + r, x - r, y + k, x - r, y);
+                    cs.curveTo(x - r, y - k, x - k, y - r, x, y - r);
+                    cs.curveTo(x + k, y - r, x + r, y - k, x + r, y);
+                    cs.closePath();
+                }
+                cs.fill();
+            }
+        } else {
+            cs.setLineWidth(d.th * 0.14f);
+            for (int i = 0; i < 2; i++) {
+                float x = i == 0 ? d.x1 : d.x2, y = i == 0 ? d.y1 : d.y2;
+                cs.moveTo(x - (ux + nx) * t, y - (uy + ny) * t);
+                cs.lineTo(x + (ux + nx) * t, y + (uy + ny) * t);
+            }
+            cs.stroke();
         }
-        cs.stroke();
         cs.restoreGraphicsState();
         if (!text.isEmpty()) {
             float[] lp = Mep.dimLabelPos(d, text);
