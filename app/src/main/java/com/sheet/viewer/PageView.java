@@ -890,51 +890,73 @@ final class PageView extends View {
         if (items == null || br.points() < 2) return;
         int ji = atStart ? 0 : br.n - 2, ni = atStart ? 2 : br.n - 4;
         float jx = br.pts[ji], jy = br.pts[ji + 1];
-        float eps = 0.02f;
+        float grab = Ui.dp(getContext(), 6) / scale;
+        // the nearest main of the same kind whose body (not its end) the branch starts on
+        Marks.Run m = null;
+        float bestD = Float.MAX_VALUE, qx = 0, qy = 0, mx = 0, my = 0;
         for (int k = items.size() - 1; k >= 0; k--) {
             Marks.Item it = items.get(k);
             if (!(it instanceof Marks.Run) || it == br) continue;
-            Marks.Run m = (Marks.Run) it;
-            if (m.kind != br.kind) continue;
-            for (int i = 2; i + 1 < m.n; i += 2) {
-                float ax = m.pts[i - 2], ay = m.pts[i - 1], bx = m.pts[i], by = m.pts[i + 1];
-                float dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+            Marks.Run r = (Marks.Run) it;
+            if (r.kind != br.kind) continue;
+            for (int i = 2; i + 1 < r.n; i += 2) {
+                float ax = r.pts[i - 2], ay = r.pts[i - 1], dx = r.pts[i] - ax, dy = r.pts[i + 1] - ay;
+                float len2 = dx * dx + dy * dy;
                 if (len2 == 0) continue;
-                float t = ((jx - ax) * dx + (jy - ay) * dy) / len2;
-                if (t <= 0.001f || t >= 0.999f) continue; // that's an end, not the side
-                float qx = ax + t * dx, qy = ay + t * dy;
-                if (Math.hypot(qx - jx, qy - jy) > eps) continue;
-                // the angle between the branch and the main
                 float len = (float) Math.sqrt(len2);
-                float mx = dx / len, my = dy / len;
-                float bl = (float) Math.hypot(br.pts[ni] - jx, br.pts[ni + 1] - jy);
-                if (bl <= 0) return;
-                float ux = (br.pts[ni] - jx) / bl, uy = (br.pts[ni + 1] - jy) / bl;
-                double ang = Math.toDegrees(Math.acos(Math.min(1, Math.abs(ux * mx + uy * my))));
-                if (ang < 10) return; // running along the main, not off it
-                int deg;
-                if (Math.abs(ang - 90) < 2.5) deg = 90;
-                else if (Math.abs(ang - 45) < 2.5) deg = 45;
-                else deg = (int) Math.round(ang);
-                Marks.Fit f = new Marks.Fit();
-                f.type = br.kind == Marks.Run.DUCT ? Marks.Fit.TAKEOFF : Marks.Fit.TEE;
-                f.kind = br.kind;
-                f.sys = m.sys;
-                f.deg = deg;
-                String ms = m.size.trim(), bs = br.size.trim();
-                f.size = ms.isEmpty() ? bs : bs.isEmpty() || bs.equals(ms) ? ms : ms + "\u00D7" + bs;
-                f.w = br.w;
-                f.mw = m.w;
-                f.th = Math.max(m.th, br.th);
-                f.cx = jx;
-                f.cy = jy;
-                f.r = Math.max(m.w, br.w) * 1.3f;
-                f.a1 = (float) Math.toDegrees(Math.atan2(uy, ux));
-                f.sw = (float) Math.toDegrees(Math.atan2(my, mx));
-                marks.add(pageIndex, f);
-                return;
+                float t = ((jx - ax) * dx + (jy - ay) * dy) / len2;
+                // keep clear of the main's ends (that's an elbow, not a branch)
+                float endClear = Math.max(r.w, br.w) * 0.5f / len;
+                if (t <= endClear || t >= 1 - endClear) continue;
+                float px = ax + t * dx, py = ay + t * dy;
+                float d = (float) Math.hypot(px - jx, py - jy);
+                if (d > r.w / 2 + grab || d >= bestD) continue;
+                bestD = d;
+                m = r;
+                qx = px;
+                qy = py;
+                mx = dx / len;
+                my = dy / len;
             }
         }
+        if (m == null) return;
+        // the branch's direction, measured from the main's centre line
+        float bl = (float) Math.hypot(br.pts[ni] - qx, br.pts[ni + 1] - qy);
+        if (bl <= 0) return;
+        float ux = (br.pts[ni] - qx) / bl, uy = (br.pts[ni + 1] - qy) / bl;
+        double ang = Math.toDegrees(Math.acos(Math.min(1, Math.abs(ux * mx + uy * my))));
+        if (ang < 10) return; // running along the main, not off it
+        int deg;
+        if (Math.abs(ang - 90) < 2.5) deg = 90;
+        else if (Math.abs(ang - 45) < 2.5) deg = 45;
+        else deg = (int) Math.round(ang);
+        Marks.Fit f = new Marks.Fit();
+        f.type = br.kind == Marks.Run.DUCT ? Marks.Fit.TAKEOFF : Marks.Fit.TEE;
+        f.kind = br.kind;
+        f.sys = m.sys;
+        f.deg = deg;
+        String ms = m.size.trim(), bs = br.size.trim();
+        f.size = ms.isEmpty() ? bs : bs.isEmpty() || bs.equals(ms) ? ms : ms + "\u00D7" + bs;
+        f.w = br.w;
+        f.mw = m.w;
+        f.th = Math.max(m.th, br.th);
+        f.cx = qx;
+        f.cy = qy;
+        f.r = Math.max(m.w, br.w) * 1.3f;
+        f.a1 = (float) Math.toDegrees(Math.atan2(uy, ux));
+        f.sw = (float) Math.toDegrees(Math.atan2(my, mx));
+        if (f.type == Marks.Fit.TAKEOFF) {
+            // The branch duct starts where the shoe ends, so the two meet cleanly.
+            float reach = Mep.shoeReach(f);
+            if (bl <= reach * 1.2f) return; // too short for a shoe
+            br.pts[ji] = qx + ux * reach;
+            br.pts[ji + 1] = qy + uy * reach;
+        } else {
+            // the branch pipe starts right on the main's centre line
+            br.pts[ji] = qx;
+            br.pts[ji + 1] = qy;
+        }
+        marks.add(pageIndex, f);
     }
 
     /** How far a new dimension of a pipe sits off it. */

@@ -911,27 +911,52 @@ final class Mep {
         return o;
     }
 
-    /** A duct take-off shoe: flared where it leaves the main duct, as wide as the branch further out. */
+    /** How far from the main's centre line a take-off shoe's outer end is, along the branch. */
+    static float shoeReach(Marks.Fit f) {
+        return shoeBase(f) + shoeLen(f);
+    }
+
+    private static float shoeLen(Marks.Fit f) {
+        return Math.max(f.w * 0.6f, f.mw * 0.15f);
+    }
+
+    /** Along the branch, from the main's centre line to its side wall. */
+    private static float shoeBase(Marks.Fit f) {
+        double b = Math.toRadians(f.a1), m = Math.toRadians(f.sw);
+        float sin = (float) Math.abs(Math.sin(b - m));
+        return f.mw / 2 / Math.max(0.2f, sin);
+    }
+
+    /**
+     * A duct take-off shoe: its base sits along the main duct's side wall, flared on the
+     * upstream side; its outer end is square to the branch and as wide as it.
+     * Returns 4 corners {x, y, ...}: downstream base, upstream base, upstream outer, downstream outer.
+     */
     static float[] shoeOutline(Marks.Fit f) {
         double b = Math.toRadians(f.a1), m = Math.toRadians(f.sw);
         float bx = (float) Math.cos(b), by = (float) Math.sin(b);
         float mx = (float) Math.cos(m), my = (float) Math.sin(m);
-        // the main's direction pointing "upstream" of the branch side
+        // main direction pointing upstream (away from where the branch leans)
         if (bx * mx + by * my > 0) {
             mx = -mx;
             my = -my;
         }
-        // sideways across the branch
+        float sin = Math.max(0.2f, Math.abs(bx * my - by * mx));
+        float half = f.w / 2, flare = f.w * 0.5f;
+        float base = shoeBase(f), len = shoeLen(f);
+        // where the branch centre line meets the side wall, and the shoe's outer end
+        float ex = f.cx + bx * base, ey = f.cy + by * base;
+        float ox = ex + bx * len, oy = ey + by * len;
+        // along the wall, the branch is half / sin wide each way; flare upstream
+        float along = half / sin;
+        // across the branch, the side that faces upstream
         float nx = -by, ny = bx;
-        float side = nx * mx + ny * my >= 0 ? 1 : -1;
-        float base = f.mw / 2, len = f.w * 0.7f, half = f.w / 2, flare = f.w * 0.55f;
-        float sx = f.cx + bx * base, sy = f.cy + by * base;
-        float ex = sx + bx * len, ey = sy + by * len;
+        float s = nx * mx + ny * my >= 0 ? 1 : -1;
         return new float[]{
-                sx - nx * side * half, sy - ny * side * half,
-                sx + nx * side * (half + flare), sy + ny * side * (half + flare),
-                ex + nx * side * half, ey + ny * side * half,
-                ex - nx * side * half, ey - ny * side * half};
+                ex - mx * along, ey - my * along,
+                ex + mx * (along + flare), ey + my * (along + flare),
+                ox + nx * s * half, oy + ny * s * half,
+                ox - nx * s * half, oy - ny * s * half};
     }
 
     static void drawFit(Canvas c, Marks.Fit f) {
