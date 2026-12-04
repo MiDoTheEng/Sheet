@@ -1285,7 +1285,8 @@ final class PageView extends View {
                         draft = newDraft(done.kind, done.sys);
                         if (done.points() >= 2) {
                             marks.add(pageIndex, done);
-                            if (autoDim) addDimFor(done, false);
+                            // Its dimension shows the side handle right away (no tap needed).
+                            if (autoDim) selDim = addDimFor(done, false);
                             if (host != null) host.onMarksChanged();
                         }
                         if (host != null) host.onDraftChanged(0);
@@ -1514,12 +1515,13 @@ final class PageView extends View {
                             r.add(lsx, lsy);
                             r.add(lex, ley);
                             marks.add(pageIndex, r);
-                            if (autoDim) addDimFor(r, false);
+                            Marks.Dim nd = autoDim ? addDimFor(r, false) : null;
                             selected = null;
                             selRun = r;
                             invalidate();
                             host.onMarksChanged();
                             host.onTapItem(r); // change system or size straight away
+                            if (nd != null) selDim = nd; // and flip its dimension if needed
                         }
                         invalidate();
                     } else if (host != null) {
