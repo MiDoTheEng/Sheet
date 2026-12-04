@@ -268,6 +268,7 @@ final class PageView extends View {
             }
         });
         scaleDet.setQuickScaleEnabled(false);
+        scaleDet.setStylusScaleEnabled(false); // the pen's button never zooms
     }
 
     void setHost(Host h) {
@@ -1204,6 +1205,101 @@ final class PageView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (!hasPage) return false;
+        MotionEvent f = penOnly(e);
+        if (f == null) return true; // a resting palm while the pen is in use: ignored
+        boolean r = handleTouch(f);
+        if (f != e) f.recycle();
+        return r;
+    }
+
+    // ---- pen (stylus) first: while the pen touches, other touches (a resting palm) are ignored ----
+
+    private int penId = -1;
+    private boolean ignoreRest;
+
+    private static boolean isPen(MotionEvent e, int i) {
+        int t = e.getToolType(i);
+        return t == MotionEvent.TOOL_TYPE_STYLUS || t == MotionEvent.TOOL_TYPE_ERASER;
+    }
+
+    /** The event as the drawing should see it, or null to ignore it. */
+    private MotionEvent penOnly(MotionEvent e) {
+        int a = e.getActionMasked();
+        if (ignoreRest) {
+            // The pen has lifted but the palm is still down: wait until everything is up.
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) ignoreRest = false;
+            return null;
+        }
+        if (penId == -1) {
+            int pi = -1;
+            for (int i = 0; i < e.getPointerCount(); i++) if (isPen(e, i)) pi = i;
+            if (pi < 0) return e; // fingers only: everything as usual
+            if (a == MotionEvent.ACTION_DOWN) {
+                penId = e.getPointerId(pi);
+                return e;
+            }
+            if (a == MotionEvent.ACTION_POINTER_DOWN && e.getActionIndex() == pi) {
+                // The pen came down while a palm/finger was resting: drop that, follow the pen.
+                MotionEvent cancel = MotionEvent.obtain(e);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                handleTouch(cancel);
+                cancel.recycle();
+                penId = e.getPointerId(pi);
+                return single(e, pi, MotionEvent.ACTION_DOWN);
+            }
+            return e;
+        }
+        int pi = e.findPointerIndex(penId);
+        if (pi < 0) {
+            penId = -1;
+            return null;
+        }
+        switch (a) {
+            case MotionEvent.ACTION_MOVE:
+                return e.getPointerCount() == 1 ? e : single(e, pi, MotionEvent.ACTION_MOVE);
+            case MotionEvent.ACTION_POINTER_UP:
+                if (e.getActionIndex() != pi) return null; // the palm lifted
+                penId = -1;
+                ignoreRest = true;
+                return single(e, pi, MotionEvent.ACTION_UP);
+            case MotionEvent.ACTION_UP:
+                penId = -1;
+                return e.getPointerCount() == 1 ? e : single(e, pi, MotionEvent.ACTION_UP);
+            case MotionEvent.ACTION_CANCEL:
+                penId = -1;
+                return e.getPointerCount() == 1 ? e : single(e, pi, MotionEvent.ACTION_CANCEL);
+            default:
+                return null; // another finger/palm going down or up while the pen draws
+        }
+    }
+
+    /** Just one pointer of an event (with its in-between samples, so lines stay smooth). */
+    private static MotionEvent single(MotionEvent e, int idx, int action) {
+        MotionEvent.PointerProperties[] pp = {new MotionEvent.PointerProperties()};
+        e.getPointerProperties(idx, pp[0]);
+        pp[0].id = 0;
+        MotionEvent.PointerCoords[] pc = {new MotionEvent.PointerCoords()};
+        int hs = action == MotionEvent.ACTION_MOVE ? e.getHistorySize() : 0;
+        MotionEvent out;
+        if (hs > 0) {
+            e.getHistoricalPointerCoords(idx, 0, pc[0]);
+            out = MotionEvent.obtain(e.getDownTime(), e.getHistoricalEventTime(0), action, 1, pp, pc,
+                    e.getMetaState(), e.getButtonState(), 1f, 1f, e.getDeviceId(), 0, e.getSource(), e.getFlags());
+            for (int h = 1; h < hs; h++) {
+                e.getHistoricalPointerCoords(idx, h, pc[0]);
+                out.addBatch(e.getHistoricalEventTime(h), pc, e.getMetaState());
+            }
+            e.getPointerCoords(idx, pc[0]);
+            out.addBatch(e.getEventTime(), pc, e.getMetaState());
+        } else {
+            e.getPointerCoords(idx, pc[0]);
+            out = MotionEvent.obtain(e.getDownTime(), e.getEventTime(), action, 1, pp, pc,
+                    e.getMetaState(), e.getButtonState(), 1f, 1f, e.getDeviceId(), 0, e.getSource(), e.getFlags());
+        }
+        return out;
+    }
+
+    private boolean handleTouch(MotionEvent e) {
         int a = e.getActionMasked();
         scaleDet.onTouchEvent(e);
         float x = e.getX(), y = e.getY();
