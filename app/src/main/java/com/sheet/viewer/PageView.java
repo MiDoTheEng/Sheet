@@ -1296,6 +1296,7 @@ final class PageView extends View {
         st.rect.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
         Float rot = symRots.get(st.sym);
         if (rot != null) st.rot = rot;
+        attachSym(st);
         marks.add(pageIndex, st);
         selected = st; // ready to resize straight away
         selRun = null;
@@ -1435,6 +1436,132 @@ final class PageView extends View {
             }
         }
         return false;
+    }
+
+    /** Fixtures / equipment riding on a pipe or duct (they move with it). */
+    private final ArrayList<Marks.Item> riders = new ArrayList<>();
+
+    /** Fittings and equipment that sit on, or touch the end of, this pipe / duct. */
+    private ArrayList<Marks.Stamp> ridersOf(Marks.Run run) {
+        ArrayList<Marks.Stamp> out = new ArrayList<>();
+        if (items == null || run.points() < 2) return out;
+        float tol = Ui.dp(getContext(), 3) / scale + run.w / 2;
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Stamp) || ((Marks.Stamp) it).kind != Marks.Stamp.SYM) continue;
+            Marks.Stamp s = (Marks.Stamp) it;
+            int c = Mep.connectOf(s.sym);
+            if (c < 0 || (c >= 100) != (run.kind == Marks.Run.DUCT)) continue;
+            RectF b = Marks.bounds(s);
+            b.inset(-tol, -tol);
+            if (touches(run, b)) out.add(s);
+        }
+        return out;
+    }
+
+    /** Fittings that sit in the line of a pipe / duct, turned along it (valves, dampers, diffusers...). */
+    static boolean inlineSym(int s) {
+        switch (s) {
+            case 8: case 9: case 12: case 13: case 24: case 31: case 32: case 33: case 34: case 35:
+            case 36: case 37: case 38: case 39: case 40: case 47: case 56: case 57:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Snaps a just-placed or just-moved fixture / piece of equipment onto a nearby pipe or duct
+     * of the kind it connects to: in-line fittings sit on the line, turned along it; equipment
+     * moves so its edge touches the pipe's end (or side). Returns whether it moved.
+     */
+    private boolean attachSym(Marks.Stamp s) {
+        if (items == null || s.kind != Marks.Stamp.SYM) return false;
+        int c = Mep.connectOf(s.sym);
+        if (c < 0) return false;
+        int kind = c >= 100 ? Marks.Run.DUCT : Marks.Run.PIPE;
+        float cx = s.rect.centerX(), cy = s.rect.centerY();
+        float w = s.rect.width(), h = s.rect.height();
+        float grab = Ui.dp(getContext(), 22) / scale;
+        boolean inline = inlineSym(s.sym);
+
+        // the nearest pipe / duct of that kind
+        Marks.Run best = null;
+        float bestD = Float.MAX_VALUE, fx = 0, fy = 0, sx = 0, sy = 0;
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Run)) continue;
+            Marks.Run r = (Marks.Run) it;
+            if (r.kind != kind || r.points() < 2) continue;
+            for (int i = 2; i + 1 < r.n; i += 2) {
+                float ax = r.pts[i - 2], ay = r.pts[i - 1], dx = r.pts[i] - ax, dy = r.pts[i + 1] - ay;
+                float l2 = dx * dx + dy * dy;
+                if (l2 == 0) continue;
+                float t = Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / l2));
+                float qx = ax + t * dx, qy = ay + t * dy;
+                float d = (float) Math.hypot(cx - qx, cy - qy);
+                if (d < bestD) {
+                    bestD = d;
+                    best = r;
+                    fx = qx;
+                    fy = qy;
+                    float l = (float) Math.sqrt(l2);
+                    sx = dx / l;
+                    sy = dy / l;
+                }
+            }
+        }
+        if (best == null) return false;
+
+        if (inline) {
+            if (bestD > Math.max(w, h) / 2 + best.w / 2 + grab) return false;
+            float ang = (float) Math.toDegrees(Math.atan2(sy, sx));
+            if (ang > 90.5f) ang -= 180;
+            else if (ang < -89.5f) ang += 180;
+            s.rect.offsetTo(fx - w / 2, fy - h / 2);
+            s.rot = Math.round(ang * 10) / 10f;
+            return true;
+        }
+
+        // Equipment: touch a nearby end of the pipe / duct, else its side.
+        float reach = Math.max(w, h) / 2 + best.w / 2 + grab;
+        float ex = 0, ey = 0, ux = 0, uy = 0;
+        boolean atEnd = false;
+        float endD = Float.MAX_VALUE;
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Run)) continue;
+            Marks.Run r = (Marks.Run) it;
+            if (r.kind != kind || r.points() < 2) continue;
+            for (int e = 0; e < 2; e++) {
+                int i = e == 0 ? 0 : r.n - 2, j = e == 0 ? 2 : r.n - 4;
+                float px = r.pts[i], py = r.pts[i + 1];
+                float d = (float) Math.hypot(cx - px, cy - py);
+                float l = (float) Math.hypot(px - r.pts[j], py - r.pts[j + 1]);
+                if (l == 0 || d > reach || d >= endD) continue;
+                endD = d;
+                atEnd = true;
+                ex = px;
+                ey = py;
+                ux = (px - r.pts[j]) / l; // pointing out of the end
+                uy = (py - r.pts[j + 1]) / l;
+            }
+        }
+        if (!atEnd) {
+            if (bestD > reach || bestD == 0) return false;
+            ex = fx;
+            ey = fy;
+            ux = (cx - fx) / bestD; // from the side of the pipe toward the item
+            uy = (cy - fy) / bestD;
+            ex += ux * best.w / 2;
+            ey += uy * best.w / 2;
+        }
+        // half the item's size along that direction, in its own (turned) frame
+        double a = Math.toRadians(s.rot);
+        float co = (float) Math.cos(a), si = (float) Math.sin(a);
+        float lx = ux * co + uy * si, ly = -ux * si + uy * co;
+        float half = (Math.abs(lx) * w + Math.abs(ly) * h) / 2;
+        float ncx = ex + ux * half, ncy = ey + uy * half;
+        if (Math.hypot(ncx - cx, ncy - cy) < 1e-3) return false;
+        s.rect.offsetTo(ncx - w / 2, ncy - h / 2);
+        return true;
     }
 
     /** Finishes a selection box: left-to-right picks what is fully inside, right-to-left also what it touches. */
@@ -1789,6 +1916,14 @@ final class PageView extends View {
             case G_GROUP_MOVE:
                 if (a == MotionEvent.ACTION_DOWN) {
                     groupDx = groupDy = 0;
+                    // fittings and equipment sitting on a picked pipe / duct come along
+                    riders.clear();
+                    for (Marks.Item p : picked) {
+                        if (!(p instanceof Marks.Run)) continue;
+                        for (Marks.Stamp s : ridersOf((Marks.Run) p)) {
+                            if (!picked.contains(s) && !riders.contains(s)) riders.add(s);
+                        }
+                    }
                 } else if (a == MotionEvent.ACTION_MOVE) {
                     if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
                     float dx = (x - lastX) / scale, dy = (y - lastY) / scale;
@@ -1797,6 +1932,7 @@ final class PageView extends View {
                         dy = (y - downY) / scale;
                     }
                     for (Marks.Item it : picked) Marks.offset(it, dx, dy);
+                    for (Marks.Item it : riders) Marks.offset(it, dx, dy);
                     groupDx += dx;
                     groupDy += dy;
                     lastX = x;
@@ -1805,7 +1941,9 @@ final class PageView extends View {
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP) {
                     if (moved) {
-                        marks.moved(pageIndex, picked, groupDx, groupDy);
+                        ArrayList<Marks.Item> all = new ArrayList<>(picked);
+                        all.addAll(riders);
+                        marks.moved(pageIndex, all, groupDx, groupDy);
                         if (host != null) host.onMarksChanged();
                     } else {
                         Marks.Item it = itemAt(x, y);
@@ -1920,6 +2058,11 @@ final class PageView extends View {
             case G_RUN_MOVE:
                 if (a == MotionEvent.ACTION_MOVE && selRun != null) {
                     if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    if (!moved) {
+                        riders.clear();
+                        riders.addAll(ridersOf(selRun));
+                    }
+                    for (Marks.Item r : riders) Marks.offset(r, (x - lastX) / scale, (y - lastY) / scale);
                     selRun.offset((x - lastX) / scale, (y - lastY) / scale);
                     lastX = x;
                     lastY = y;
@@ -1982,8 +2125,10 @@ final class PageView extends View {
                     moved = true;
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP && host != null) {
-                    if (moved) host.onMarksChanged();
-                    else if (selected != null) host.onTapItem(selected);
+                    if (moved) {
+                        if (selected != null && attachSym(selected)) invalidate();
+                        host.onMarksChanged();
+                    } else if (selected != null) host.onTapItem(selected);
                 }
                 break;
             case G_RESIZE:
