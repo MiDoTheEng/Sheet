@@ -179,6 +179,15 @@ final class Store {
         p(c).edit().putBoolean("dimMetres", v).apply();
     }
 
+    /** A pen has been used on this device (then fingers only move the drawing). */
+    static boolean penSeen(Context c) {
+        return p(c).getBoolean("penSeen", false);
+    }
+
+    static void setPenSeen(Context c, boolean v) {
+        p(c).edit().putBoolean("penSeen", v).apply();
+    }
+
     /** New pipes get a dimension automatically. */
     static boolean autoDim(Context c) {
         return p(c).getBoolean("autoDim", false);

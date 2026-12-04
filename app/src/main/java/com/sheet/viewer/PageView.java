@@ -60,6 +60,9 @@ final class PageView extends View {
 
         /** The "+" was tapped instead of dragged. */
         void onPlusTap();
+
+        /** A pen touched the screen for the first time. */
+        void onPenSeen();
     }
 
     /** What the render thread needs to know about the view. */
@@ -234,7 +237,7 @@ final class PageView extends View {
 
             @Override
             public boolean onSingleTapConfirmed(MotionEvent e) {
-                if (tool == RUN || tool == SYMBOL) return true;
+                if (tool == RUN || tool == SYMBOL || tool == DIM || tool == CAL) return true;
                 Marks.Stamp hit = stampAt(e.getX(), e.getY());
                 Marks.Run r = hit == null ? runAt(e.getX(), e.getY()) : null;
                 Marks.Dim dm = hit == null && r == null ? dimAt(e.getX(), e.getY()) : null;
@@ -299,8 +302,10 @@ final class PageView extends View {
         items = marks.list(index);
         selected = null;
         selRun = null;
-        draft = null;
-        if (tool == RUN) tool = HAND;
+        selDim = null;
+        if (draft != null) draft.n = 0; // still drawing the same system on the new page
+        rubber = false;
+        rubAddedStart = false;
         cur = null;
         gesture = G_NONE;
         computeFit();
@@ -1163,6 +1168,11 @@ final class PageView extends View {
                 return G_RUN_MOVE;
             }
         }
+        // Once a pen has been used, the pen draws and fingers move / zoom / turn pages.
+        if (penSeen && !downIsPen && (tool == RUN || tool == DIM || tool == CAL || tool == PEN
+                || tool == HI || tool == ERASER)) {
+            return G_NAV;
+        }
         if (tool == RUN) return G_RUN_DRAG;
         if (tool == DIM || tool == CAL) return G_DIM_DRAG;
         if (tool == PEN || tool == HI) return G_DRAW;
@@ -1216,6 +1226,10 @@ final class PageView extends View {
 
     private int penId = -1;
     private boolean ignoreRest;
+    /** A pen has been used on this device: from then on fingers only move the drawing. */
+    boolean penSeen;
+    /** The touch now starting is the pen. */
+    private boolean downIsPen;
 
     private static boolean isPen(MotionEvent e, int i) {
         int t = e.getToolType(i);
@@ -1301,6 +1315,13 @@ final class PageView extends View {
 
     private boolean handleTouch(MotionEvent e) {
         int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            downIsPen = isPen(e, 0);
+            if (downIsPen && !penSeen) {
+                penSeen = true;
+                if (host != null) host.onPenSeen();
+            }
+        }
         scaleDet.onTouchEvent(e);
         float x = e.getX(), y = e.getY();
 
@@ -1359,7 +1380,7 @@ final class PageView extends View {
                         selected = null;
                         selRun = null;
                         selDim = null;
-                        if (draft.points() > 0) draft = newDraft(draft.kind, draft.sys);
+                        draft = newDraft(draft.kind, draft.sys);
                         if (draft.points() == 0) {
                             // Finger down is where the pipe starts.
                             float[] s = snapRun(downX, downY);
@@ -1418,11 +1439,18 @@ final class PageView extends View {
                         && e.getEventTime() - downT < 500) {
                     symbolTap(x, y);
                 }
-                // Drawing a route: a quick tap (not a drag) adds a point.
-                if (tool == RUN && a == MotionEvent.ACTION_UP
+                // A finger tap while drawing pipes / dimensions: open what's under it.
+                if ((tool == RUN || tool == DIM || tool == CAL) && a == MotionEvent.ACTION_UP
                         && Math.hypot(x - downX, y - downY) < touchSlop
                         && e.getEventTime() - downT < 500) {
-                    addRunPoint(x, y);
+                    Marks.Stamp hs = stampAt(x, y);
+                    Marks.Run hr = hs == null ? runAt(x, y) : null;
+                    Marks.Dim hd = hs == null && hr == null ? dimAt(x, y) : null;
+                    selected = hs;
+                    selRun = hr;
+                    selDim = hd;
+                    invalidate();
+                    if (host != null) host.onTapItem(hs != null ? hs : hr != null ? hr : hd);
                 }
                 break;
             case G_RUN_MOVE:

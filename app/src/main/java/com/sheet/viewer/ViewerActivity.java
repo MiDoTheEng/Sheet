@@ -278,6 +278,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
         page.penColor = Store.stampColor(this);
         page.dimHead = Store.dimHead(this);
+        page.penSeen = Store.penSeen(this);
         page.autoDim = Store.autoDim(this);
         styleAutoDim();
         page.dimColor = Store.dimColor(this);
@@ -1341,6 +1342,12 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     @Override
+    public void onPenSeen() {
+        Store.setPenSeen(this, true);
+        Ui.toast(this, "Pen found: the pen draws, fingers move, zoom and turn pages");
+    }
+
+    @Override
     public void onPlusTap() {
         Ui.toast(this, "Drag the + out to draw a pipe or duct from this item");
     }
@@ -1698,7 +1705,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private void go(int index) {
         if (pageCount <= 0) return;
-        if (page.drawingRun()) exitSiteMode();
+        // (pipe drawing carries on onto the new page)
         index = Math.max(0, Math.min(pageCount - 1, index));
         pageIndex = index;
         pageLabel.setText((index + 1) + " / " + pageCount);
