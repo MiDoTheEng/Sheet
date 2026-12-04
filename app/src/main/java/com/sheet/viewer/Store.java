@@ -179,6 +179,14 @@ final class Store {
         p(c).edit().putBoolean("dimMetres", v).apply();
     }
 
+    static boolean ortho(Context c) {
+        return p(c).getBoolean("ortho", false);
+    }
+
+    static void setOrtho(Context c, boolean v) {
+        p(c).edit().putBoolean("ortho", v).apply();
+    }
+
     /** A pen has been used on this device (then fingers only move the drawing). */
     static boolean penSeen(Context c) {
         return p(c).getBoolean("penSeen", false);

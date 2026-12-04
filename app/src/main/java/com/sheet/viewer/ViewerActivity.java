@@ -43,7 +43,22 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private int pageCount, pageIndex;
     private boolean pendingSig; // place the signature right after it is imported
 
-    private TextView pageLabel, saveBtn, layersBtn, prevBtn, nextBtn, mepBtn;
+    private TextView pageLabel, saveBtn, layersBtn, prevBtn, nextBtn, mepBtn, orthoBtn;
+
+    private void styleOrtho() {
+        boolean on = Store.ortho(this);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setCornerRadius(Ui.dp(this, 16));
+        if (on) {
+            g.setColor(0xFF1E88E5);
+            orthoBtn.setTextColor(0xFFFFFFFF);
+        } else {
+            g.setStroke(Ui.dp(this, 1.5f), 0x66FFFFFF);
+            orthoBtn.setTextColor(Ui.DIM);
+        }
+        orthoBtn.setBackground(g);
+        orthoBtn.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+    }
     private DxfDoc cad; // set when the file is a CAD drawing
     private LinearLayout runBar;
     private TextView runTitle, runInfo, runDone, autoDimBtn;
@@ -106,6 +121,21 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         top.addView(nextBtn, barLp());
 
         // MEP on its own in the top bar: one tap opens the site markup panel.
+        // Ortho on its own: straight horizontal / vertical lines only.
+        orthoBtn = Ui.barButton(this, "Ortho");
+        orthoBtn.setTextSize(13);
+        orthoBtn.setOnClickListener(v -> {
+            boolean on = !Store.ortho(this);
+            Store.setOrtho(this, on);
+            page.ortho = on;
+            styleOrtho();
+            Ui.toast(this, on ? "Ortho on: lines go only across or up/down" : "Ortho off");
+        });
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 32));
+        olp.setMargins(Ui.dp(this, 2), 0, Ui.dp(this, 2), 0);
+        top.addView(orthoBtn, olp);
+
         mepBtn = Ui.barButton(this, "MEP");
         mepBtn.setOnClickListener(v -> togglePalette());
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
@@ -279,6 +309,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         page.penColor = Store.stampColor(this);
         page.dimHead = Store.dimHead(this);
         page.penSeen = Store.penSeen(this);
+        page.ortho = Store.ortho(this);
+        styleOrtho();
         page.autoDim = Store.autoDim(this);
         styleAutoDim();
         page.dimColor = Store.dimColor(this);

@@ -708,6 +708,10 @@ final class PageView extends View {
                 }
             }
         }
+        if (ortho && fromStart) {
+            if (Math.abs(px - sx) >= Math.abs(py - sy)) py = sy;
+            else px = sx;
+        }
         return new float[]{px, py};
     }
 
@@ -723,6 +727,9 @@ final class PageView extends View {
     }
 
     /** Adds a dimension along a pipe (its longest straight part), shifted off to one side. */
+    /** Ortho: pipes, ducts and dimensions only horizontal or vertical. */
+    boolean ortho;
+
     /** Draw a dimension with every new pipe/duct (switch in the pipe bar). */
     boolean autoDim;
 
@@ -1006,6 +1013,12 @@ final class PageView extends View {
                     py = ly + (float) (Math.sin(sa) * len);
                 }
             }
+        }
+        if (ortho && draft != null && draft.points() >= 1) {
+            // Ortho: only straight across or straight up/down from the start.
+            float lx = draft.pts[draft.n - 2], ly = draft.pts[draft.n - 1];
+            if (Math.abs(px - lx) >= Math.abs(py - ly)) py = ly;
+            else px = lx;
         }
         return new float[]{px, py};
     }
