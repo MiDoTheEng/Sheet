@@ -534,20 +534,43 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         marksChangedUi();
     }
 
+    /** Whether the Select panel's "Edit all" section is open. */
+    private boolean selEditOpen;
+
+    /** A small tappable chip for a row of actions. */
+    private TextView miniChip(LinearLayout row, String text, int color, View.OnClickListener l) {
+        TextView t = Ui.label(this, text, 12, color);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
+        t.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 8)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = Ui.dp(this, 4);
+        lp.topMargin = Ui.dp(this, 4);
+        row.addView(t, lp);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private LinearLayout hRow() {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        return r;
+    }
+
     private void selectPanel() {
         final java.util.List<Marks.Item> picked = new java.util.ArrayList<>(page.picked);
         LinearLayout box = panelBox();
         if (picked.isEmpty()) {
-            box.addView(dialogCaption("Drag a box over the drawing:\n"
-                    + "\u2192 left to right picks what is fully inside (blue)\n"
-                    + "\u2190 right to left also picks what it touches (green)\n"
-                    + "Tap an item to add it or take it off.\n"
-                    + "Then drag any picked item to move them all together."));
+            box.addView(dialogCaption("Drag a box \u2192 fully inside \u00B7 \u2190 touching too.\n"
+                    + "Tap an item to add / remove. Drag a picked one to move all."));
             showToolPanel("select", "Select", box);
             return;
         }
 
-        // ---- filter: what kinds are picked, and keep only one kind ----
+        // what kinds are picked: tap one to keep only that kind
         final java.util.LinkedHashMap<String, java.util.List<Marks.Item>> groups = new java.util.LinkedHashMap<>();
         for (Marks.Item it : picked) {
             String k = Marks.groupKey(it);
@@ -558,36 +581,26 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             }
             l.add(it);
         }
-        if (groups.size() > 1) {
-            box.addView(dialogCaption("Keep only"));
-            LinearLayout chips = new LinearLayout(this);
-            chips.setOrientation(LinearLayout.HORIZONTAL);
-            for (final java.util.List<Marks.Item> l : groups.values()) {
-                TextView t = Ui.label(this, Marks.groupName(l.get(0)) + "  " + l.size(), 13, Ui.TEXT);
-                t.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
-                t.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 10)));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.rightMargin = Ui.dp(this, 6);
-                chips.addView(t, lp);
-                t.setOnClickListener(v -> page.setPicked(l));
-            }
-            box.addView(scrollRow(chips));
-        } else {
-            box.addView(dialogCaption(Marks.groupName(picked.get(0))
-                    + (picked.size() > 1 ? " \u00D7 " + picked.size() : "")));
+        LinearLayout kinds = hRow();
+        for (final java.util.List<Marks.Item> l : groups.values()) {
+            miniChip(kinds, Marks.groupName(l.get(0)) + " " + l.size(), groups.size() > 1 ? Ui.TEXT : Ui.ACCENT,
+                    v -> {
+                        if (groups.size() > 1) page.setPicked(l);
+                    });
         }
+        box.addView(scrollRow(kinds));
 
-        // ---- select similar on the whole page ----
-        panelRow(box, "\uFF0B  All like these on this page", Ui.ACCENT, v -> {
+        // pick more like these, delete, clear
+        boolean anySized = false;
+        for (Marks.Item it : picked) if (sizeable(it) && !siteField(it, 0).trim().isEmpty()) anySized = true;
+        LinearLayout acts = hRow();
+        miniChip(acts, "\uFF0B Similar", Ui.ACCENT, v -> {
             java.util.ArrayList<Marks.Item> out = new java.util.ArrayList<>();
             for (Marks.Item it : page.pageItems()) if (groups.containsKey(Marks.groupKey(it))) out.add(it);
             page.setPicked(out);
         });
-        boolean anySized = false;
-        for (Marks.Item it : picked) if (sizeable(it) && !siteField(it, 0).trim().isEmpty()) anySized = true;
         if (anySized) {
-            panelRow(box, "\uFF0B  Same kind and size on this page", Ui.ACCENT, v -> {
+            miniChip(acts, "\uFF0B Same size", Ui.ACCENT, v -> {
                 java.util.HashSet<String> keys = new java.util.HashSet<>();
                 for (Marks.Item it : picked) {
                     if (sizeable(it)) keys.add(Marks.groupKey(it) + "|" + siteField(it, 0).trim());
@@ -599,8 +612,15 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 page.setPicked(out);
             });
         }
+        miniChip(acts, "\u2715 Delete", 0xFFE57373, v -> {
+            marks.removeAll(pageIndex, picked);
+            page.clearPicked();
+            pickedChanged();
+        });
+        miniChip(acts, "Clear", Ui.DIM, v -> page.clearPicked());
+        box.addView(scrollRow(acts));
 
-        // ---- edit them all ----
+        // ---- edit them all (folded away until asked for) ----
         final java.util.List<Marks.Item> site = new java.util.ArrayList<>();
         final java.util.List<Marks.Item> colored = new java.util.ArrayList<>();
         final java.util.List<Marks.Item> texty = new java.util.ArrayList<>();
@@ -616,96 +636,117 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 runKind = runKind == -2 ? k : runKind == k ? k : -1;
             }
         }
-        if (runKind >= 0) {
-            final int rk = runKind;
-            box.addView(dialogCaption("System (all picked " + (rk == Marks.Run.DUCT ? "ducts" : "pipes") + ")"));
-            final int[] idx;
-            if (rk == Marks.Run.DUCT) {
-                idx = new int[Mep.DUCT_NAMES.length];
-                for (int i = 0; i < idx.length; i++) idx[i] = i;
-            } else {
-                idx = Mep.PANEL_PIPES;
-            }
-            String[] names = new String[idx.length];
-            for (int i = 0; i < idx.length; i++) names[i] = rk == Marks.Run.DUCT ? Mep.DUCT_NAMES[idx[i]] : Mep.PIPE_NAMES[idx[i]];
-            int cur = -1, common = -2;
-            for (Marks.Item it : picked) {
-                int sy = it instanceof Marks.Run ? ((Marks.Run) it).sys : it instanceof Marks.Fit ? ((Marks.Fit) it).sys : common;
-                common = common == -2 ? sy : common == sy ? sy : -1;
-            }
-            for (int i = 0; i < idx.length; i++) if (idx[i] == common) cur = i;
-            box.addView(scrollRow(chipRow(names, cur, v -> {
+        boolean editable = runKind >= 0 || !site.isEmpty() || !colored.isEmpty() || !texty.isEmpty();
+        if (editable) {
+            TextView tog = Ui.label(this, (selEditOpen ? "\u25BE" : "\u25B8") + "  Edit all " + picked.size(), 13, Ui.ACCENT);
+            tog.setTypeface(Typeface.DEFAULT_BOLD);
+            tog.setPadding(Ui.dp(this, 2), Ui.dp(this, 8), 0, Ui.dp(this, 2));
+            tog.setOnClickListener(v -> {
+                selEditOpen = !selEditOpen;
+                selectPanel();
+            });
+            box.addView(tog);
+        }
+        if (editable && selEditOpen) {
+            if (runKind >= 0) {
+                final int rk = runKind;
+                final int[] idx;
+                if (rk == Marks.Run.DUCT) {
+                    idx = new int[Mep.DUCT_NAMES.length];
+                    for (int i = 0; i < idx.length; i++) idx[i] = i;
+                } else {
+                    idx = Mep.PANEL_PIPES;
+                }
+                String[] names = new String[idx.length];
+                for (int i = 0; i < idx.length; i++) {
+                    names[i] = rk == Marks.Run.DUCT ? Mep.DUCT_NAMES[idx[i]] : Mep.PIPE_SHORT[idx[i]];
+                }
+                int cur = -1, common = -2;
                 for (Marks.Item it : picked) {
-                    if (it instanceof Marks.Run) ((Marks.Run) it).sys = idx[v];
-                    else if (it instanceof Marks.Fit) ((Marks.Fit) it).sys = idx[v];
+                    if (!(it instanceof Marks.Run) && !(it instanceof Marks.Fit)) continue;
+                    int sy = it instanceof Marks.Run ? ((Marks.Run) it).sys : ((Marks.Fit) it).sys;
+                    common = common == -2 ? sy : common == sy ? sy : -1;
                 }
-                pickedChanged();
-            })));
-        }
-        if (!site.isEmpty()) {
-            String[] caps = {"Size", "Tag", "Note"};
-            String[] hints = {"e.g. \u00D850 or 600x400", "e.g. P-12", "e.g. above false ceiling"};
-            for (int f = 0; f < 3; f++) {
-                final int ff = f;
-                String common = null;
-                boolean same = true;
-                for (Marks.Item it : site) {
-                    String v = siteField(it, f);
-                    if (common == null) common = v;
-                    else if (!common.equals(v)) same = false;
-                }
-                box.addView(dialogCaption(caps[f] + " (all " + site.size() + ")"
-                        + (same ? "" : " \u2014 now different, typing sets them all")));
-                liveField(box, same && common != null ? common : "", hints[f], f == 2, t -> {
-                    for (Marks.Item it : site) setSiteField(it, ff, t.trim());
+                for (int i = 0; i < idx.length; i++) if (idx[i] == common) cur = i;
+                box.addView(scrollRow(chipRow(names, cur, v -> {
+                    for (Marks.Item it : picked) {
+                        if (it instanceof Marks.Run) ((Marks.Run) it).sys = idx[v];
+                        else if (it instanceof Marks.Fit) ((Marks.Fit) it).sys = idx[v];
+                    }
                     pickedChanged();
-                });
+                })));
+            }
+            if (!site.isEmpty()) {
+                String[] hints = {"Size", "Tag", "Note"};
+                LinearLayout two = hRow();
+                for (int f = 0; f < 3; f++) {
+                    final int ff = f;
+                    String common = null;
+                    boolean same = true;
+                    for (Marks.Item it : site) {
+                        String v = siteField(it, f);
+                        if (common == null) common = v;
+                        else if (!common.equals(v)) same = false;
+                    }
+                    // size and tag side by side, note under them
+                    LinearLayout holder = f < 2 ? new LinearLayout(this) : box;
+                    if (f < 2) holder.setOrientation(LinearLayout.VERTICAL);
+                    liveField(holder, same && common != null ? common : "",
+                            hints[f] + (same ? "" : " (mixed)"), false, t -> {
+                                for (Marks.Item it : site) setSiteField(it, ff, t.trim());
+                                pickedChanged();
+                            });
+                    if (f < 2) {
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                        if (f == 0) lp.rightMargin = Ui.dp(this, 6);
+                        two.addView(holder, lp);
+                    }
+                    if (f == 1) box.addView(two);
+                }
+            }
+            if (!colored.isEmpty()) {
+                int c0 = colored.get(0) instanceof Marks.Stroke ? ((Marks.Stroke) colored.get(0)).color
+                        : colored.get(0) instanceof Marks.Dim ? ((Marks.Dim) colored.get(0)).color
+                        : ((Marks.Stamp) colored.get(0)).color;
+                box.addView(colorRow(c0, c -> {
+                    for (Marks.Item it : colored) {
+                        if (it instanceof Marks.Stroke) ((Marks.Stroke) it).color = c;
+                        else if (it instanceof Marks.Dim) ((Marks.Dim) it).color = c;
+                        else ((Marks.Stamp) it).color = c;
+                    }
+                    pickedChanged();
+                }, false));
+            }
+            if (!texty.isEmpty()) {
+                LinearLayout ts = hRow();
+                ts.setGravity(Gravity.CENTER_VERTICAL);
+                TextView cap = Ui.label(this, "Text", 12, Ui.DIM);
+                cap.setPadding(0, Ui.dp(this, 4), Ui.dp(this, 8), 0);
+                ts.addView(cap);
+                for (int v = 0; v < 2; v++) {
+                    final float k = v == 0 ? 0.8f : 1.25f;
+                    miniChip(ts, v == 0 ? "A\u2212" : "A+", Ui.TEXT, x -> {
+                        for (Marks.Item it : texty) {
+                            if (it instanceof Marks.Run) ((Marks.Run) it).th *= k;
+                            else if (it instanceof Marks.Fit) ((Marks.Fit) it).th *= k;
+                            else if (it instanceof Marks.Dim) ((Marks.Dim) it).th *= k;
+                            else {
+                                Marks.Stamp s = (Marks.Stamp) it;
+                                if (s.kind == Marks.Stamp.SYM) s.th *= k;
+                                else {
+                                    float cx = s.rect.centerX(), cy = s.rect.centerY();
+                                    float hw = s.rect.width() * k / 2, hh = s.rect.height() * k / 2;
+                                    s.rect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+                                }
+                            }
+                        }
+                        pickedChanged();
+                    });
+                }
+                box.addView(ts);
             }
         }
-        if (!colored.isEmpty()) {
-            box.addView(dialogCaption("Color (" + colored.size() + ")"));
-            int c0 = colored.get(0) instanceof Marks.Stroke ? ((Marks.Stroke) colored.get(0)).color
-                    : colored.get(0) instanceof Marks.Dim ? ((Marks.Dim) colored.get(0)).color
-                    : ((Marks.Stamp) colored.get(0)).color;
-            box.addView(colorRow(c0, c -> {
-                for (Marks.Item it : colored) {
-                    if (it instanceof Marks.Stroke) ((Marks.Stroke) it).color = c;
-                    else if (it instanceof Marks.Dim) ((Marks.Dim) it).color = c;
-                    else ((Marks.Stamp) it).color = c;
-                }
-                pickedChanged();
-            }, false));
-        }
-        if (!texty.isEmpty()) {
-            box.addView(dialogCaption("Text size"));
-            box.addView(chipRow(new String[]{"A\u2212  Smaller", "A+  Larger"}, -1, v -> {
-                float k = v == 0 ? 0.8f : 1.25f;
-                for (Marks.Item it : texty) {
-                    if (it instanceof Marks.Run) ((Marks.Run) it).th *= k;
-                    else if (it instanceof Marks.Fit) ((Marks.Fit) it).th *= k;
-                    else if (it instanceof Marks.Dim) ((Marks.Dim) it).th *= k;
-                    else {
-                        Marks.Stamp s = (Marks.Stamp) it;
-                        if (s.kind == Marks.Stamp.SYM) s.th *= k;
-                        else {
-                            float cx = s.rect.centerX(), cy = s.rect.centerY();
-                            float hw = s.rect.width() * k / 2, hh = s.rect.height() * k / 2;
-                            s.rect.set(cx - hw, cy - hh, cx + hw, cy + hh);
-                        }
-                    }
-                }
-                pickedChanged();
-            }));
-        }
-
-        box.addView(dialogCaption("Drag any picked item to move them all together."));
-        panelRow(box, "\u2715  Delete " + picked.size(), 0xFFE57373, v -> {
-            marks.removeAll(pageIndex, picked);
-            page.clearPicked();
-            pickedChanged();
-        });
-        panelRow(box, "Clear selection", Ui.TEXT, v -> page.clearPicked());
-
         showToolPanel("select", "Selected \u00B7 " + picked.size(), box);
     }
 
@@ -810,7 +851,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 p.setColor(0x40FFB020);
                 c.drawRoundRect(2 * d, 2 * d, w - 2 * d, h - 2 * d, 10 * d, 10 * d, p);
             }
-            float iconTop = 6 * d, iconH = h - 36 * d, cy = iconTop + iconH / 2, cx = w / 2f;
+            float iconTop = 4 * d, iconH = h - 32 * d, cy = iconTop + iconH / 2, cx = w / 2f;
             if (kind == 0) {
                 p.setStyle(android.graphics.Paint.Style.STROKE);
                 p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
@@ -843,7 +884,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             // The full name, on two lines if needed.
             p.setStyle(android.graphics.Paint.Style.FILL);
             p.setTextAlign(android.graphics.Paint.Align.CENTER);
-            p.setTextSize(11 * d);
+            p.setTextSize(10 * d);
             p.setTypeface(Typeface.DEFAULT_BOLD);
             p.setColor(on ? Ui.ACCENT : Ui.TEXT);
             float maxW = w - 4 * d;
@@ -857,10 +898,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 l2 = name.substring(best + 1);
             }
             if (l2 == null) {
-                c.drawText(l1, cx, h - 12 * d, p);
+                c.drawText(l1, cx, h - 10 * d, p);
             } else {
-                c.drawText(l1, cx, h - 20 * d, p);
-                c.drawText(l2, cx, h - 7 * d, p);
+                c.drawText(l1, cx, h - 17 * d, p);
+                c.drawText(l2, cx, h - 5 * d, p);
             }
         }
     }
@@ -877,19 +918,19 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 2), 0);
-        TextView title = Ui.label(this, "\u2807  MEP", 14, Ui.TEXT);
+        TextView title = Ui.label(this, "\u2807  MEP", 13, Ui.TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView list = Ui.barButton(this, "\u2630");
         list.setOnClickListener(v -> siteList());
-        head.addView(list, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 42)));
+        head.addView(list, new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 34)));
         palFold = Ui.barButton(this, "\u2013");
         palFold.setOnClickListener(v -> foldPalette(palBody.getVisibility() == View.VISIBLE));
-        head.addView(palFold, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 42)));
+        head.addView(palFold, new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 34)));
         TextView close = Ui.barButton(this, "\u2715");
         close.setTextColor(Ui.DIM);
         close.setOnClickListener(v -> togglePalette());
-        head.addView(close, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 42)));
+        head.addView(close, new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 34)));
         palette.addView(head);
         final float[] grab = new float[2];
         head.setOnTouchListener((v, ev) -> {
@@ -936,9 +977,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         palBody.setVerticalScrollBarEnabled(false);
         palBody.addView(body);
         palette.addView(palBody, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                Ui.dp(this, 300)));
+                Ui.dp(this, 250)));
 
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(this, 252),
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(this, 224),
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         palette.setVisibility(View.GONE);
@@ -956,7 +997,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         TextView t = Ui.label(this, title.toUpperCase(Locale.ROOT), 11, Ui.DIM);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setLetterSpacing(0.08f);
-        t.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), 0, Ui.dp(this, 2));
+        t.setPadding(Ui.dp(this, 6), Ui.dp(this, 5), 0, Ui.dp(this, 1));
         body.addView(t);
         LinearLayout row = null;
         for (int i = 0; i < names.length; i++) {
@@ -969,7 +1010,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             final int pos = palItems.size();
             palItems.add(it);
             it.setOnClickListener(v -> palClick(pos));
-            row.addView(it, new LinearLayout.LayoutParams(0, Ui.dp(this, 76), 1f));
+            row.addView(it, new LinearLayout.LayoutParams(0, Ui.dp(this, 62), 1f));
         }
         // Fill the last row so items keep the same width.
         if (row != null) {
@@ -1023,13 +1064,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 2), 0);
-        toolTitle = Ui.label(this, "", 14, Ui.TEXT);
+        toolTitle = Ui.label(this, "", 13, Ui.TEXT);
         toolTitle.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(toolTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView close = Ui.barButton(this, "\u2715");
         close.setTextColor(Ui.DIM);
         close.setOnClickListener(v -> hideToolPanel());
-        head.addView(close, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 42)));
+        head.addView(close, new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 34)));
         toolPanel.addView(head);
         final float[] grab = new float[2];
         head.setOnTouchListener((v, ev) -> {
@@ -1048,28 +1089,35 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             return false;
         });
 
-        android.widget.ScrollView sv = new android.widget.ScrollView(this);
-        sv.setVerticalScrollBarEnabled(false);
+        // Never taller than about half the drawing area: longer content scrolls inside.
+        android.widget.ScrollView sv = new android.widget.ScrollView(this) {
+            @Override
+            protected void onMeasure(int w, int h) {
+                View m = (View) toolPanel.getParent();
+                int max = m != null && m.getHeight() > 0
+                        ? (int) (m.getHeight() * 0.55f) - Ui.dp(ViewerActivity.this, 34)
+                        : Ui.dp(ViewerActivity.this, 320);
+                super.onMeasure(w, MeasureSpec.makeMeasureSpec(Math.max(Ui.dp(ViewerActivity.this, 120), max),
+                        MeasureSpec.AT_MOST));
+            }
+        };
+        sv.setVerticalScrollBarEnabled(true);
+        sv.setScrollbarFadingEnabled(false);
         toolBody = new LinearLayout(this);
         toolBody.setOrientation(LinearLayout.VERTICAL);
-        toolBody.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), Ui.dp(this, 12));
+        toolBody.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 8));
         sv.addView(toolBody);
         toolPanel.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(this, 270),
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(this, 236),
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         toolPanel.setVisibility(View.GONE);
         mid.addView(toolPanel, lp);
         mid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (toolPanel.getVisibility() == View.VISIBLE) {
-                // Keep it on screen, and not taller than the drawing area.
-                int maxH = (int) (mid.getHeight() * 0.7f);
-                if (toolPanel.getHeight() > maxH) {
-                    sv.getLayoutParams().height = maxH - Ui.dp(this, 42);
-                    sv.requestLayout();
-                }
+                // Keep it on screen (its height is capped by the scroll view itself).
                 placeToolPanel(toolPanel.getTranslationX(), toolPanel.getTranslationY());
             }
         });
@@ -1136,13 +1184,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     /** A tappable row in a floating panel. */
     private TextView panelRow(LinearLayout box, String text, int color, View.OnClickListener l) {
-        TextView row = Ui.label(this, text, 16, color);
+        TextView row = Ui.label(this, text, 14, color);
         row.setTypeface(Typeface.DEFAULT_BOLD);
-        row.setPadding(Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12));
-        row.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 10)));
+        row.setPadding(Ui.dp(this, 8), Ui.dp(this, 7), Ui.dp(this, 8), Ui.dp(this, 7));
+        row.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 8)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(this, 6);
+        lp.topMargin = Ui.dp(this, 4);
         box.addView(row, lp);
         row.setOnClickListener(l);
         return row;
@@ -1630,6 +1678,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         final EditText e = new EditText(this);
         e.setText(value);
         e.setHint(hint);
+        e.setTextSize(14);
+        e.setMinHeight(0);
+        e.setMinimumHeight(0);
+        e.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6));
         if (multi) {
             e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                     | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -2068,7 +2120,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         row.setOrientation(LinearLayout.HORIZONTAL);
         final int[] colors = hi ? new int[]{0xFFFFEB3B, 0xFF69F0AE, 0xFF40C4FF, 0xFFFF8A80}
                 : COLORS;
-        int size = Ui.dp(this, 30);
+        int size = Ui.dp(this, 24);
         for (int i = 0; i < colors.length; i++) {
             final int c = colors[i];
             final int idx = i;
@@ -2079,7 +2131,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(size, size);
             dlp.gravity = Gravity.CENTER;
             cell.addView(v, dlp);
-            row.addView(cell, new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f));
+            row.addView(cell, new LinearLayout.LayoutParams(0, Ui.dp(this, 34), 1f));
             cell.setOnClickListener(x -> {
                 cb.pick(c);
                 for (int j = 0; j < row.getChildCount(); j++) {
@@ -2322,13 +2374,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         row.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
-            TextView t = Ui.label(this, names[i], 13, i == selected ? Ui.ACCENT : Ui.TEXT);
+            TextView t = Ui.label(this, names[i], 12, i == selected ? Ui.ACCENT : Ui.TEXT);
             t.setGravity(Gravity.CENTER);
-            t.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
+            t.setPadding(Ui.dp(this, 8), Ui.dp(this, 5), Ui.dp(this, 8), Ui.dp(this, 5));
             if (i == selected) t.setBackground(Ui.round(0x33FFB020, Ui.dp(this, 10)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = Ui.dp(this, 6);
+            lp.rightMargin = Ui.dp(this, 4);
             row.addView(t, lp);
             t.setOnClickListener(v -> {
                 cb.pick(idx);
@@ -2344,8 +2396,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     private TextView dialogCaption(String s) {
-        TextView t = Ui.label(this, s, 12, Ui.DIM);
-        t.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 4));
+        TextView t = Ui.label(this, s, 11, Ui.DIM);
+        t.setPadding(0, Ui.dp(this, 7), 0, Ui.dp(this, 2));
         return t;
     }
 
