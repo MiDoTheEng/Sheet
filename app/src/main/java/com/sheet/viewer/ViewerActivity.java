@@ -415,10 +415,16 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         ((LinearLayout.LayoutParams) sep.getLayoutParams()).gravity = Gravity.CENTER_VERTICAL;
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.BOTTOM | Gravity.START;
-        lp.leftMargin = Ui.dp(this, 10);
-        lp.bottomMargin = Ui.dp(this, 10);
+        // Top-left, right under the top bar; it steps down when the pipe bar shows there.
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.leftMargin = Ui.dp(this, 8);
+        lp.topMargin = Ui.dp(this, 8);
         mid.addView(pill, lp);
+        mid.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            float ty = runBar != null && runBar.getVisibility() == View.VISIBLE
+                    ? runBar.getBottom() : 0;
+            if (pill.getTranslationY() != ty) pill.setTranslationY(ty);
+        });
     }
 
     // ---- renderer callbacks ----
