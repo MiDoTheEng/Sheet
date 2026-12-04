@@ -230,23 +230,17 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             hideToolPanel();
         });
         bPen = tool(bar, ToolButton.PEN, "Pen", v -> {
-            if (page.tool == PageView.PEN && "pen".equals(curPanel)) hideToolPanel();
+            boolean penFamily = page.tool == PageView.PEN || page.tool == PageView.HI
+                    || page.tool == PageView.ERASER;
+            if (penFamily && "pen".equals(curPanel)) hideToolPanel();
             else {
-                setTool(PageView.PEN);
+                if (!penFamily) setTool(lastPenTool);
                 penDialog();
             }
         });
-        bHi = tool(bar, ToolButton.MARKER, "Marker", v -> {
-            if (page.tool == PageView.HI && "pen".equals(curPanel)) hideToolPanel();
-            else {
-                setTool(PageView.HI);
-                penDialog();
-            }
-        });
-        bEraser = tool(bar, ToolButton.ERASER, "Eraser", v -> {
-            setTool(PageView.ERASER);
-            hideToolPanel();
-        });
+        // Marker and eraser now live inside the Pen panel.
+        bHi = new ToolButton(this, ToolButton.MARKER, "Marker");
+        bEraser = new ToolButton(this, ToolButton.ERASER, "Eraser");
         tool(bar, ToolButton.TEXT, "Text", v -> {
             if ("text".equals(curPanel)) hideToolPanel();
             else textDialog();
@@ -340,7 +334,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         page.tool = t;
         page.deselect();
         bHand.setOn(t == PageView.HAND);
-        bPen.setOn(t == PageView.PEN);
+        bPen.setOn(t == PageView.PEN || t == PageView.HI || t == PageView.ERASER);
         bHi.setOn(t == PageView.HI);
         bEraser.setOn(t == PageView.ERASER);
         if (bDim != null) bDim.setOn(t == PageView.DIM);
@@ -1532,6 +1526,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 float val = steps[v + 1];
                 if (v <= 1) rs.rot = (((rs.rot + val) % 360f) + 360f) % 360f;
                 else rs.rot = val;
+                page.rememberSym(rs);
                 changed(rs);
             })));
         }
@@ -1762,9 +1757,26 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     // ---- pen settings ----
 
+    /** The last of pen / marker / eraser used, so the Pen button brings it back. */
+    private int lastPenTool = PageView.PEN;
+
     private void penDialog() {
         final boolean hi = page.tool == PageView.HI;
         LinearLayout box = panelBox();
+        // Pen / Marker / Eraser switch
+        final int[] tools = {PageView.PEN, PageView.HI, PageView.ERASER};
+        int cur0 = page.tool == PageView.HI ? 1 : page.tool == PageView.ERASER ? 2 : 0;
+        box.addView(chipRow(new String[]{"\u270E Pen", "\u2585 Marker", "\u232B Eraser"}, cur0, v -> {
+            setTool(tools[v]);
+            lastPenTool = tools[v];
+            penDialog();
+        }));
+        lastPenTool = tools[cur0];
+        if (page.tool == PageView.ERASER) {
+            box.addView(dialogCaption("Drag over pen lines, pipes, ducts or dimensions to erase them."));
+            showToolPanel("pen", "Eraser", box);
+            return;
+        }
         box.addView(dialogCaption("Color"));
         box.addView(colorRow(hi ? page.hiColor : page.penColor, c -> {
             if (page.tool == PageView.HI) page.hiColor = c;

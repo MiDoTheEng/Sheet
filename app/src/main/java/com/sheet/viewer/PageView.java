@@ -121,6 +121,15 @@ final class PageView extends View {
     private float rubX, rubY;
     /** The last size used for each kind of fixture/equipment, so the next one matches. */
     private final android.util.SparseArray<float[]> symSizes = new android.util.SparseArray<>();
+    /** The last rotation given to each kind of fixture/equipment. */
+    private final android.util.SparseArray<Float> symRots = new android.util.SparseArray<>();
+
+    /** Remember this fixture's size and rotation for the next one of its kind. */
+    void rememberSym(Marks.Stamp s) {
+        if (s == null || s.kind != Marks.Stamp.SYM) return;
+        symSizes.put(s.sym, new float[]{s.rect.width(), s.rect.height()});
+        symRots.put(s.sym, s.rot);
+    }
     private final int touchSlop;
 
     private int gesture = G_NONE;
@@ -1067,6 +1076,8 @@ final class PageView extends View {
         if (w < pageW) cx = Math.max(w / 2f, Math.min(pageW - w / 2f, cx));
         if (h < pageH) cy = Math.max(h / 2f, Math.min(pageH - h / 2f, cy));
         st.rect.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+        Float rot = symRots.get(st.sym);
+        if (rot != null) st.rot = rot;
         marks.add(pageIndex, st);
         selected = st; // ready to resize straight away
         selRun = null;
@@ -1556,9 +1567,7 @@ final class PageView extends View {
                     moved = true;
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP && moved && host != null) {
-                    if (selected != null && selected.kind == Marks.Stamp.SYM) {
-                        symSizes.put(selected.sym, new float[]{selected.rect.width(), selected.rect.height()});
-                    }
+                    rememberSym(selected);
                     host.onMarksChanged();
                 }
                 break;
@@ -1678,6 +1687,7 @@ final class PageView extends View {
                     moved = true;
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP && moved && host != null) {
+                    rememberSym(selected);
                     host.onMarksChanged();
                 }
                 break;
