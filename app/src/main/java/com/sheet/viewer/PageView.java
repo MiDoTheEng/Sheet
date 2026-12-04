@@ -82,7 +82,7 @@ final class PageView extends View {
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
             G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13,
-            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17;
+            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -1686,6 +1686,24 @@ final class PageView extends View {
         return false;
     }
 
+    /** Move tool: the item under the finger, dragged straight away without selecting it first. */
+    private Marks.Item dragItem;
+
+    /** A dragged item was put down: snap fixtures onto pipes, one undo step for the move. */
+    private void finishItemDrag() {
+        if (dragItem == null) return;
+        ArrayList<Marks.Item> all = new ArrayList<>();
+        all.add(dragItem);
+        all.addAll(riders);
+        marks.moved(pageIndex, all, groupDx, groupDy);
+        if (dragItem instanceof Marks.Stamp) attachSym((Marks.Stamp) dragItem);
+        dragItem = null;
+        riders.clear();
+        moved = false;
+        invalidate();
+        if (host != null) host.onMarksChanged();
+    }
+
     /** Fixtures / equipment riding on a pipe or duct (they move with it). */
     private final ArrayList<Marks.Item> riders = new ArrayList<>();
 
@@ -1924,6 +1942,14 @@ final class PageView extends View {
             return G_NAV;
         }
         if (tool == SHAPE) return G_SHAPE;
+        if (tool == HAND) {
+            // touch an item and drag: it moves (a quick tap still opens it)
+            Marks.Item it = itemAt(x, y);
+            if (it != null && !(it instanceof Marks.Fit)) {
+                dragItem = it;
+                return G_ITEM_DRAG;
+            }
+        }
         if (tool == RUN) return G_RUN_DRAG;
         if (tool == DIM || tool == CAL) return G_DIM_DRAG;
         if (tool == PEN || tool == HI) return G_DRAW;
@@ -2131,6 +2157,15 @@ final class PageView extends View {
                 det.onTouchEvent(cancel);
                 cancel.recycle();
             }
+            if (gesture == G_ITEM_DRAG) {
+                if (moved) finishItemDrag();
+                else {
+                    MotionEvent cancel = MotionEvent.obtain(e);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    det.onTouchEvent(cancel);
+                    cancel.recycle();
+                }
+            }
             if ((gesture == G_MOVE || gesture == G_RESIZE || gesture == G_RUN_MOVE || gesture == G_ROTATE) && moved && host != null) {
                 host.onMarksChanged();
             }
@@ -2142,6 +2177,45 @@ final class PageView extends View {
         }
 
         switch (gesture) {
+            case G_ITEM_DRAG:
+                if (dragItem == null) break;
+                if (a == MotionEvent.ACTION_DOWN) {
+                    groupDx = groupDy = 0;
+                    riders.clear();
+                    det.onTouchEvent(e);
+                } else if (a == MotionEvent.ACTION_MOVE) {
+                    if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) {
+                        det.onTouchEvent(e);
+                        break;
+                    }
+                    if (!moved) {
+                        // it's a drag, not a tap: stop the tap detector, pick the item up
+                        MotionEvent cancel = MotionEvent.obtain(e);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        det.onTouchEvent(cancel);
+                        cancel.recycle();
+                        if (dragItem instanceof Marks.Run) riders.addAll(ridersOf((Marks.Run) dragItem));
+                        selected = dragItem instanceof Marks.Stamp ? (Marks.Stamp) dragItem : null;
+                        selRun = dragItem instanceof Marks.Run ? (Marks.Run) dragItem : null;
+                        selDim = dragItem instanceof Marks.Dim ? (Marks.Dim) dragItem : null;
+                        moved = true;
+                    }
+                    float dx = (x - lastX) / scale, dy = (y - lastY) / scale;
+                    Marks.offset(dragItem, dx, dy);
+                    for (Marks.Item r : riders) Marks.offset(r, dx, dy);
+                    groupDx += dx;
+                    groupDy += dy;
+                    lastX = x;
+                    lastY = y;
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP) {
+                    if (moved) finishItemDrag();
+                    else det.onTouchEvent(e); // a tap: opens it as usual
+                } else if (a == MotionEvent.ACTION_CANCEL) {
+                    if (moved) finishItemDrag();
+                    else det.onTouchEvent(e);
+                }
+                break;
             case G_SHAPE:
                 if (a == MotionEvent.ACTION_DOWN) {
                     shX0 = shX1 = x;
