@@ -10,7 +10,7 @@ import android.view.View;
 /** A toolbar button: a small line icon drawn in code with a label under it. */
 final class ToolButton extends View {
     static final int PAN = 0, PEN = 1, MARKER = 2, ERASER = 3, SIGN = 4, DATE = 5, STAMP = 6,
-            UNDO = 7, REDO = 8, TEXT = 9, TICK = 10, BARPOS = 11, SHAPES = 12, MEP = 13, DIM = 14, SCALE = 15;
+            UNDO = 7, REDO = 8, TEXT = 9, TICK = 10, BARPOS = 11, SHAPES = 12, MEP = 13, DIM = 14, SCALE = 15, SELECT = 16;
 
     private final int kind;
     private final String label;
@@ -148,6 +148,18 @@ final class ToolButton extends View {
                 p.lineTo(7.5f, 16.5f); p.close();
                 p.moveTo(12, 12); p.lineTo(12, 4.5f);
                 p.moveTo(9.5f, 4.5f); p.lineTo(14.5f, 4.5f);
+                break;
+            case SELECT:
+                // a dashed selection box with an arrow pointer
+                p.moveTo(3, 3); p.lineTo(6, 3);
+                p.moveTo(9, 3); p.lineTo(12, 3);
+                p.moveTo(15, 3); p.lineTo(17, 3); p.lineTo(17, 5);
+                p.moveTo(3, 6); p.lineTo(3, 9);
+                p.moveTo(3, 12); p.lineTo(3, 15); 
+                p.moveTo(3, 17); p.lineTo(3, 17); p.lineTo(6, 17);
+                p.moveTo(17, 8); p.lineTo(17, 10);
+                p.moveTo(10, 10); p.lineTo(21.5f, 14.5f); p.lineTo(16.5f, 16.5f); p.lineTo(14.5f, 21.5f);
+                p.close();
                 break;
             case SHAPES:
                 p.addRect(3.5f, 3.5f, 14.5f, 14.5f, Path.Direction.CW);

@@ -68,7 +68,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         autoDimBtn.setTextColor(on ? 0xFF15161A : Ui.DIM);
         autoDimBtn.setBackground(on ? Ui.round(Ui.ACCENT, Ui.dp(this, 10)) : null);
     }
-    private ToolButton bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim, bScale;
+    private ToolButton bSelect, bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim, bScale;
     private FrameLayout busy;
     private int barPos;
     private boolean barVertical;
@@ -229,6 +229,15 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             setTool(PageView.HAND);
             hideToolPanel();
         });
+        bSelect = tool(bar, ToolButton.SELECT, "Select", v -> {
+            if (page.tool == PageView.SELECT) {
+                hideToolPanel();
+                setTool(PageView.HAND);
+            } else {
+                setTool(PageView.SELECT);
+                selectPanel();
+            }
+        });
         bPen = tool(bar, ToolButton.PEN, "Pen", v -> {
             boolean penFamily = page.tool == PageView.PEN || page.tool == PageView.HI
                     || page.tool == PageView.ERASER;
@@ -333,6 +342,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         palSelect(-1);
         page.tool = t;
         page.deselect();
+        if (t != PageView.SELECT) page.clearPicked();
+        if (bSelect != null) bSelect.setOn(t == PageView.SELECT);
         bHand.setOn(t == PageView.HAND);
         bPen.setOn(t == PageView.PEN || t == PageView.HI || t == PageView.ERASER);
         bHi.setOn(t == PageView.HI);
@@ -470,6 +481,232 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     @Override
     public void onMarksChanged() {
         marksChangedUi();
+    }
+
+    @Override
+    public void onPicked() {
+        if (page.tool == PageView.SELECT) selectPanel();
+    }
+
+    // ---- Select: box-pick several items, narrow them down, edit / move / delete them together ----
+
+    private static boolean sizeable(Marks.Item it) {
+        return it instanceof Marks.Run || it instanceof Marks.Fit
+                || (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.SYM);
+    }
+
+    private static boolean colorable(Marks.Item it) {
+        if (it instanceof Marks.Stroke || it instanceof Marks.Dim) return true;
+        if (!(it instanceof Marks.Stamp)) return false;
+        int k = ((Marks.Stamp) it).kind;
+        return k == Marks.Stamp.TEXT || k == Marks.Stamp.RECT || k == Marks.Stamp.OVAL;
+    }
+
+    /** One of size / tag / note of an MEP item: 0 size, 1 tag, 2 note. */
+    private static String siteField(Marks.Item it, int f) {
+        if (it instanceof Marks.Run) {
+            Marks.Run r = (Marks.Run) it;
+            return f == 0 ? r.size : f == 1 ? r.tag : r.note;
+        }
+        if (it instanceof Marks.Fit) {
+            Marks.Fit r = (Marks.Fit) it;
+            return f == 0 ? r.size : f == 1 ? r.tag : r.note;
+        }
+        Marks.Stamp s = (Marks.Stamp) it;
+        return f == 0 ? s.size : f == 1 ? s.tag : s.note;
+    }
+
+    private static void setSiteField(Marks.Item it, int f, String v) {
+        if (it instanceof Marks.Run) {
+            Marks.Run r = (Marks.Run) it;
+            if (f == 0) r.size = v; else if (f == 1) r.tag = v; else r.note = v;
+        } else if (it instanceof Marks.Fit) {
+            Marks.Fit r = (Marks.Fit) it;
+            if (f == 0) r.size = v; else if (f == 1) r.tag = v; else r.note = v;
+        } else {
+            Marks.Stamp s = (Marks.Stamp) it;
+            if (f == 0) s.size = v; else if (f == 1) s.tag = v; else s.note = v;
+        }
+    }
+
+    private void pickedChanged() {
+        page.refresh();
+        marksChangedUi();
+    }
+
+    private void selectPanel() {
+        final java.util.List<Marks.Item> picked = new java.util.ArrayList<>(page.picked);
+        LinearLayout box = panelBox();
+        if (picked.isEmpty()) {
+            box.addView(dialogCaption("Drag a box over the drawing:\n"
+                    + "\u2192 left to right picks what is fully inside (blue)\n"
+                    + "\u2190 right to left also picks what it touches (green)\n"
+                    + "Tap an item to add it or take it off.\n"
+                    + "Then drag any picked item to move them all together."));
+            showToolPanel("select", "Select", box);
+            return;
+        }
+
+        // ---- filter: what kinds are picked, and keep only one kind ----
+        final java.util.LinkedHashMap<String, java.util.List<Marks.Item>> groups = new java.util.LinkedHashMap<>();
+        for (Marks.Item it : picked) {
+            String k = Marks.groupKey(it);
+            java.util.List<Marks.Item> l = groups.get(k);
+            if (l == null) {
+                l = new java.util.ArrayList<>();
+                groups.put(k, l);
+            }
+            l.add(it);
+        }
+        if (groups.size() > 1) {
+            box.addView(dialogCaption("Keep only"));
+            LinearLayout chips = new LinearLayout(this);
+            chips.setOrientation(LinearLayout.HORIZONTAL);
+            for (final java.util.List<Marks.Item> l : groups.values()) {
+                TextView t = Ui.label(this, Marks.groupName(l.get(0)) + "  " + l.size(), 13, Ui.TEXT);
+                t.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
+                t.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 10)));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.rightMargin = Ui.dp(this, 6);
+                chips.addView(t, lp);
+                t.setOnClickListener(v -> page.setPicked(l));
+            }
+            box.addView(scrollRow(chips));
+        } else {
+            box.addView(dialogCaption(Marks.groupName(picked.get(0))
+                    + (picked.size() > 1 ? " \u00D7 " + picked.size() : "")));
+        }
+
+        // ---- select similar on the whole page ----
+        panelRow(box, "\uFF0B  All like these on this page", Ui.ACCENT, v -> {
+            java.util.ArrayList<Marks.Item> out = new java.util.ArrayList<>();
+            for (Marks.Item it : page.pageItems()) if (groups.containsKey(Marks.groupKey(it))) out.add(it);
+            page.setPicked(out);
+        });
+        boolean anySized = false;
+        for (Marks.Item it : picked) if (sizeable(it) && !siteField(it, 0).trim().isEmpty()) anySized = true;
+        if (anySized) {
+            panelRow(box, "\uFF0B  Same kind and size on this page", Ui.ACCENT, v -> {
+                java.util.HashSet<String> keys = new java.util.HashSet<>();
+                for (Marks.Item it : picked) {
+                    if (sizeable(it)) keys.add(Marks.groupKey(it) + "|" + siteField(it, 0).trim());
+                }
+                java.util.ArrayList<Marks.Item> out = new java.util.ArrayList<>();
+                for (Marks.Item it : page.pageItems()) {
+                    if (sizeable(it) && keys.contains(Marks.groupKey(it) + "|" + siteField(it, 0).trim())) out.add(it);
+                }
+                page.setPicked(out);
+            });
+        }
+
+        // ---- edit them all ----
+        final java.util.List<Marks.Item> site = new java.util.ArrayList<>();
+        final java.util.List<Marks.Item> colored = new java.util.ArrayList<>();
+        final java.util.List<Marks.Item> texty = new java.util.ArrayList<>();
+        int runKind = -2;
+        for (Marks.Item it : picked) {
+            if (sizeable(it)) site.add(it);
+            if (colorable(it)) colored.add(it);
+            if (it instanceof Marks.Run || it instanceof Marks.Fit || it instanceof Marks.Dim
+                    || (it instanceof Marks.Stamp && (((Marks.Stamp) it).kind == Marks.Stamp.SYM
+                    || ((Marks.Stamp) it).kind == Marks.Stamp.TEXT))) texty.add(it);
+            if (it instanceof Marks.Run || it instanceof Marks.Fit) {
+                int k = it instanceof Marks.Run ? ((Marks.Run) it).kind : ((Marks.Fit) it).kind;
+                runKind = runKind == -2 ? k : runKind == k ? k : -1;
+            }
+        }
+        if (runKind >= 0) {
+            final int rk = runKind;
+            box.addView(dialogCaption("System (all picked " + (rk == Marks.Run.DUCT ? "ducts" : "pipes") + ")"));
+            final int[] idx;
+            if (rk == Marks.Run.DUCT) {
+                idx = new int[Mep.DUCT_NAMES.length];
+                for (int i = 0; i < idx.length; i++) idx[i] = i;
+            } else {
+                idx = Mep.PANEL_PIPES;
+            }
+            String[] names = new String[idx.length];
+            for (int i = 0; i < idx.length; i++) names[i] = rk == Marks.Run.DUCT ? Mep.DUCT_NAMES[idx[i]] : Mep.PIPE_NAMES[idx[i]];
+            int cur = -1, common = -2;
+            for (Marks.Item it : picked) {
+                int sy = it instanceof Marks.Run ? ((Marks.Run) it).sys : it instanceof Marks.Fit ? ((Marks.Fit) it).sys : common;
+                common = common == -2 ? sy : common == sy ? sy : -1;
+            }
+            for (int i = 0; i < idx.length; i++) if (idx[i] == common) cur = i;
+            box.addView(scrollRow(chipRow(names, cur, v -> {
+                for (Marks.Item it : picked) {
+                    if (it instanceof Marks.Run) ((Marks.Run) it).sys = idx[v];
+                    else if (it instanceof Marks.Fit) ((Marks.Fit) it).sys = idx[v];
+                }
+                pickedChanged();
+            })));
+        }
+        if (!site.isEmpty()) {
+            String[] caps = {"Size", "Tag", "Note"};
+            String[] hints = {"e.g. \u00D850 or 600x400", "e.g. P-12", "e.g. above false ceiling"};
+            for (int f = 0; f < 3; f++) {
+                final int ff = f;
+                String common = null;
+                boolean same = true;
+                for (Marks.Item it : site) {
+                    String v = siteField(it, f);
+                    if (common == null) common = v;
+                    else if (!common.equals(v)) same = false;
+                }
+                box.addView(dialogCaption(caps[f] + " (all " + site.size() + ")"
+                        + (same ? "" : " \u2014 now different, typing sets them all")));
+                liveField(box, same && common != null ? common : "", hints[f], f == 2, t -> {
+                    for (Marks.Item it : site) setSiteField(it, ff, t.trim());
+                    pickedChanged();
+                });
+            }
+        }
+        if (!colored.isEmpty()) {
+            box.addView(dialogCaption("Color (" + colored.size() + ")"));
+            int c0 = colored.get(0) instanceof Marks.Stroke ? ((Marks.Stroke) colored.get(0)).color
+                    : colored.get(0) instanceof Marks.Dim ? ((Marks.Dim) colored.get(0)).color
+                    : ((Marks.Stamp) colored.get(0)).color;
+            box.addView(colorRow(c0, c -> {
+                for (Marks.Item it : colored) {
+                    if (it instanceof Marks.Stroke) ((Marks.Stroke) it).color = c;
+                    else if (it instanceof Marks.Dim) ((Marks.Dim) it).color = c;
+                    else ((Marks.Stamp) it).color = c;
+                }
+                pickedChanged();
+            }, false));
+        }
+        if (!texty.isEmpty()) {
+            box.addView(dialogCaption("Text size"));
+            box.addView(chipRow(new String[]{"A\u2212  Smaller", "A+  Larger"}, -1, v -> {
+                float k = v == 0 ? 0.8f : 1.25f;
+                for (Marks.Item it : texty) {
+                    if (it instanceof Marks.Run) ((Marks.Run) it).th *= k;
+                    else if (it instanceof Marks.Fit) ((Marks.Fit) it).th *= k;
+                    else if (it instanceof Marks.Dim) ((Marks.Dim) it).th *= k;
+                    else {
+                        Marks.Stamp s = (Marks.Stamp) it;
+                        if (s.kind == Marks.Stamp.SYM) s.th *= k;
+                        else {
+                            float cx = s.rect.centerX(), cy = s.rect.centerY();
+                            float hw = s.rect.width() * k / 2, hh = s.rect.height() * k / 2;
+                            s.rect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+                        }
+                    }
+                }
+                pickedChanged();
+            }));
+        }
+
+        box.addView(dialogCaption("Drag any picked item to move them all together."));
+        panelRow(box, "\u2715  Delete " + picked.size(), 0xFFE57373, v -> {
+            marks.removeAll(pageIndex, picked);
+            page.clearPicked();
+            pickedChanged();
+        });
+        panelRow(box, "Clear selection", Ui.TEXT, v -> page.clearPicked());
+
+        showToolPanel("select", "Selected \u00B7 " + picked.size(), box);
     }
 
     // ---- site markup: pipes, ducts, fixtures and equipment ----
@@ -876,6 +1113,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private void hideToolPanel() {
         if (toolPanel == null) return;
+        if ("select".equals(curPanel) && page.tool == PageView.SELECT) {
+            curPanel = null;
+            setTool(PageView.HAND);
+        }
         if ("edit".equals(curPanel)) page.deselect();
         toolPanel.setVisibility(View.GONE);
         curPanel = null;

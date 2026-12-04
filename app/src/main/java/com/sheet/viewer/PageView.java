@@ -63,6 +63,9 @@ final class PageView extends View {
 
         /** A pen touched the screen for the first time. */
         void onPenSeen();
+
+        /** The box selection changed (Select tool). */
+        void onPicked();
     }
 
     /** What the render thread needs to know about the view. */
@@ -71,12 +74,12 @@ final class PageView extends View {
         float scale, offX, offY, pageW, pageH, baseScale;
     }
 
-    static final int HAND = 0, PEN = 1, HI = 2, ERASER = 3, RUN = 4, SYMBOL = 5, DIM = 6, CAL = 7;
+    static final int HAND = 0, PEN = 1, HI = 2, ERASER = 3, RUN = 4, SYMBOL = 5, DIM = 6, CAL = 7, SELECT = 8;
 
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
             G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13,
-            G_DIM_OFF = 14;
+            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -100,6 +103,10 @@ final class PageView extends View {
     private boolean pubValid;
 
     private ArrayList<Marks.Item> items;
+    /** What the Select tool has picked on this page. */
+    final ArrayList<Marks.Item> picked = new ArrayList<>();
+    /** The selection box being dragged (screen pixels), and how far a group move has gone (page units). */
+    private float boxX0, boxY0, boxX1, boxY1, groupDx, groupDy;
     private Marks.Stroke cur;
     private Marks.Stamp selected;
     /** The pipe or duct being drawn point by point, and a selected one. */
@@ -142,6 +149,9 @@ final class PageView extends View {
     private final Paint white = new Paint();
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint selLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pickFill = new Paint();
+    private final Paint boxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final DashPathEffect boxDash;
     private final Paint handle = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint handleMark = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Xfermode multiply = new PorterDuffXfermode(PorterDuff.Mode.MULTIPLY);
@@ -160,6 +170,9 @@ final class PageView extends View {
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeCap(Paint.Cap.ROUND);
         ink.setStrokeJoin(Paint.Join.ROUND);
+        pickFill.setColor(0x26FFB020);
+        boxPaint.setStrokeWidth(Ui.dp(c, 1.5f));
+        boxDash = new DashPathEffect(new float[]{Ui.dp(c, 6), Ui.dp(c, 4)}, 0);
         selLine.setStyle(Paint.Style.STROKE);
         selLine.setStrokeWidth(Ui.dp(c, 1.5f));
         selLine.setColor(Ui.ACCENT);
@@ -213,7 +226,7 @@ final class PageView extends View {
             @Override
             public boolean onDoubleTap(MotionEvent e) {
                 if (tool == RUN) return true; // taps add route points instead
-                Marks.Stamp hit = stampAt(e.getX(), e.getY());
+                Marks.Stamp hit = tool == SELECT ? null : stampAt(e.getX(), e.getY());
                 if (hit != null && hit.kind == Marks.Stamp.SYM) {
                     selected = hit;
                     selRun = null;
@@ -221,7 +234,7 @@ final class PageView extends View {
                     if (host != null) host.onEditSite(hit);
                     return true;
                 }
-                if (hit == null) {
+                if (hit == null && tool != SELECT) {
                     Marks.Run r = runAt(e.getX(), e.getY());
                     if (r != null) {
                         selRun = r;
@@ -247,6 +260,15 @@ final class PageView extends View {
             @Override
             public boolean onSingleTapConfirmed(MotionEvent e) {
                 if (tool == RUN || tool == SYMBOL || tool == DIM || tool == CAL) return true;
+                if (tool == SELECT) {
+                    // a finger tap (pen in use): add / take off the item under it
+                    Marks.Item it = itemAt(e.getX(), e.getY());
+                    if (it == null) picked.clear();
+                    else if (!picked.remove(it)) picked.add(it);
+                    invalidate();
+                    if (host != null) host.onPicked();
+                    return true;
+                }
                 Marks.Stamp hit = stampAt(e.getX(), e.getY());
                 Marks.Run r = hit == null ? runAt(e.getX(), e.getY()) : null;
                 Marks.Dim dm = hit == null && r == null ? dimAt(e.getX(), e.getY()) : null;
@@ -309,6 +331,7 @@ final class PageView extends View {
         patch = null;
         hasPage = true;
         items = marks.list(index);
+        picked.clear();
         selected = null;
         selRun = null;
         selDim = null;
@@ -516,6 +539,27 @@ final class PageView extends View {
                 ink.setStrokeWidth(Ui.dp(getContext(), 3.5f));
                 c.drawLine(offX + lsx * scale, offY + lsy * scale, offX + lex * scale, offY + ley * scale, ink);
             }
+        }
+        if (!picked.isEmpty()) {
+            float pad = Ui.dp(getContext(), 3);
+            for (Marks.Item it : picked) {
+                RectF b = Marks.bounds(it);
+                tmpR.set(offX + b.left * scale - pad, offY + b.top * scale - pad,
+                        offX + b.right * scale + pad, offY + b.bottom * scale + pad);
+                c.drawRect(tmpR, pickFill);
+                c.drawRect(tmpR, selLine);
+            }
+        }
+        if (gesture == G_BOX && moved) {
+            boolean crossing = boxX1 < boxX0;
+            tmpR.set(Math.min(boxX0, boxX1), Math.min(boxY0, boxY1), Math.max(boxX0, boxX1), Math.max(boxY0, boxY1));
+            boxPaint.setStyle(Paint.Style.FILL);
+            boxPaint.setColor(crossing ? 0x2243A047 : 0x221E88E5);
+            c.drawRect(tmpR, boxPaint);
+            boxPaint.setStyle(Paint.Style.STROKE);
+            boxPaint.setColor(crossing ? 0xFF43A047 : 0xFF1E88E5);
+            boxPaint.setPathEffect(crossing ? boxDash : null);
+            c.drawRect(tmpR, boxPaint);
         }
         if (selDim != null) {
             float[] L = selDim.line();
@@ -1307,15 +1351,139 @@ final class PageView extends View {
 
     /** Call after undo/redo or any change made from outside. */
     void refresh() {
+        if (items == null) picked.clear();
+        else picked.retainAll(items);
         if (selected != null && (items == null || !items.contains(selected))) selected = null;
         if (selRun != null && (items == null || !items.contains(selRun))) selRun = null;
         if (selDim != null && (items == null || !items.contains(selDim))) selDim = null;
         invalidate();
     }
 
+    /** Empties the Select tool's pick. */
+    void clearPicked() {
+        if (picked.isEmpty()) return;
+        picked.clear();
+        invalidate();
+        if (host != null) host.onPicked();
+    }
+
+    /** Replaces the pick with these items. */
+    void setPicked(java.util.List<Marks.Item> its) {
+        picked.clear();
+        picked.addAll(its);
+        invalidate();
+        if (host != null) host.onPicked();
+    }
+
+    /** All items on this page. */
+    java.util.List<Marks.Item> pageItems() {
+        return items == null ? new ArrayList<Marks.Item>() : items;
+    }
+
+    /** The topmost item under a screen point, for the Select tool. */
+    private Marks.Item itemAt(float x, float y) {
+        if (items == null) return null;
+        float px = (x - offX) / scale, py = (y - offY) / scale;
+        float r = Ui.dp(getContext(), 10) / scale;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Marks.Item it = items.get(i);
+            boolean hit;
+            if (it instanceof Marks.Stroke) hit = ((Marks.Stroke) it).near(px, py, r);
+            else if (it instanceof Marks.Run) hit = ((Marks.Run) it).near(px, py, r);
+            else if (it instanceof Marks.Fit) hit = ((Marks.Fit) it).near(px, py, r);
+            else if (it instanceof Marks.Dim) hit = ((Marks.Dim) it).near(px, py, r);
+            else {
+                RectF b = Marks.bounds(it);
+                b.inset(-r, -r);
+                hit = b.contains(px, py);
+            }
+            if (hit) return it;
+        }
+        return null;
+    }
+
+    /** Is a screen point on one of the picked items (so a drag moves them all)? */
+    private boolean onPicked(float x, float y) {
+        if (picked.isEmpty()) return false;
+        Marks.Item it = itemAt(x, y);
+        if (it != null && picked.contains(it)) return true;
+        float px = (x - offX) / scale, py = (y - offY) / scale;
+        float r = Ui.dp(getContext(), 6) / scale;
+        for (Marks.Item p : picked) {
+            if (p instanceof Marks.Stamp || p instanceof Marks.Fit) {
+                RectF b = Marks.bounds(p);
+                b.inset(-r, -r);
+                if (b.contains(px, py)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Finishes a selection box: left-to-right picks what is fully inside, right-to-left also what it touches. */
+    private void finishBox() {
+        if (items == null) return;
+        float l = (Math.min(boxX0, boxX1) - offX) / scale, t = (Math.min(boxY0, boxY1) - offY) / scale;
+        float rr = (Math.max(boxX0, boxX1) - offX) / scale, b = (Math.max(boxY0, boxY1) - offY) / scale;
+        RectF box = new RectF(l, t, rr, b);
+        boolean crossing = boxX1 < boxX0;
+        picked.clear();
+        for (Marks.Item it : items) {
+            RectF ib = Marks.bounds(it);
+            if (ib.isEmpty() && ib.width() == 0 && ib.height() == 0 && !(it instanceof Marks.Stroke)) continue;
+            boolean in = crossing ? RectF.intersects(box, ib) && touches(it, box) : box.contains(ib);
+            if (in) picked.add(it);
+        }
+    }
+
+    /** For a crossing box: does a line item really pass through it (not just its bounding box)? */
+    private static boolean touches(Marks.Item it, RectF box) {
+        float[] p;
+        int n;
+        if (it instanceof Marks.Run) {
+            p = ((Marks.Run) it).pts;
+            n = ((Marks.Run) it).n;
+        } else if (it instanceof Marks.Stroke) {
+            p = ((Marks.Stroke) it).pts;
+            n = ((Marks.Stroke) it).n;
+        } else if (it instanceof Marks.Dim) {
+            p = ((Marks.Dim) it).line();
+            n = 4;
+        } else {
+            return true;
+        }
+        if (n == 2) return box.contains(p[0], p[1]);
+        for (int i = 2; i + 1 < n; i += 2) {
+            if (segHitsRect(p[i - 2], p[i - 1], p[i], p[i + 1], box)) return true;
+        }
+        return false;
+    }
+
+    private static boolean segHitsRect(float x1, float y1, float x2, float y2, RectF r) {
+        if (r.contains(x1, y1) || r.contains(x2, y2)) return true;
+        // clip the segment against the box (Liang–Barsky)
+        float t0 = 0, t1 = 1, dx = x2 - x1, dy = y2 - y1;
+        float[] pp = {-dx, dx, -dy, dy}, qq = {x1 - r.left, r.right - x1, y1 - r.top, r.bottom - y1};
+        for (int i = 0; i < 4; i++) {
+            if (pp[i] == 0) {
+                if (qq[i] < 0) return false;
+            } else {
+                float t = qq[i] / pp[i];
+                if (pp[i] < 0) t0 = Math.max(t0, t);
+                else t1 = Math.min(t1, t);
+                if (t0 > t1) return false;
+            }
+        }
+        return true;
+    }
+
     // ---- touch ----
 
     private int pickGesture(float x, float y) {
+        if (tool == SELECT) {
+            if (onPicked(x, y)) return G_GROUP_MOVE;
+            if (penSeen && !downIsPen) return G_NAV;
+            return G_BOX;
+        }
         if (selected != null) {
             RectF r = selected.rect;
             float[] tl = stampPt(selected, r.left, r.top), br = stampPt(selected, r.right, r.bottom);
@@ -1552,6 +1720,67 @@ final class PageView extends View {
         }
 
         switch (gesture) {
+            case G_BOX:
+                if (a == MotionEvent.ACTION_DOWN) {
+                    boxX0 = boxX1 = x;
+                    boxY0 = boxY1 = y;
+                } else if (a == MotionEvent.ACTION_MOVE) {
+                    if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    moved = true;
+                    boxX1 = x;
+                    boxY1 = y;
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP) {
+                    if (moved) {
+                        boxX1 = x;
+                        boxY1 = y;
+                        finishBox();
+                    } else {
+                        // a tap: add / take off the item under it, or clear on empty paper
+                        Marks.Item it = itemAt(x, y);
+                        if (it == null) picked.clear();
+                        else if (!picked.remove(it)) picked.add(it);
+                    }
+                    moved = false;
+                    invalidate();
+                    if (host != null) host.onPicked();
+                } else if (a == MotionEvent.ACTION_CANCEL) {
+                    moved = false;
+                    invalidate();
+                }
+                break;
+            case G_GROUP_MOVE:
+                if (a == MotionEvent.ACTION_DOWN) {
+                    groupDx = groupDy = 0;
+                } else if (a == MotionEvent.ACTION_MOVE) {
+                    if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    float dx = (x - lastX) / scale, dy = (y - lastY) / scale;
+                    if (!moved) { // the slop distance counts too
+                        dx = (x - downX) / scale;
+                        dy = (y - downY) / scale;
+                    }
+                    for (Marks.Item it : picked) Marks.offset(it, dx, dy);
+                    groupDx += dx;
+                    groupDy += dy;
+                    lastX = x;
+                    lastY = y;
+                    moved = true;
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP) {
+                    if (moved) {
+                        marks.moved(pageIndex, picked, groupDx, groupDy);
+                        if (host != null) host.onMarksChanged();
+                    } else {
+                        Marks.Item it = itemAt(x, y);
+                        if (it != null) {
+                            picked.remove(it);
+                            invalidate();
+                            if (host != null) host.onPicked();
+                        }
+                    }
+                    moved = false;
+                }
+                break;
             case G_RUN_DRAG:
                 if (draft == null) break;
                 if (a == MotionEvent.ACTION_MOVE) {

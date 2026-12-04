@@ -455,12 +455,165 @@ final class Marks {
         final int page;
         final Item item;
         final boolean add;
+        /** For a change to several items at once: those items (item is then null). */
+        java.util.List<Item> group;
+        /** A move of the group by (dx, dy) rather than adding / removing it. */
+        boolean move;
+        float dx, dy;
 
         Op(int page, Item item, boolean add) {
             this.page = page;
             this.item = item;
             this.add = add;
         }
+
+        /** Does (or, with back, undoes) this change. */
+        void apply(Marks m, boolean back) {
+            if (move) {
+                float sx = back ? -dx : dx, sy = back ? -dy : dy;
+                for (Item it : group) offset(it, sx, sy);
+                return;
+            }
+            boolean adding = back != add;
+            ArrayList<Item> l = m.list(page);
+            if (group != null) {
+                if (adding) l.addAll(group);
+                else l.removeAll(group);
+            } else if (adding) l.add(item);
+            else l.remove(item);
+        }
+    }
+
+    /** Several items taken off a page as one undo step. */
+    void removeAll(int page, java.util.List<Item> its) {
+        ArrayList<Item> gone = new ArrayList<>();
+        for (Item it : its) if (list(page).contains(it)) gone.add(it);
+        if (gone.isEmpty()) return;
+        list(page).removeAll(gone);
+        Op o = new Op(page, null, false);
+        o.group = gone;
+        undo.add(o);
+        redo.clear();
+    }
+
+    /** Several items that were just moved together by (dx, dy): one undo step. */
+    void moved(int page, java.util.List<Item> its, float dx, float dy) {
+        if (its.isEmpty() || (dx == 0 && dy == 0)) return;
+        Op o = new Op(page, null, true);
+        o.group = new ArrayList<>(its);
+        o.move = true;
+        o.dx = dx;
+        o.dy = dy;
+        undo.add(o);
+        redo.clear();
+    }
+
+    /** Shifts any item by (dx, dy) page units. */
+    static void offset(Item it, float dx, float dy) {
+        if (it instanceof Stroke) {
+            Stroke s = (Stroke) it;
+            for (int i = 0; i + 1 < s.n; i += 2) {
+                s.pts[i] += dx;
+                s.pts[i + 1] += dy;
+            }
+            s.box.offset(dx, dy);
+            s.path = null;
+        } else if (it instanceof Run) {
+            ((Run) it).offset(dx, dy);
+        } else if (it instanceof Dim) {
+            Dim d = (Dim) it;
+            d.x1 += dx;
+            d.x2 += dx;
+            d.y1 += dy;
+            d.y2 += dy;
+        } else if (it instanceof Fit) {
+            ((Fit) it).cx += dx;
+            ((Fit) it).cy += dy;
+        } else if (it instanceof Stamp) {
+            ((Stamp) it).rect.offset(dx, dy);
+        }
+    }
+
+    /** The area an item covers on the page (page units), for box selection. */
+    static RectF bounds(Item it) {
+        RectF r = new RectF();
+        if (it instanceof Stroke) {
+            Stroke s = (Stroke) it;
+            r.set(s.box);
+            r.inset(-s.width / 2, -s.width / 2);
+        } else if (it instanceof Run) {
+            Run u = (Run) it;
+            if (u.n < 2) return r;
+            r.set(u.pts[0], u.pts[1], u.pts[0], u.pts[1]);
+            for (int i = 2; i + 1 < u.n; i += 2) r.union(u.pts[i], u.pts[i + 1]);
+            r.inset(-u.w / 2, -u.w / 2);
+        } else if (it instanceof Dim) {
+            Dim d = (Dim) it;
+            float[] L = d.line();
+            r.set(Math.min(d.x1, d.x2), Math.min(d.y1, d.y2), Math.max(d.x1, d.x2), Math.max(d.y1, d.y2));
+            r.union(L[0], L[1]);
+            r.union(L[2], L[3]);
+        } else if (it instanceof Fit) {
+            Fit f = (Fit) it;
+            float e = f.type == Fit.TAKEOFF ? f.mw / 2 + f.w * 1.3f : f.type == Fit.TEE ? f.r * 1.3f : f.r + f.w;
+            r.set(f.cx - e, f.cy - e, f.cx + e, f.cy + e);
+        } else if (it instanceof Stamp) {
+            Stamp s = (Stamp) it;
+            r.set(s.rect);
+            if (s.rot != 0) {
+                android.graphics.Matrix m = new android.graphics.Matrix();
+                m.setRotate(s.rot, s.rect.centerX(), s.rect.centerY());
+                m.mapRect(r);
+            }
+        }
+        return r;
+    }
+
+    /** Which family an item belongs to, for "select similar". */
+    static String groupKey(Item it) {
+        if (it instanceof Run) return "run" + ((Run) it).kind + ":" + ((Run) it).clampSys();
+        if (it instanceof Fit) {
+            Fit f = (Fit) it;
+            return "fit" + f.type + ":" + f.kind + ":" + f.deg + ":" + f.clampSys();
+        }
+        if (it instanceof Dim) return "dim";
+        if (it instanceof Stroke) return ((Stroke) it).hi ? "marker" : "pen";
+        if (it instanceof Stamp) {
+            Stamp s = (Stamp) it;
+            if (s.kind == Stamp.SYM) return "sym" + s.sym;
+            if (s.kind == Stamp.TEXT && s.dfmt >= 0) return "date";
+            return "stamp" + s.kind;
+        }
+        return "?";
+    }
+
+    /** A short name for that family, e.g. "Cold water pipe" or "WC". */
+    static String groupName(Item it) {
+        if (it instanceof Run) return ((Run) it).describe();
+        if (it instanceof Fit) {
+            String d = ((Fit) it).describe();
+            return d.replace(" \u2013 ", " \u00B7 ");
+        }
+        if (it instanceof Dim) return "Dimension";
+        if (it instanceof Stroke) return ((Stroke) it).hi ? "Marker" : "Pen line";
+        if (it instanceof Stamp) {
+            Stamp s = (Stamp) it;
+            switch (s.kind) {
+                case Stamp.SYM:
+                    return Mep.SYM_NAMES[Math.max(0, Math.min(Mep.SYM_NAMES.length - 1, s.sym))];
+                case Stamp.SIG:
+                    return "Signature";
+                case Stamp.TICK:
+                    return "Tick";
+                case Stamp.RECT:
+                    return "Rectangle";
+                case Stamp.OVAL:
+                    return "Oval";
+                default:
+                    return s.dfmt >= 0 ? "Date" : "Text";
+            }
+        }
+        return "Item";
     }
 
     private final SparseArray<ArrayList<Item>> pages = new SparseArray<>();
@@ -511,8 +664,7 @@ final class Marks {
     int undo() {
         if (undo.isEmpty()) return -1;
         Op o = undo.remove(undo.size() - 1);
-        if (o.add) list(o.page).remove(o.item);
-        else list(o.page).add(o.item);
+        o.apply(this, true);
         redo.add(o);
         return o.page;
     }
@@ -520,8 +672,7 @@ final class Marks {
     int redo() {
         if (redo.isEmpty()) return -1;
         Op o = redo.remove(redo.size() - 1);
-        if (o.add) list(o.page).add(o.item);
-        else list(o.page).remove(o.item);
+        o.apply(this, false);
         undo.add(o);
         return o.page;
     }
