@@ -90,4 +90,79 @@ final class Ui {
             return Integer.toHexString(u.toString().hashCode());
         }
     }
+
+    /**
+     * A row of chips that wraps onto more lines instead of running off to the side, so every
+     * option is in view without sideways scrolling. Children use LinearLayout.LayoutParams.
+     */
+    static final class Flow extends android.widget.LinearLayout {
+        private boolean retried;
+
+        Flow(Context c) {
+            super(c);
+            setOrientation(HORIZONTAL);
+        }
+
+        private int avail(int widthSpec) {
+            int mode = MeasureSpec.getMode(widthSpec), size = MeasureSpec.getSize(widthSpec);
+            if (mode != MeasureSpec.UNSPECIFIED && size > 0) return size;
+            // inside something that scrolls sideways: wrap to that holder's width instead
+            android.view.View p = (android.view.View) getParent();
+            if (p != null && p.getWidth() > 0) return p.getWidth();
+            if (!retried) {
+                retried = true;
+                post(this::requestLayout);
+            }
+            return dp(getContext(), 216);
+        }
+
+        @Override
+        protected void onMeasure(int ws, int hs) {
+            int avail = avail(ws) - getPaddingLeft() - getPaddingRight();
+            int x = 0, y = 0, lineH = 0, maxW = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                android.view.View ch = getChildAt(i);
+                if (ch.getVisibility() == GONE) continue;
+                MarginLayoutParams lp = (MarginLayoutParams) ch.getLayoutParams();
+                ch.measure(MeasureSpec.makeMeasureSpec(Math.max(0, avail - lp.leftMargin - lp.rightMargin), MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                int cw = ch.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
+                int chh = ch.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
+                if (x > 0 && x + cw > avail) {
+                    y += lineH;
+                    x = 0;
+                    lineH = 0;
+                }
+                x += cw;
+                lineH = Math.max(lineH, chh);
+                maxW = Math.max(maxW, x);
+            }
+            int w = MeasureSpec.getMode(ws) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(ws)
+                    : Math.min(maxW, avail) + getPaddingLeft() + getPaddingRight();
+            int h = y + lineH + getPaddingTop() + getPaddingBottom();
+            setMeasuredDimension(w, resolveSize(h, hs));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int avail = r - l - getPaddingLeft() - getPaddingRight();
+            int x = 0, y = 0, lineH = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                android.view.View ch = getChildAt(i);
+                if (ch.getVisibility() == GONE) continue;
+                MarginLayoutParams lp = (MarginLayoutParams) ch.getLayoutParams();
+                int cw = ch.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
+                int chh = ch.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
+                if (x > 0 && x + cw > avail) {
+                    y += lineH;
+                    x = 0;
+                    lineH = 0;
+                }
+                int cl = getPaddingLeft() + x + lp.leftMargin, ct = getPaddingTop() + y + lp.topMargin;
+                ch.layout(cl, ct, cl + ch.getMeasuredWidth(), ct + ch.getMeasuredHeight());
+                x += cw;
+                lineH = Math.max(lineH, chh);
+            }
+        }
+    }
 }

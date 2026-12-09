@@ -441,11 +441,11 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         setTool(PageView.POLY);
         LinearLayout box = panelBox();
         box.addView(dialogCaption("Drag each leg like a duct. Start a leg on the last one's end to join them."));
-        LinearLayout edit = hRow();
+        LinearLayout edit = flowRow();
         miniChip(edit, "\u21B6 Leg", Ui.TEXT, v -> page.polyBack());
         miniChip(edit, "\u2715 Clear", 0xFFE57373, v -> page.polyClear());
         box.addView(scrollRow(edit));
-        LinearLayout fin = hRow();
+        LinearLayout fin = flowRow();
         miniChip(fin, "\u2713 Finish as a line", Ui.ACCENT, v -> finishPolyAs(0, 0));
         box.addView(scrollRow(fin));
         systemChips(box, (kind, sys) -> finishPolyAs(kind == Marks.Run.DUCT ? 2 : 1, sys));
@@ -681,7 +681,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     /** Thinner / thicker / normal-for-this-zoom buttons for pipes and ducts. */
     private void thicknessRow(LinearLayout box, final java.util.List<Marks.Run> runs) {
-        LinearLayout row = hRow();
+        LinearLayout row = flowRow();
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView cap = Ui.label(this, "Thickness", 12, Ui.DIM);
         cap.setPadding(0, Ui.dp(this, 4), Ui.dp(this, 8), 0);
@@ -745,7 +745,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             }
             l.add(it);
         }
-        LinearLayout kinds = hRow();
+        LinearLayout kinds = flowRow();
         for (final java.util.List<Marks.Item> l : groups.values()) {
             miniChip(kinds, Marks.groupName(l.get(0)) + " " + l.size(), groups.size() > 1 ? Ui.TEXT : Ui.ACCENT,
                     v -> {
@@ -757,7 +757,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         // pick more like these, delete, clear
         boolean anySized = false;
         for (Marks.Item it : picked) if (sizeable(it) && !siteField(it, 0).trim().isEmpty()) anySized = true;
-        LinearLayout acts = hRow();
+        LinearLayout acts = flowRow();
         miniChip(acts, "\uFF0B Similar", Ui.ACCENT, v -> {
             java.util.ArrayList<Marks.Item> out = new java.util.ArrayList<>();
             for (Marks.Item it : page.pageItems()) if (groups.containsKey(Marks.groupKey(it))) out.add(it);
@@ -898,7 +898,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 }, false));
             }
             if (!texty.isEmpty()) {
-                LinearLayout ts = hRow();
+                LinearLayout ts = flowRow();
                 ts.setGravity(Gravity.CENTER_VERTICAL);
                 TextView cap = Ui.label(this, "Text", 12, Ui.DIM);
                 cap.setPadding(0, Ui.dp(this, 4), Ui.dp(this, 8), 0);
@@ -1383,11 +1383,18 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         return row;
     }
 
-    private HorizontalScrollView scrollRow(View content) {
+    /** A row of chips: wrapping rows are shown as they are (no sideways scrolling). */
+    private View scrollRow(View content) {
+        if (content instanceof Ui.Flow) return content;
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
         hs.addView(content);
         return hs;
+    }
+
+    /** A wrapping row for chips. */
+    private LinearLayout flowRow() {
+        return new Ui.Flow(this);
     }
 
     /** The MEP button: outlined when the panel is closed, filled when it is open. */
@@ -1448,13 +1455,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         size.setSingleLine(true);
         size.setText(presetFor(curKind, curSys));
         size.setHint(duct ? "e.g. 600x400" : Mep.isCopper(curSys) ? "e.g. 1/4\"+1/2\"" : "e.g. \u00D850");
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.addView(chipRow(chips, -1, v -> {
+        box.addView(chipRow(chips, -1, v -> {
             size.setText(chips[v]);
             size.setSelection(size.length());
         }));
-        box.addView(hs);
         box.addView(size);
         new AlertDialog.Builder(this).setTitle(duct ? "Size for new ducts" : "Size for new pipes")
                 .setView(box)
@@ -1588,13 +1592,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 names[i] = r.kind == Marks.Run.DUCT ? Mep.DUCT_NAMES[order[i]] : Mep.PIPE_SHORT[order[i]];
                 if (order[i] == sys[0]) selPos = i;
             }
-            HorizontalScrollView hs = new HorizontalScrollView(this);
-            hs.setHorizontalScrollBarEnabled(false);
-            hs.addView(chipRow(names, selPos, v -> {
+            box.addView(chipRow(names, selPos, v -> {
                 sys[0] = order[v];
                 fillSizeChips(sizeChips, size, Mep.sizesFor(r.kind, sys[0]));
             }));
-            box.addView(hs);
         }
 
         box.addView(dialogCaption(isRun ? "Size"
@@ -2598,8 +2599,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     /** A row of choice chips; the chosen one is highlighted. */
     private LinearLayout chipRow(final String[] names, int selected, final IntPick cb) {
-        final LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        final LinearLayout row = new Ui.Flow(this);
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
             TextView t = Ui.label(this, names[i], 12, i == selected ? Ui.ACCENT : Ui.TEXT);
