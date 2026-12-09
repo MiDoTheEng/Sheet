@@ -368,13 +368,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     @Override
     public void onPolyChanged(int points) {
         if ("poly".equals(curPanel) && toolTitle != null) {
-            toolTitle.setText(points == 0 ? "Polyline" : "Polyline \u00B7 " + points + " points");
+            toolTitle.setText(points == 0 ? "Polyline" : "Polyline \u00B7 " + points + (points == 1 ? " leg" : " legs"));
         }
     }
 
     /** Leaving the polyline tool keeps what was drawn, as a line. */
     private void leavePoly() {
-        if (page.polyPoints() >= 2) page.polyFinish(0, 0);
+        if (page.polyPoints() >= 1) page.polyFinish(0, 0);
         else page.polyClear();
         if (page.tool == PageView.POLY) {
             curPanel = null;
@@ -393,9 +393,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private void polyPanel() {
         setTool(PageView.POLY);
         LinearLayout box = panelBox();
-        box.addView(dialogCaption("Tap each corner (or drag each leg). Ortho and 45\u00B0 snaps apply."));
+        box.addView(dialogCaption("Drag each leg like a duct. Start a leg on the last one's end to join them."));
         LinearLayout edit = hRow();
-        miniChip(edit, "\u21B6 Point", Ui.TEXT, v -> page.polyBack());
+        miniChip(edit, "\u21B6 Leg", Ui.TEXT, v -> page.polyBack());
         miniChip(edit, "\u2715 Clear", 0xFFE57373, v -> page.polyClear());
         box.addView(scrollRow(edit));
         box.addView(dialogCaption("Finish as"));

@@ -109,29 +109,35 @@ final class PageView extends View {
     private boolean pubValid;
 
     private ArrayList<Marks.Item> items;
-    /** Polyline tool: its points so far (page units), and the moving end while dragging. */
+    /**
+     * Polyline tool: legs drawn like ducts, each drag from where the finger goes down to where
+     * it lifts, stored as x1, y1, x2, y2 per leg (page units). Legs that share an end join up.
+     */
     private float[] poly = new float[32];
     private int polyN;
     private boolean polyRub;
-    private float polyRX, polyRY;
+    private float polySX, polySY, polyRX, polyRY;
 
+    /** How many legs so far. */
     int polyPoints() {
-        return polyN / 2;
+        return polyN / 4;
     }
 
-    private void polyAdd(float x, float y) {
-        if (polyN >= 2 && Math.hypot(x - poly[polyN - 2], y - poly[polyN - 1]) < Ui.dp(getContext(), 4) / scale) return;
-        if (polyN + 2 > poly.length) poly = java.util.Arrays.copyOf(poly, poly.length * 2);
-        poly[polyN++] = x;
-        poly[polyN++] = y;
-        if (host != null) host.onPolyChanged(polyN / 2);
+    private void polyAddLeg(float x1, float y1, float x2, float y2) {
+        if (Math.hypot(x2 - x1, y2 - y1) < Ui.dp(getContext(), 4) / scale) return;
+        if (polyN + 4 > poly.length) poly = java.util.Arrays.copyOf(poly, poly.length * 2);
+        poly[polyN++] = x1;
+        poly[polyN++] = y1;
+        poly[polyN++] = x2;
+        poly[polyN++] = y2;
+        if (host != null) host.onPolyChanged(polyN / 4);
     }
 
-    /** Takes the last point off the polyline. */
+    /** Takes the last leg off. */
     void polyBack() {
-        if (polyN >= 2) polyN -= 2;
+        if (polyN >= 4) polyN -= 4;
         invalidate();
-        if (host != null) host.onPolyChanged(polyN / 2);
+        if (host != null) host.onPolyChanged(polyN / 4);
     }
 
     void polyClear() {
@@ -141,30 +147,54 @@ final class PageView extends View {
         if (host != null) host.onPolyChanged(0);
     }
 
-    /** Finishes the polyline: as = 0 a line, 1 pipes, 2 ducts (of system sys). */
+    /** Finishes the legs: as = 0 lines (joined legs make one line), 1 pipes, 2 ducts (of system sys). */
     void polyFinish(int as, int sys) {
         if (polyN >= 4) {
             if (as == 0) {
-                Marks.Stroke s = new Marks.Stroke();
-                s.straight = true;
-                s.color = penColor;
-                s.width = penWidthPx / scale;
-                for (int i = 0; i + 1 < polyN; i += 2) s.add(poly[i], poly[i + 1]);
-                marks.add(pageIndex, s);
+                float eps = 0.05f;
+                Marks.Stroke s = null;
+                for (int i = 0; i + 3 < polyN; i += 4) {
+                    boolean joins = s != null && Math.hypot(s.pts[s.n - 2] - poly[i], s.pts[s.n - 1] - poly[i + 1]) < eps;
+                    if (!joins) {
+                        if (s != null) marks.add(pageIndex, s);
+                        s = new Marks.Stroke();
+                        s.straight = true;
+                        s.color = penColor;
+                        s.width = penWidthPx / scale;
+                        s.add(poly[i], poly[i + 1]);
+                    }
+                    s.add(poly[i + 2], poly[i + 3]);
+                }
+                if (s != null) marks.add(pageIndex, s);
                 if (host != null) host.onMarksChanged();
             } else {
-                makeRuns(poly, polyN, as == 2 ? Marks.Run.DUCT : Marks.Run.PIPE, sys);
+                int kind = as == 2 ? Marks.Run.DUCT : Marks.Run.PIPE;
+                for (int i = 0; i + 3 < polyN; i += 4) {
+                    makeRuns(new float[]{poly[i], poly[i + 1], poly[i + 2], poly[i + 3]}, 4, kind, sys);
+                }
             }
         }
         polyClear();
     }
 
-    /** A polyline point: onto a pipe / duct end or a line's corner, else straight / 45 degrees (or ortho) from the last. */
-    private float[] snapPoly(float x, float y) {
+    /**
+     * A polyline point: onto a leg's end, a pipe / duct end or a line's corner; else, for the
+     * moving end of a leg, straight / 45 degrees (or ortho) from where the leg started.
+     */
+    private float[] snapPoly(float x, float y, boolean fromStart) {
         float px = Math.max(0, Math.min(pageW, (x - offX) / scale));
         float py = Math.max(0, Math.min(pageH, (y - offY) / scale));
         float best = Ui.dp(getContext(), 16) / scale;
         boolean snapped = false;
+        for (int i = 0; i + 1 < polyN; i += 2) {
+            float d = (float) Math.hypot(poly[i] - px, poly[i + 1] - py);
+            if (d < best) {
+                best = d;
+                px = poly[i];
+                py = poly[i + 1];
+                snapped = true;
+            }
+        }
         if (items != null) {
             for (Marks.Item it : items) {
                 float[] q;
@@ -187,8 +217,8 @@ final class PageView extends View {
                 }
             }
         }
-        if (!snapped && polyN >= 2) {
-            float lx = poly[polyN - 2], ly = poly[polyN - 1];
+        if (!snapped && fromStart) {
+            float lx = polySX, ly = polySY;
             if (ortho) {
                 if (Math.abs(px - lx) >= Math.abs(py - ly)) py = ly;
                 else px = lx;
@@ -676,24 +706,24 @@ final class PageView extends View {
                 c.drawRect(tmpR, selLine);
             }
         }
-        if (tool == POLY && polyN >= 2) {
+        if (tool == POLY && (polyN >= 4 || polyRub)) {
             boxPaint.setPathEffect(null);
             boxPaint.setStyle(Paint.Style.STROKE);
             boxPaint.setColor(penColor);
             boxPaint.setStrokeWidth(Math.max(Ui.dp(getContext(), 2), penWidthPx));
-            android.graphics.Path pl = new android.graphics.Path();
-            pl.moveTo(offX + poly[0] * scale, offY + poly[1] * scale);
-            for (int i = 2; i + 1 < polyN; i += 2) pl.lineTo(offX + poly[i] * scale, offY + poly[i + 1] * scale);
-            c.drawPath(pl, boxPaint);
-            if (polyRub) {
-                boxPaint.setPathEffect(boxDash);
-                c.drawLine(offX + poly[polyN - 2] * scale, offY + poly[polyN - 1] * scale,
-                        offX + polyRX * scale, offY + polyRY * scale, boxPaint);
-                boxPaint.setPathEffect(null);
-            }
             handle.setColor(penColor);
-            for (int i = 0; i + 1 < polyN; i += 2) {
-                c.drawCircle(offX + poly[i] * scale, offY + poly[i + 1] * scale, Ui.dp(getContext(), 4), handle);
+            float dot = Ui.dp(getContext(), 4);
+            for (int i = 0; i + 3 < polyN; i += 4) {
+                float x1 = offX + poly[i] * scale, y1 = offY + poly[i + 1] * scale;
+                float x2 = offX + poly[i + 2] * scale, y2 = offY + poly[i + 3] * scale;
+                c.drawLine(x1, y1, x2, y2, boxPaint);
+                c.drawCircle(x1, y1, dot, handle);
+                c.drawCircle(x2, y2, dot, handle);
+            }
+            if (polyRub) {
+                float x1 = offX + polySX * scale, y1 = offY + polySY * scale;
+                c.drawLine(x1, y1, offX + polyRX * scale, offY + polyRY * scale, boxPaint);
+                c.drawCircle(x1, y1, dot, handle);
             }
             boxPaint.setStrokeWidth(Ui.dp(getContext(), 1.5f));
         }
@@ -2500,24 +2530,25 @@ final class PageView extends View {
 
         switch (gesture) {
             case G_POLY:
+                // like drawing a duct: each drag is one leg, from finger-down to finger-up
                 if (a == MotionEvent.ACTION_DOWN) {
-                    float[] s0 = snapPoly(x, y);
-                    if (polyN == 0) polyAdd(s0[0], s0[1]); // the first point: where the line starts
-                    polyRub = true;
-                    polyRX = s0[0];
-                    polyRY = s0[1];
-                    invalidate();
+                    float[] s0 = snapPoly(x, y, false);
+                    polySX = polyRX = s0[0];
+                    polySY = polyRY = s0[1];
+                    polyRub = false;
                 } else if (a == MotionEvent.ACTION_MOVE) {
                     if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
                     moved = true;
-                    float[] s1 = snapPoly(x, y);
+                    polyRub = true;
+                    float[] s1 = snapPoly(x, y, true);
                     polyRX = s1[0];
                     polyRY = s1[1];
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP) {
-                    // a drag ends a leg where the finger lifts; a tap puts the next corner there
-                    float[] s2 = snapPoly(x, y);
-                    polyAdd(s2[0], s2[1]);
+                    if (moved) {
+                        float[] s2 = snapPoly(x, y, true);
+                        polyAddLeg(polySX, polySY, s2[0], s2[1]);
+                    }
                     polyRub = false;
                     moved = false;
                     invalidate();
