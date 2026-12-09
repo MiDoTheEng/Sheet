@@ -432,7 +432,9 @@ final class PageView extends View {
                 selRun = r;
                 selDim = dm;
                 invalidate();
-                if (host != null) host.onTapItem(hit != null ? hit : r != null ? r : dm != null ? dm : fitAt(e.getX(), e.getY()));
+                Marks.Item tapped = hit != null ? hit : r != null ? r : dm != null ? dm : fitAt(e.getX(), e.getY());
+                if (tapped == null && tool == HAND) tapped = strokeAt(e.getX(), e.getY());
+                if (host != null) host.onTapItem(tapped);
                 return true;
             }
         });
@@ -2005,6 +2007,19 @@ final class PageView extends View {
                 hit = b.contains(px, py);
             }
             if (hit) return it;
+        }
+        return null;
+    }
+
+    /** The topmost pen line (not marker) under a screen point. */
+    private Marks.Stroke strokeAt(float x, float y) {
+        if (items == null) return null;
+        float px = (x - offX) / scale, py = (y - offY) / scale, r = Ui.dp(getContext(), 10) / scale;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Marks.Item it = items.get(i);
+            if (it instanceof Marks.Stroke && !((Marks.Stroke) it).hi && ((Marks.Stroke) it).near(px, py, r)) {
+                return (Marks.Stroke) it;
+            }
         }
         return null;
     }
