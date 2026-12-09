@@ -67,6 +67,9 @@ final class PageView extends View {
         /** The box selection changed (Select tool). */
         void onPicked();
 
+        /** The + on an item was tapped (not dragged): choose what to connect. */
+        void onPlusPick(Marks.Stamp s);
+
         /** A quick tap with two fingers (undo) or three fingers (redo). */
         void onFingerTap(int fingers);
 
@@ -85,7 +88,7 @@ final class PageView extends View {
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
             G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13,
-            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18, G_POLY = 19;
+            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18, G_POLY = 19, G_RUN_PLUS = 20;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -783,6 +786,16 @@ final class PageView extends View {
             float k = handleR * 0.4f;
             c.drawLine(hx - k, hy - k, hx + k, hy + k, handleMark);
             c.drawLine(hx - k, hy + k, hx + k, hy - k, handleMark);
+            // a + beyond each end: drag it out to carry the pipe / duct on
+            for (int e = 0; e < 2; e++) {
+                float[] pp = runPlus(selRun, e);
+                if (pp == null) continue;
+                handle.setColor(0xFF00A86B);
+                c.drawCircle(pp[0], pp[1], handleR * 1.05f, handle);
+                float pk = handleR * 0.55f;
+                c.drawLine(pp[0] - pk, pp[1], pp[0] + pk, pp[1], handleMark);
+                c.drawLine(pp[0], pp[1] - pk, pp[0], pp[1] + pk, handleMark);
+            }
         }
 
         if (selected != null) {
@@ -914,7 +927,7 @@ final class PageView extends View {
 
     /** Where the "+" sits on a fixture that takes a pipe or duct (null if it takes none). */
     private float[] plusHandle(Marks.Stamp s) {
-        if (s == null || s.kind != Marks.Stamp.SYM || Mep.connectOf(s.sym) < 0) return null;
+        if (s == null || s.kind != Marks.Stamp.SYM || Mep.connectionsOf(s.sym).length == 0) return null;
         RectF f = handleFrame(s);
         return stampPt(s, f.right + Ui.dp(getContext(), 24) / scale, f.centerY());
     }
@@ -2347,6 +2360,23 @@ final class PageView extends View {
         return true;
     }
 
+    /** The connection picked on an item's + (code, see Mep.connectionsOf), and which item; -1 = its first. */
+    int plusCode = -1;
+    Marks.Stamp plusFor;
+
+    /** The + at each end of the selected pipe / duct: a little way out from its end. */
+    private float[] runPlus(Marks.Run r, int end) {
+        if (r.points() < 2) return null;
+        int i = end == 0 ? 0 : r.n - 2, j = end == 0 ? 2 : r.n - 4;
+        float dx = r.pts[i] - r.pts[j], dy = r.pts[i + 1] - r.pts[j + 1], l = (float) Math.hypot(dx, dy);
+        if (l == 0) return null;
+        float out = r.w / 2 * scale + Ui.dp(getContext(), 26);
+        return new float[]{offX + r.pts[i] * scale + dx / l * out, offY + r.pts[i + 1] * scale + dy / l * out};
+    }
+
+    /** Which end's + the current drag started from. */
+    private int runPlusEnd;
+
     /** Fixtures / equipment riding on a pipe or duct (they move with it). */
     private final ArrayList<Marks.Item> riders = new ArrayList<>();
 
@@ -2606,6 +2636,15 @@ final class PageView extends View {
         if (selDim != null) {
             float[] h = dimHandle(selDim);
             if (Math.hypot(x - h[0], y - h[1]) <= hitR * 1.2f) return G_DIM_OFF;
+        }
+        if (selRun != null && tool != RUN && selRun.points() >= 2) {
+            for (int e = 0; e < 2; e++) {
+                float[] pp = runPlus(selRun, e);
+                if (pp != null && Math.hypot(x - pp[0], y - pp[1]) <= hitR * 1.2f) {
+                    runPlusEnd = e;
+                    return G_RUN_PLUS;
+                }
+            }
         }
         if (selRun != null && tool != RUN && selRun.points() >= 1) {
             float hx = offX + selRun.pts[0] * scale, hy = offY + selRun.pts[1] * scale;
@@ -3318,19 +3357,62 @@ final class PageView extends View {
                         if (r != null && Math.hypot(lex - lsx, ley - lsy) > Ui.dp(getContext(), 6) / scale) {
                             r.add(lsx, lsy);
                             r.add(lex, ley);
-                            marks.add(pageIndex, r);
-                            Marks.Dim nd = autoDim ? addDimFor(r, false) : null;
+                            commitRun(r, autoDim);
+                            Marks.Dim nd = selDim;
                             selected = null;
-                            selRun = r;
+                            selRun = items != null && items.contains(r) ? r : null;
                             invalidate();
-                            host.onMarksChanged();
-                            host.onTapItem(r); // change system or size straight away
+                            if (selRun != null) host.onTapItem(selRun); // change system or size straight away
                             if (nd != null) selDim = nd; // and flip its dimension if needed
                         }
                         invalidate();
                     } else if (host != null) {
-                        host.onPlusTap();
+                        host.onPlusPick(selected);
                     }
+                }
+                break;
+            case G_RUN_PLUS:
+                // drag a pipe / duct's end + out: a new piece carries it on from that end
+                if (selRun == null) break;
+                if (a == MotionEvent.ACTION_MOVE) {
+                    if (!lineDrag && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    lineDrag = true;
+                    int i = runPlusEnd == 0 ? 0 : selRun.n - 2;
+                    lsx = selRun.pts[i];
+                    lsy = selRun.pts[i + 1];
+                    float[] en = snapLine(x, y, true, lsx, lsy);
+                    lex = en[0];
+                    ley = en[1];
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP) {
+                    if (lineDrag && Math.hypot(lex - lsx, ley - lsy) > Ui.dp(getContext(), 6) / scale) {
+                        Marks.Run from = selRun;
+                        boolean keepFlex = runFlex;
+                        runFlex = from.flex;
+                        Marks.Run r = newDraft(from.kind, from.sys);
+                        runFlex = keepFlex;
+                        r.size = from.size;
+                        r.w = from.w;
+                        r.th = from.th;
+                        r.add(lsx, lsy);
+                        r.add(lex, ley);
+                        commitRun(r, autoDim && !r.flex);
+                        // keep going: the new end is selected, its + ready
+                        selRun = null;
+                        if (items != null) {
+                            for (int k = items.size() - 1; k >= 0; k--) {
+                                Marks.Item it = items.get(k);
+                                if (it instanceof Marks.Run && ((Marks.Run) it).near(lex, ley, 0.05f)) {
+                                    selRun = (Marks.Run) it;
+                                    break;
+                                }
+                            }
+                        }
+                    } else if (!lineDrag && host != null) {
+                        Ui.toast(getContext(), "Drag the + out to carry it on");
+                    }
+                    lineDrag = false;
+                    invalidate();
                 }
                 break;
             case G_ROTATE:

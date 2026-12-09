@@ -2006,11 +2006,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     @Override
     public Marks.Run newConnectedRun(Marks.Stamp from) {
-        int c = Mep.connectOf(from.sym);
-        if (c < 0) return null;
+        int[] opts = Mep.connectionsOf(from.sym);
+        if (opts.length == 0) return null;
+        int c = page.plusFor == from && page.plusCode >= 0 ? page.plusCode : opts[0];
         Marks.Run r = new Marks.Run();
         r.kind = c >= 100 ? Marks.Run.DUCT : Marks.Run.PIPE;
-        r.sys = c >= 100 ? c - 100 : c;
+        r.flex = c >= 200;
+        r.sys = c >= 200 ? c - 200 : c >= 100 ? c - 100 : c;
         r.size = presetFor(r.kind, r.sys);
         r.w = page.newRunW(r.kind);
         r.th = Ui.dp(this, 11) / page.viewScale();
@@ -2026,6 +2028,29 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     @Override
     public void onPlusTap() {
         Ui.toast(this, "Drag the + out to draw a pipe or duct from this item");
+    }
+
+    /** The + on a unit tapped: pick which pipe / duct to draw from it (then drag the + out). */
+    @Override
+    public void onPlusPick(final Marks.Stamp s) {
+        final int[] opts = Mep.connectionsOf(s.sym);
+        if (opts.length == 0) return;
+        if (opts.length == 1) {
+            onPlusTap();
+            return;
+        }
+        String[] names = new String[opts.length];
+        for (int i = 0; i < opts.length; i++) names[i] = Mep.connectionName(opts[i]);
+        int cur = 0;
+        if (page.plusFor == s) for (int i = 0; i < opts.length; i++) if (opts[i] == page.plusCode) cur = i;
+        LinearLayout box = panelBox();
+        box.addView(dialogCaption("Pick one, then drag the + out from the unit to draw it."));
+        box.addView(chipRow(names, cur, v -> {
+            page.plusFor = s;
+            page.plusCode = opts[v];
+            Ui.toast(this, Mep.connectionName(opts[v]) + ": drag the + out");
+        }));
+        showToolPanel("plus", "Connect " + Mep.SYM_SHORT[Math.max(0, Math.min(Mep.SYM_SHORT.length - 1, s.sym))], box);
     }
 
     // ---- editing anything already on the page (opened by tapping it) ----

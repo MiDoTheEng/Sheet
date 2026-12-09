@@ -105,6 +105,45 @@ final class Mep {
             0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 8, 1, 0, 0, 2, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 // more valves, pumps, fire fighting
     };
 
+    // ---- what each item can be connected to (its "+"): pipe system i, 100 + duct system, 200 + flexible ----
+    private static final int[] SANITARY = {0, 1, 2}, PUMP_PIPES = {0, 1, 4, 5, 7, 2, 9}, ANY_PIPE = {0, 1, 4, 5, 7, 2, 9, 8};
+
+    static int[] connectionsOf(int sym) {
+        switch (sym) {
+            case 0: return new int[]{2, 0, 3};                       // WC: drain, cold water, vent
+            case 1: case 2: case 3: case 18: case 19: return SANITARY;
+            case 5: return new int[]{0, 1};                          // water heater
+            case 6: return new int[]{10, 6};                         // split AC: copper + CDP
+            case 7: return new int[]{100, 101, 102, 4, 5, 6, 11};    // FCU / AHU
+            case 8: case 32: case 33: return new int[]{200, 100};    // supply terminals
+            case 9: return new int[]{201, 101};
+            case 10: return new int[]{103, 203};
+            case 12: case 56: case 57: return ANY_PIPE;
+            case 13: case 83: case 84: case 85: return PUMP_PIPES;
+            case 17: return new int[]{2, 0};
+            case 23: return new int[]{2, 9};
+            case 25: return new int[]{0, 2};
+            case 26: return new int[]{11, 10, 6};                    // cassette
+            case 27: return new int[]{100, 101, 102, 11, 10, 6};     // ducted unit
+            case 28: case 29: return new int[]{10, 11, 6};           // wall / floor-standing
+            case 34: return new int[]{203, 103};
+            case 35: case 58: return new int[]{102, 202};
+            case 36: case 37: return new int[]{100, 101, 102, 103};
+            case 77: case 81: return new int[]{1, 0};
+            case 86: return new int[]{2, 9};
+            default:
+                if (sym >= 59 && sym <= 82) return ANY_PIPE;         // valves
+                int c = connectOf(sym);
+                return c < 0 ? new int[0] : new int[]{c};
+        }
+    }
+
+    static String connectionName(int code) {
+        if (code >= 200) return DUCT_NAMES[Math.min(DUCT_NAMES.length - 1, code - 200)] + " flexible";
+        if (code >= 100) return DUCT_NAMES[Math.min(DUCT_NAMES.length - 1, code - 100)] + " duct";
+        return PIPE_NAMES[Math.min(PIPE_NAMES.length - 1, code)];
+    }
+
     static int connectOf(int sym) {
         return sym >= 0 && sym < CONNECT.length ? CONNECT[sym] : -1;
     }
