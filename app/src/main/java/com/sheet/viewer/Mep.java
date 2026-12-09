@@ -1018,14 +1018,31 @@ final class Mep {
     static float[] flexCentre(Marks.Run r) {
         int pn = r.points();
         java.util.ArrayList<Float> out = new java.util.ArrayList<>();
-        if (pn == 2) {
+        float step = Math.max(0.3f, r.w * 0.08f);
+        boolean tA = !Float.isNaN(r.t0), tB = !Float.isNaN(r.t1);
+        if (pn == 2 && (tA || tB)) {
+            // a Bezier that leaves a rigid duct's end straight on, then bends to where it goes
+            float ax = r.pts[0], ay = r.pts[1], bx = r.pts[2], by = r.pts[3];
+            float len = (float) Math.hypot(bx - ax, by - ay);
+            if (len == 0) return new float[]{ax, ay, bx, by};
+            float cdx = (bx - ax) / len, cdy = (by - ay) / len;
+            float d0x = tA ? (float) Math.cos(Math.toRadians(r.t0)) : cdx, d0y = tA ? (float) Math.sin(Math.toRadians(r.t0)) : cdy;
+            float d1x = tB ? (float) Math.cos(Math.toRadians(r.t1)) : cdx, d1y = tB ? (float) Math.sin(Math.toRadians(r.t1)) : cdy;
+            float k = len * 0.5f;
+            float p1x = ax + d0x * k, p1y = ay + d0y * k, p2x = bx - d1x * k, p2y = by - d1y * k;
+            int steps = Math.max(24, Math.min(400, (int) (len * 1.4f / step)));
+            for (int i = 0; i <= steps; i++) {
+                float t = i / (float) steps, u = 1 - t;
+                out.add(u * u * u * ax + 3 * u * u * t * p1x + 3 * u * t * t * p2x + t * t * t * bx);
+                out.add(u * u * u * ay + 3 * u * u * t * p1y + 3 * u * t * t * p2y + t * t * t * by);
+            }
+        } else if (pn == 2) {
             float ax = r.pts[0], ay = r.pts[1], bx = r.pts[2], by = r.pts[3];
             float dx = bx - ax, dy = by - ay, len = (float) Math.hypot(dx, dy);
             if (len == 0) return new float[]{ax, ay, bx, by};
             float nx = -dy / len, ny = dx / len;
             float amp = Math.min(len * 0.09f, r.flexBow());
-            int steps = Math.max(24, (int) (len / Math.max(0.5f, r.w * 0.15f)));
-            steps = Math.min(steps, 400);
+            int steps = Math.max(24, Math.min(400, (int) (len / step)));
             for (int i = 0; i <= steps; i++) {
                 float t = i / (float) steps;
                 // eased so both ends leave straight, the middle swings gently
@@ -1034,14 +1051,32 @@ final class Mep {
                 out.add(ay + dy * t + ny * o);
             }
         } else {
-            // Catmull-Rom through every point
-            for (int s = 0; s < pn - 1; s++) {
-                int i0 = Math.max(0, s - 1), i1 = s, i2 = s + 1, i3 = Math.min(pn - 1, s + 2);
-                float x0 = r.pts[i0 * 2], y0 = r.pts[i0 * 2 + 1], x1 = r.pts[i1 * 2], y1 = r.pts[i1 * 2 + 1];
-                float x2 = r.pts[i2 * 2], y2 = r.pts[i2 * 2 + 1], x3 = r.pts[i3 * 2], y3 = r.pts[i3 * 2 + 1];
+            // Catmull-Rom through every point; a phantom point before / after steers the ends
+            float[] q = new float[(pn + 2) * 2];
+            System.arraycopy(r.pts, 0, q, 2, pn * 2);
+            float l0 = (float) Math.hypot(r.pts[2] - r.pts[0], r.pts[3] - r.pts[1]);
+            float l1 = (float) Math.hypot(r.pts[pn * 2 - 2] - r.pts[pn * 2 - 4], r.pts[pn * 2 - 1] - r.pts[pn * 2 - 3]);
+            if (tA) {
+                q[0] = r.pts[0] - (float) Math.cos(Math.toRadians(r.t0)) * l0;
+                q[1] = r.pts[1] - (float) Math.sin(Math.toRadians(r.t0)) * l0;
+            } else {
+                q[0] = r.pts[0];
+                q[1] = r.pts[1];
+            }
+            int e = (pn + 1) * 2;
+            if (tB) {
+                q[e] = r.pts[pn * 2 - 2] + (float) Math.cos(Math.toRadians(r.t1)) * l1;
+                q[e + 1] = r.pts[pn * 2 - 1] + (float) Math.sin(Math.toRadians(r.t1)) * l1;
+            } else {
+                q[e] = r.pts[pn * 2 - 2];
+                q[e + 1] = r.pts[pn * 2 - 1];
+            }
+            for (int s = 1; s < pn; s++) {
+                float x0 = q[(s - 1) * 2], y0 = q[(s - 1) * 2 + 1], x1 = q[s * 2], y1 = q[s * 2 + 1];
+                float x2 = q[(s + 1) * 2], y2 = q[(s + 1) * 2 + 1], x3 = q[(s + 2) * 2], y3 = q[(s + 2) * 2 + 1];
                 float seg = (float) Math.hypot(x2 - x1, y2 - y1);
-                int steps = Math.max(10, Math.min(200, (int) (seg / Math.max(0.5f, r.w * 0.15f))));
-                for (int k = s == 0 ? 0 : 1; k <= steps; k++) {
+                int steps = Math.max(10, Math.min(300, (int) (seg / step)));
+                for (int k = s == 1 ? 0 : 1; k <= steps; k++) {
                     float t = k / (float) steps, t2 = t * t, t3 = t2 * t;
                     out.add(0.5f * (2 * x1 + (-x0 + x2) * t + (2 * x0 - 5 * x1 + 4 * x2 - x3) * t2 + (-x0 + 3 * x1 - 3 * x2 + x3) * t3));
                     out.add(0.5f * (2 * y1 + (-y0 + y2) * t + (2 * y0 - 5 * y1 + 4 * y2 - y3) * t2 + (-y0 + 3 * y1 - 3 * y2 + y3) * t3));
@@ -1066,13 +1101,13 @@ final class Mep {
         java.util.ArrayList<float[]> ribs = new java.util.ArrayList<>();
         float along = 0, nextRib = pitch * 0.5f;
         for (int i = 0; i < m; i++) {
-            int p = Math.max(0, i - 1), q = Math.min(m - 1, i + 1);
+            int p = Math.max(0, i - 2), q = Math.min(m - 1, i + 2);
             float tx = c[q * 2] - c[p * 2], ty = c[q * 2 + 1] - c[p * 2 + 1];
             float tl = (float) Math.hypot(tx, ty);
             float nx = tl == 0 ? 0 : -ty / tl, ny = tl == 0 ? 1 : tx / tl;
             if (i > 0) along += (float) Math.hypot(c[i * 2] - c[i * 2 - 2], c[i * 2 + 1] - c[i * 2 - 1]);
-            // the sides ripple a little: the corrugations
-            float wob = half * (1 + 0.07f * (float) Math.cos(2 * Math.PI * along / pitch));
+            // smooth sides; the corrugations are the lines across
+            float wob = half;
             a[i * 2] = c[i * 2] + nx * wob;
             a[i * 2 + 1] = c[i * 2 + 1] + ny * wob;
             b[i * 2] = c[i * 2] - nx * wob;

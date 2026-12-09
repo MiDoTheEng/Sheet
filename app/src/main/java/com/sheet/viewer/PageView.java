@@ -1053,7 +1053,10 @@ final class PageView extends View {
      */
     void commitRun(Marks.Run done, boolean dim) {
         if (done.points() < 2) return;
-        if (done.flex) flexSystem(done);
+        if (done.flex) {
+            flexSystem(done);
+            flexEnds(done);
+        }
         // Ortho, landing on another pipe's end: line the free start up so the pipe stays straight.
         if (ortho && done.points() == 2) {
             float sx = done.pts[0], sy = done.pts[1], ex = done.pts[2], ey = done.pts[3];
@@ -1108,7 +1111,7 @@ final class PageView extends View {
         else marks.replace(pageIndex, absorbed, cur);
         // Joined straight on to one of another size: a reducer.
         updateReducers(cur, false);
-        if (dim || hadDim) selDim = addDimFor(cur, false);
+        if ((dim || hadDim) && !cur.flex) selDim = addDimFor(cur, false); // a curve gets no straight dimension
         invalidate();
         if (host != null) host.onMarksChanged();
     }
@@ -1149,6 +1152,40 @@ final class PageView extends View {
                     f.sys = c - 100;
                     return;
                 }
+            }
+        }
+    }
+
+    /**
+     * A flexible starting (or ending) on a rigid duct's end carries straight on out of it and
+     * is as wide as it there, so the joint is clean; then it bends to wherever it goes.
+     */
+    private void flexEnds(Marks.Run f) {
+        f.t0 = Float.NaN;
+        f.t1 = Float.NaN;
+        if (items == null || f.points() < 2) return;
+        float tol = Math.max(f.w * 0.6f, Ui.dp(getContext(), 4) / scale);
+        for (int e = 0; e < 2; e++) {
+            int fi = e == 0 ? 0 : f.n - 2;
+            float x = f.pts[fi], y = f.pts[fi + 1];
+            for (Marks.Item it : items) {
+                if (!(it instanceof Marks.Run) || it == f) continue;
+                Marks.Run r = (Marks.Run) it;
+                if (r.kind != Marks.Run.DUCT || r.flex || r.points() < 2) continue;
+                int hit = -1;
+                if (Math.hypot(r.pts[0] - x, r.pts[1] - y) < tol) hit = 0;
+                else if (Math.hypot(r.pts[r.n - 2] - x, r.pts[r.n - 1] - y) < tol) hit = 1;
+                if (hit < 0) continue;
+                int ri = hit == 0 ? 0 : r.n - 2, rp = hit == 0 ? 2 : r.n - 4;
+                // out of the rigid duct's end
+                float ux = r.pts[ri] - r.pts[rp], uy = r.pts[ri + 1] - r.pts[rp + 1];
+                float ang = (float) Math.toDegrees(Math.atan2(uy, ux));
+                f.pts[fi] = r.pts[ri];
+                f.pts[fi + 1] = r.pts[ri + 1];
+                if (e == 0) f.t0 = ang;
+                else f.t1 = ang + 180; // arriving: travelling into the duct
+                f.w = r.w;
+                break;
             }
         }
     }
@@ -1197,6 +1234,8 @@ final class PageView extends View {
         m.w = a.w;
         m.th = a.th;
         m.flex = a.flex;
+        m.t0 = aLast ? a.t0 : a.t1 + 180;
+        m.t1 = bLast ? b.t0 + 180 : b.t1;
         // a, ending at the joint (the joint point itself dropped: it is a straight run)
         int an = a.points(), bn = b.points();
         for (int i = 0; i < (a.flex ? an : an - 1); i++) {

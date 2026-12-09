@@ -100,6 +100,11 @@ final class Marks {
         float w, th;
         /** A flexible duct: drawn as a smooth, corrugated curve through its points. */
         boolean flex;
+        /**
+         * A flexible's direction (degrees) leaving its start / arriving at its end, when it is
+         * joined straight on to a rigid duct there; NaN = free.
+         */
+        float t0 = Float.NaN, t1 = Float.NaN;
         float[] pts = new float[16];
         int n; // floats used
 
@@ -791,6 +796,8 @@ final class Marks {
                     o.put("w", r.w);
                     o.put("th", r.th);
                     if (r.flex) o.put("fx", true);
+                    if (!Float.isNaN(r.t0)) o.put("a0", r.t0);
+                    if (!Float.isNaN(r.t1)) o.put("a1", r.t1);
                     JSONArray p = new JSONArray();
                     for (int j = 0; j < r.n; j++) p.put(Math.round(r.pts[j] * 100f) / 100.0);
                     o.put("p", p);
@@ -923,6 +930,8 @@ final class Marks {
                     r.w = (float) o.optDouble("w", 2);
                     r.th = (float) o.optDouble("th", 8);
                     r.flex = o.optBoolean("fx", false);
+                    if (o.has("a0")) r.t0 = (float) o.optDouble("a0", 0);
+                    if (o.has("a1")) r.t1 = (float) o.optDouble("a1", 0);
                     JSONArray p = o.getJSONArray("p");
                     for (int q = 0; q + 1 < p.length(); q += 2) {
                         r.add((float) p.getDouble(q), (float) p.getDouble(q + 1));
