@@ -1206,8 +1206,16 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 2), 0);
+        palBack = Ui.barButton(this, "\u2039");
+        palBack.setTextSize(22);
+        palBack.setOnClickListener(v -> showSector(-1));
+        palBack.setVisibility(View.GONE);
+        head.addView(palBack, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 34)));
         TextView title = Ui.label(this, "\u2807  MEP", 13, Ui.TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        palTitle = title;
         head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView list = Ui.barButton(this, "\u2630");
         list.setOnClickListener(v -> siteList());
@@ -1263,6 +1271,28 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             }
             group(body, Mep.GROUP_NAMES[g], 2, nm, ix);
         }
+        // First the sectors; tap one to see (and draw from) just its items, back to choose another.
+        sectorList = new Ui.Flow(this);
+        sectorList.setPadding(0, Ui.dp(this, 6), 0, 0);
+        for (int i = 0; i < sections.size(); i++) {
+            final int si = i;
+            String nm = secNames.get(i);
+            int col = secColors.get(i);
+            TextView b = Ui.label(this, nm + "\n" + secCounts.get(i) + (secCounts.get(i) == 1 ? " item" : " items"), 13, Ui.TEXT);
+            b.setTypeface(Typeface.DEFAULT_BOLD);
+            b.setGravity(Gravity.CENTER_VERTICAL);
+            b.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
+            android.graphics.drawable.GradientDrawable bgd = new android.graphics.drawable.GradientDrawable();
+            bgd.setColor(0x14FFFFFF);
+            bgd.setCornerRadius(Ui.dp(this, 10));
+            bgd.setStroke(Ui.dp(this, 2), col);
+            b.setBackground(bgd);
+            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(Ui.dp(this, 98), Ui.dp(this, 52));
+            lp2.setMargins(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
+            b.setOnClickListener(v -> showSector(si));
+            sectorList.addView(b, lp2);
+        }
+        body.addView(sectorList, 0);
         palBody = new android.widget.ScrollView(this);
         palBody.setVerticalScrollBarEnabled(false);
         palBody.addView(body);
@@ -1283,12 +1313,35 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     /** idx: the system/item number of each name (null: in order). */
-    private void group(LinearLayout body, String title, int kind, String[] names, int[] idx) {
-        TextView t = Ui.label(this, title.toUpperCase(Locale.ROOT), 11, Ui.DIM);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setLetterSpacing(0.08f);
-        t.setPadding(Ui.dp(this, 6), Ui.dp(this, 5), 0, Ui.dp(this, 1));
-        body.addView(t);
+    /** MEP panel: one section per sector, and the sector list shown first. */
+    private final ArrayList<View> sections = new ArrayList<>();
+    private final ArrayList<String> secNames = new ArrayList<>();
+    private final ArrayList<Integer> secColors = new ArrayList<>(), secCounts = new ArrayList<>();
+    private View sectorList;
+    private TextView palBack, palTitle;
+    private int curSector = -1;
+
+    /** Shows one sector's items (i >= 0) or the list of sectors (-1). */
+    private void showSector(int i) {
+        curSector = i;
+        if (sectorList != null) sectorList.setVisibility(i < 0 ? View.VISIBLE : View.GONE);
+        for (int k = 0; k < sections.size(); k++) sections.get(k).setVisibility(k == i ? View.VISIBLE : View.GONE);
+        if (palBack != null) palBack.setVisibility(i < 0 ? View.GONE : View.VISIBLE);
+        if (palTitle != null) palTitle.setText(i < 0 ? "\u2807  MEP" : secNames.get(i));
+        if (palBody != null) palBody.scrollTo(0, 0);
+    }
+
+    private void group(LinearLayout parent, String title, int kind, String[] names, int[] idx) {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setVisibility(View.GONE);
+        parent.addView(body);
+        sections.add(body);
+        secNames.add(title);
+        secCounts.add(names.length);
+        int col = kind == 0 ? Mep.PIPE_COLOR[0] : kind == 1 || kind == 3 ? Mep.DUCT_COLOR[0] : 0xFF888888;
+        if (kind == 2 && idx != null && idx.length > 0) col = Mep.GROUP_COLOR[Mep.SYM_GROUP[idx[0]]];
+        secColors.add(col);
         LinearLayout row = null;
         for (int i = 0; i < names.length; i++) {
             if (i % 3 == 0) {
