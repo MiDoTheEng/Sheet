@@ -786,16 +786,6 @@ final class PageView extends View {
             float k = handleR * 0.4f;
             c.drawLine(hx - k, hy - k, hx + k, hy + k, handleMark);
             c.drawLine(hx - k, hy + k, hx + k, hy - k, handleMark);
-            // a + beyond each end: drag it out to carry the pipe / duct on
-            for (int e = 0; e < 2; e++) {
-                float[] pp = runPlus(selRun, e);
-                if (pp == null) continue;
-                handle.setColor(0xFF00A86B);
-                c.drawCircle(pp[0], pp[1], handleR * 1.05f, handle);
-                float pk = handleR * 0.55f;
-                c.drawLine(pp[0] - pk, pp[1], pp[0] + pk, pp[1], handleMark);
-                c.drawLine(pp[0], pp[1] - pk, pp[0], pp[1] + pk, handleMark);
-            }
         }
 
         if (selected != null) {
@@ -2637,15 +2627,6 @@ final class PageView extends View {
             float[] h = dimHandle(selDim);
             if (Math.hypot(x - h[0], y - h[1]) <= hitR * 1.2f) return G_DIM_OFF;
         }
-        if (selRun != null && tool != RUN && selRun.points() >= 2) {
-            for (int e = 0; e < 2; e++) {
-                float[] pp = runPlus(selRun, e);
-                if (pp != null && Math.hypot(x - pp[0], y - pp[1]) <= hitR * 1.2f) {
-                    runPlusEnd = e;
-                    return G_RUN_PLUS;
-                }
-            }
-        }
         if (selRun != null && tool != RUN && selRun.points() >= 1) {
             float hx = offX + selRun.pts[0] * scale, hy = offY + selRun.pts[1] * scale;
             if (Math.hypot(x - hx, y - hy) <= hitR) return G_RUN_DELETE;
@@ -2660,6 +2641,25 @@ final class PageView extends View {
         }
         if (tool == SHAPE) return G_SHAPE;
         if (tool == POLY) return G_POLY;
+        if (tool == HAND && items != null) {
+            // Drag from a pipe / duct's end: draw the next piece on from there.
+            float er = Ui.dp(getContext(), 16);
+            for (int k = items.size() - 1; k >= 0; k--) {
+                Marks.Item it = items.get(k);
+                if (!(it instanceof Marks.Run)) continue;
+                Marks.Run r = (Marks.Run) it;
+                if (r.points() < 2) continue;
+                for (int e = 0; e < 2; e++) {
+                    int i = e == 0 ? 0 : r.n - 2;
+                    float ex = offX + r.pts[i] * scale, ey = offY + r.pts[i + 1] * scale;
+                    if (Math.hypot(x - ex, y - ey) <= Math.max(er, r.w * scale * 0.6f)) {
+                        selRun = r;
+                        runPlusEnd = e;
+                        return G_RUN_PLUS;
+                    }
+                }
+            }
+        }
         if (tool == HAND) {
             // touch an item and drag: it moves (a quick tap still opens it)
             Marks.Item it = itemAt(x, y);
@@ -3372,7 +3372,7 @@ final class PageView extends View {
                 }
                 break;
             case G_RUN_PLUS:
-                // drag a pipe / duct's end + out: a new piece carries it on from that end
+                // dragged from a pipe / duct's end: a new piece carries it on from that end
                 if (selRun == null) break;
                 if (a == MotionEvent.ACTION_MOVE) {
                     if (!lineDrag && Math.hypot(x - downX, y - downY) < touchSlop) break;
@@ -3409,7 +3409,7 @@ final class PageView extends View {
                             }
                         }
                     } else if (!lineDrag && host != null) {
-                        Ui.toast(getContext(), "Drag the + out to carry it on");
+                        host.onTapItem(selRun); // a tap on its end just opens it
                     }
                     lineDrag = false;
                     invalidate();
