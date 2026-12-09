@@ -1284,18 +1284,39 @@ final class PageView extends View {
         }
     }
 
-    /** Dimensions that measure this pipe end to end. */
+    /**
+     * Dimensions that measure this pipe: along it (parallel), their two ends on its line, over its
+     * length (allowing for ends trimmed back for elbows since the dimension was made).
+     */
     private ArrayList<Marks.Dim> dimsOf(Marks.Run r) {
         ArrayList<Marks.Dim> out = new ArrayList<>();
         if (items == null || r.points() < 2) return out;
         float ax = r.pts[0], ay = r.pts[1], bx = r.pts[r.n - 2], by = r.pts[r.n - 1];
-        float tol = Math.max(0.5f, r.w);
+        float L = (float) Math.hypot(bx - ax, by - ay);
+        if (L == 0) return out;
+        float ux = (bx - ax) / L, uy = (by - ay) / L;
+        float perp = r.w / 2 + Ui.dp(getContext(), 3) / scale;
+        float ext = Math.max(r.w * 4f, Ui.dp(getContext(), 8) / scale);
         for (Marks.Item it : items) {
             if (!(it instanceof Marks.Dim)) continue;
             Marks.Dim d = (Marks.Dim) it;
-            boolean same = Math.hypot(d.x1 - ax, d.y1 - ay) < tol && Math.hypot(d.x2 - bx, d.y2 - by) < tol;
-            boolean flip = Math.hypot(d.x1 - bx, d.y1 - by) < tol && Math.hypot(d.x2 - ax, d.y2 - ay) < tol;
-            if (same || flip) out.add(d);
+            float dl = (float) Math.hypot(d.x2 - d.x1, d.y2 - d.y1);
+            if (dl == 0) continue;
+            // parallel to the pipe
+            float cross = Math.abs(ux * (d.y2 - d.y1) - uy * (d.x2 - d.x1)) / dl;
+            if (cross > 0.05f) continue;
+            boolean ok = true;
+            float[][] ends = {{d.x1, d.y1}, {d.x2, d.y2}};
+            for (float[] p : ends) {
+                float t = (p[0] - ax) * ux + (p[1] - ay) * uy;
+                float off = Math.abs((p[0] - ax) * -uy + (p[1] - ay) * ux);
+                if (off > perp || t < -ext || t > L + ext) {
+                    ok = false;
+                    break;
+                }
+            }
+            // and about as long as the pipe (not a short dimension that happens to sit on it)
+            if (ok && Math.abs(dl - L) <= 2 * ext) out.add(d);
         }
         return out;
     }
@@ -1928,8 +1949,10 @@ final class PageView extends View {
 
     /** The thickness a new pipe / duct of this kind gets. */
     float newRunW(int kind) {
-        float l = lastW[kind == Marks.Run.DUCT ? 1 : 0];
-        return l > 0 ? l : normalW(kind);
+        int k = kind == Marks.Run.DUCT ? 1 : 0;
+        // the first one fixes it, so every later pipe / duct is as thick, whatever the zoom
+        if (lastW[k] <= 0) lastW[k] = normalW(kind);
+        return lastW[k];
     }
 
     /** A normal-looking thickness at the current zoom. */
@@ -2462,6 +2485,29 @@ final class PageView extends View {
 
     /** Which end's + the current drag started from. */
     private int runPlusEnd;
+
+    /**
+     * A pipe / duct of this kind already joined to the item (its edge or through it), best one of
+     * the same system: a new one drawn from the item matches it.
+     */
+    Marks.Run runTouching(Marks.Stamp s, int kind, int sys) {
+        if (items == null) return null;
+        RectF b = Marks.bounds(s);
+        float tol = Ui.dp(getContext(), 4) / scale;
+        b.inset(-tol, -tol);
+        Marks.Run any = null;
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Run) || ((Marks.Run) it).kind != kind) continue;
+            Marks.Run r = (Marks.Run) it;
+            if (r.points() < 2) continue;
+            RectF rb = new RectF(b);
+            rb.inset(-r.w / 2, -r.w / 2);
+            if (!touches(r, rb)) continue;
+            if (r.clampSys() == sys) return r;
+            if (any == null) any = r;
+        }
+        return any;
+    }
 
     /** Fixtures / equipment riding on a pipe or duct (they move with it). */
     private final ArrayList<Marks.Item> riders = new ArrayList<>();

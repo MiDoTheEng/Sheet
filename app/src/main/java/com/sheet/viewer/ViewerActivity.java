@@ -2035,6 +2035,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         r.size = presetFor(r.kind, r.sys);
         r.w = page.newRunW(r.kind);
         r.th = Ui.dp(this, 11) / page.viewScale();
+        // from a valve / pump / unit already on a pipe: the same size and thickness as that pipe
+        Marks.Run near = page.runTouching(from, r.kind, r.sys);
+        if (near != null) {
+            r.w = near.w;
+            r.th = near.th;
+            if (near.clampSys() == r.sys && !near.size.trim().isEmpty()) r.size = near.size;
+        }
         return r;
     }
 
