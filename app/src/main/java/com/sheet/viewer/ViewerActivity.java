@@ -1580,7 +1580,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private void applyPreset(String s) {
         presets.put(curKind + "_" + curSys, s);
-        page.setRunSize(s);
+        page.pickRunSize(s);
         runSizeBtn.setText(s.isEmpty() ? "Size \u25BE" : s + " \u25BE");
     }
 
@@ -2031,7 +2031,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     /** After editing a pipe / duct: put in or take out reducers where it joins others. */
     private void flushEditRun() {
         if (editRun != null) {
-            page.updateReducers(editRun, !editRun.size.equals(editRunSize));
+            boolean sizeChanged = !editRun.size.equals(editRunSize);
+            if (sizeChanged) page.sizeToWidth(editRun);
+            page.updateReducers(editRun, sizeChanged);
             editRun = null;
         }
         if (!selSized.isEmpty()) {

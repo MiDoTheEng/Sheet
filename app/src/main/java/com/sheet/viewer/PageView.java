@@ -1596,9 +1596,7 @@ final class PageView extends View {
             String rs = r.size.trim(), os = o.size.trim();
             if (rs.isEmpty() || os.isEmpty() || rs.equalsIgnoreCase(os)) continue;
             float rm = Mep.sizeMm(rs), om = Mep.sizeMm(os);
-            if (r.kind == Marks.Run.DUCT && sizeChanged && rm > 0 && om > 0) {
-                r.w = o.w * Math.max(0.2f, Math.min(5f, rm / om));
-            }
+            if (sizeChanged && rm > 0 && om > 0) r.w = widthForSize(r.kind, rs, o, r.w);
             boolean rBig = rm > 0 && om > 0 ? rm > om : r.w > o.w;
             Marks.Run big = rBig ? r : o, small = rBig ? o : r;
             Marks.Fit f = new Marks.Fit();
@@ -1815,7 +1813,7 @@ final class PageView extends View {
         d.size = runSize;
         d.flex = runFlex && kind == Marks.Run.DUCT;
         // the thickness last chosen for this kind (page units), else a normal look at this zoom
-        d.w = newRunW(kind);
+        d.w = marks.scaleOf(pageIndex) > 0 ? widthForSize(kind, d.size, null, newRunW(kind)) : newRunW(kind);
         d.th = Ui.dp(getContext(), 11) / scale;
         return d;
     }
@@ -1873,7 +1871,57 @@ final class PageView extends View {
     /** New ducts are flexible (set when a flexible duct is picked in the MEP panel). */
     boolean runFlex;
 
+    /** The size was picked from the run bar while drawing: new pieces use it (a reducer goes where it changes). */
+    private boolean sizePicked;
+
+    void pickRunSize(String s) {
+        setRunSize(s);
+        sizePicked = true;
+        if (draft != null) draft.w = widthForSize(draft.kind, runSize, null, draft.w);
+    }
+
+    /**
+     * How wide a pipe / duct of this size is drawn: true size when the page has a scale (a
+     * pipe's outside diameter, a duct's width); otherwise in proportion to a neighbour of
+     * another size (ref), else fallback.
+     */
+    float widthForSize(int kind, String size, Marks.Run ref, float fallback) {
+        float mm = Mep.sizeMm(size);
+        if (mm <= 0) return fallback;
+        float k = marks.scaleOf(pageIndex);
+        if (k > 0) {
+            float w = mm / k;
+            // a hairline pipe would vanish: keep it visible
+            return kind == Marks.Run.PIPE ? Math.max(w, Ui.dp(getContext(), 1.2f) / scale) : w;
+        }
+        if (ref != null) {
+            float rm = Mep.sizeMm(ref.size);
+            if (rm > 0) return ref.w * Math.max(0.2f, Math.min(5f, mm / rm));
+        }
+        return fallback;
+    }
+
+    /** After its size changed: draw it to that size (when there's a scale or a sized neighbour). */
+    void sizeToWidth(Marks.Run r) {
+        if (r.flex && r.kind != Marks.Run.DUCT) return;
+        Marks.Run ref = null;
+        if (items != null && r.points() >= 2) {
+            for (Marks.Item it : items) {
+                if (!(it instanceof Marks.Run) || it == r || ((Marks.Run) it).kind != r.kind) continue;
+                Marks.Run o = (Marks.Run) it;
+                if (o.points() < 2 || Mep.sizeMm(o.size) <= 0) continue;
+                if (o.near(r.pts[0], r.pts[1], r.w) || o.near(r.pts[r.n - 2], r.pts[r.n - 1], r.w)) {
+                    ref = o;
+                    break;
+                }
+            }
+        }
+        r.w = widthForSize(r.kind, r.size, ref, r.w);
+        invalidate();
+    }
+
     void startRun(int kind, int sys) {
+        sizePicked = false;
         draft = newDraft(kind, sys);
         rubber = false;
         rubAddedStart = false;
@@ -2329,6 +2377,8 @@ final class PageView extends View {
         switch (s) {
             case 8: case 9: case 12: case 13: case 24: case 31: case 32: case 33: case 34: case 35:
             case 36: case 37: case 38: case 39: case 40: case 47: case 56: case 57:
+            case 59: case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67:
+            case 68: case 69: case 70: case 71:
                 return true;
             default:
                 return false;
@@ -2407,6 +2457,7 @@ final class PageView extends View {
             else if (ang < -89.5f) ang += 180;
             s.rect.set(fx - w / 2, fy - h / 2, fx + w / 2, fy + h / 2);
             s.rot = Math.round(ang * 10) / 10f;
+            if (s.size.trim().isEmpty() && !best.size.trim().isEmpty() && kind == Marks.Run.PIPE) s.size = best.size.trim();
             return true;
         }
 
@@ -3001,9 +3052,15 @@ final class PageView extends View {
                             // Started from another pipe/duct of the same kind: carry on its size.
                             Marks.Run from = runThrough(s[0], s[1], draft.kind);
                             if (from != null) {
-                                draft.size = from.size;
-                                draft.w = from.w;
                                 draft.th = from.th;
+                                if (sizePicked && !runSize.isEmpty() && !runSize.equalsIgnoreCase(from.size.trim())) {
+                                    // a new size picked while drawing: this piece is that size (a reducer joins them)
+                                    draft.size = runSize;
+                                    draft.w = widthForSize(draft.kind, runSize, from, from.w);
+                                } else {
+                                    draft.size = from.size;
+                                    draft.w = from.w;
+                                }
                             }
                             rubAddedStart = true;
                             if (host != null) host.onDraftChanged(draft.points());
