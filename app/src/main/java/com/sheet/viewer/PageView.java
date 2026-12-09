@@ -1019,7 +1019,7 @@ final class PageView extends View {
 
     /** Where the "+" sits on a fixture that takes a pipe or duct (null if it takes none). */
     private float[] plusHandle(Marks.Stamp s) {
-        if (s == null || s.kind != Marks.Stamp.SYM || Mep.connectionsOf(s.sym).length == 0) return null;
+        if (s != null) return null; // no + any more: drag from a unit's edge instead
         RectF f = handleFrame(s);
         return stampPt(s, f.right + Ui.dp(getContext(), 24) / scale, f.centerY());
     }
@@ -2766,6 +2766,25 @@ final class PageView extends View {
                 }
             }
         }
+        if (tool == HAND && items != null) {
+            // Grab a unit by its edge (just outside its outline) and drag: a pipe / duct comes out of it.
+            float ring = Ui.dp(getContext(), 16) / scale;
+            for (int k = items.size() - 1; k >= 0; k--) {
+                Marks.Item it = items.get(k);
+                if (!(it instanceof Marks.Stamp)) continue;
+                Marks.Stamp st = (Marks.Stamp) it;
+                if (st.kind != Marks.Stamp.SYM || Mep.connectionsOf(st.sym).length == 0) continue;
+                float[] l = toLocal(st, x, y);
+                RectF r = st.rect;
+                boolean inside = r.contains(l[0], l[1]);
+                RectF outer = new RectF(r);
+                outer.inset(-ring, -ring);
+                if (!inside && outer.contains(l[0], l[1])) {
+                    selected = st;
+                    return G_PLUS;
+                }
+            }
+        }
         if (tool == HAND) {
             // touch an item and drag: it moves (a quick tap still opens it)
             Marks.Item it = itemAt(x, y);
@@ -3074,7 +3093,10 @@ final class PageView extends View {
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
                         det.onTouchEvent(cancel);
                         cancel.recycle();
-                        if (dragItem instanceof Marks.Run) riders.addAll(ridersOf((Marks.Run) dragItem));
+                        if (dragItem instanceof Marks.Run) {
+                            riders.addAll(ridersOf((Marks.Run) dragItem));
+                            riders.addAll(dimsOf((Marks.Run) dragItem)); // its dimension stays with it
+                        }
                         selected = dragItem instanceof Marks.Stamp ? (Marks.Stamp) dragItem : null;
                         selRun = dragItem instanceof Marks.Run ? (Marks.Run) dragItem : null;
                         selDim = dragItem instanceof Marks.Dim ? (Marks.Dim) dragItem : null;
@@ -3192,6 +3214,9 @@ final class PageView extends View {
                         if (!(p instanceof Marks.Run)) continue;
                         for (Marks.Stamp s : ridersOf((Marks.Run) p)) {
                             if (!picked.contains(s) && !riders.contains(s)) riders.add(s);
+                        }
+                        for (Marks.Dim d : dimsOf((Marks.Run) p)) {
+                            if (!picked.contains(d) && !riders.contains(d)) riders.add(d);
                         }
                     }
                 } else if (a == MotionEvent.ACTION_MOVE) {
@@ -3322,6 +3347,7 @@ final class PageView extends View {
                     if (!moved) {
                         riders.clear();
                         riders.addAll(ridersOf(selRun));
+                        riders.addAll(dimsOf(selRun));
                     }
                     for (Marks.Item r : riders) Marks.offset(r, (x - lastX) / scale, (y - lastY) / scale);
                     selRun.offset((x - lastX) / scale, (y - lastY) / scale);
@@ -3516,7 +3542,7 @@ final class PageView extends View {
                         }
                         invalidate();
                     } else if (host != null) {
-                        host.onPlusPick(selected);
+                        host.onTapItem(selected); // a tap by its edge just opens it
                     }
                 }
                 break;

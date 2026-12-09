@@ -2346,6 +2346,19 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         final HorizontalScrollView sizeChips = new HorizontalScrollView(this);
         sizeChips.setHorizontalScrollBarEnabled(false);
         final EditText[] sizeField = new EditText[1];
+        if (!isRun && s.kind == Marks.Stamp.SYM && Mep.connectionsOf(s.sym).length > 1) {
+            // what a drag from its edge draws
+            final int[] opts = Mep.connectionsOf(s.sym);
+            String[] names = new String[opts.length];
+            for (int i = 0; i < opts.length; i++) names[i] = Mep.connectionName(opts[i]);
+            int cur = 0;
+            if (page.plusFor == s) for (int i = 0; i < opts.length; i++) if (opts[i] == page.plusCode) cur = i;
+            box.addView(dialogCaption("Drag from its edge to draw"));
+            box.addView(chipRow(names, cur, v -> {
+                page.plusFor = s;
+                page.plusCode = opts[v];
+            }));
+        }
         if (!isRun && s.kind == Marks.Stamp.SYM && Mep.flowOf(s.sym) != 0) {
             // which way the air goes (arrows on the symbol)
             boolean usualOut = Mep.flowOf(s.sym) > 0;
