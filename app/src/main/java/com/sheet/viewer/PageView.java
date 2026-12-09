@@ -2206,14 +2206,8 @@ final class PageView extends View {
             if (host != null) host.onTapItem(hit);
             return;
         }
-        Marks.Run hr = runAt(x, y);
-        if (hr != null) {
-            selected = null;
-            selRun = hr;
-            invalidate();
-            if (host != null) host.onTapItem(hr);
-            return;
-        }
+        // On a pipe or duct the item is put there (and snaps onto it), not the pipe opened.
+        selRun = null;
         Marks.Stamp st = host != null ? host.makeSymbol() : null;
         if (st == null) return;
         float aspect = Mep.SYM_ASPECT[Math.max(0, Math.min(Mep.SYM_ASPECT.length - 1, st.sym))];
@@ -2733,7 +2727,7 @@ final class PageView extends View {
             float[] h = dimHandle(selDim);
             if (Math.hypot(x - h[0], y - h[1]) <= hitR * 1.2f) return G_DIM_OFF;
         }
-        if (selRun != null && tool != RUN && selRun.points() >= 1) {
+        if (selRun != null && tool != RUN && tool != SYMBOL && selRun.points() >= 1) {
             float hx = offX + selRun.pts[0] * scale, hy = offY + selRun.pts[1] * scale;
             if (Math.hypot(x - hx, y - hy) <= hitR) return G_RUN_DELETE;
             if (selRun.near((x - offX) / scale, (y - offY) / scale, Ui.dp(getContext(), 12) / scale)) {
