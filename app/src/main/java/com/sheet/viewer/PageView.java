@@ -110,79 +110,45 @@ final class PageView extends View {
 
     private ArrayList<Marks.Item> items;
     /**
-     * Polyline tool, like AutoCAD's PLINE: the first touch puts the start point, then the line
-     * stretches from the last point to the pen (hovering or touching) and each tap / lift puts
-     * the next corner. Points in page units.
+     * Polyline tool: each drag draws one straight leg, from where the pen goes down to where it
+     * lifts. A leg started on the end of a polyline carries that polyline on, so what is drawn
+     * becomes one polyline (like AutoCAD); it can then be made a pipe, duct or flexible.
      */
-    private float[] poly = new float[32];
-    private int polyN;
     private boolean polyRub;
-    private float polyRX, polyRY;
+    private float polySX, polySY, polyRX, polyRY;
+    /** The polyline whose end the current leg starts from (null: a new one). */
+    private Marks.Stroke polyOn;
+    private boolean polyAtStart;
+    /** Polyline colour and width (page units) for new ones. */
+    int polyColor = 0xFF37474F;
 
-    /** How many corners so far. */
     int polyPoints() {
-        return polyN / 2;
+        return 0;
     }
 
-    private void polyAdd(float x, float y) {
-        if (polyN >= 2 && Math.hypot(x - poly[polyN - 2], y - poly[polyN - 1]) < Ui.dp(getContext(), 4) / scale) return;
-        if (polyN + 2 > poly.length) poly = java.util.Arrays.copyOf(poly, poly.length * 2);
-        poly[polyN++] = x;
-        poly[polyN++] = y;
-        if (host != null) host.onPolyChanged(polyN / 2);
-    }
-
-    /** Takes the last corner off (AutoCAD's Undo). */
     void polyBack() {
-        if (polyN >= 2) polyN -= 2;
-        if (polyN == 0) polyRub = false;
-        invalidate();
-        if (host != null) host.onPolyChanged(polyN / 2);
     }
 
     void polyClear() {
-        polyN = 0;
         polyRub = false;
         invalidate();
-        if (host != null) host.onPolyChanged(0);
     }
 
-    /** Joins the end back to the start (AutoCAD's Close). */
     void polyClose() {
-        if (polyN >= 6) polyAdd(poly[0], poly[1]);
-        polyRub = false;
-        invalidate();
     }
 
-    /**
-     * Finishes the polyline: as = 0 a line, 1 pipes, 2 ducts, 3 a flexible duct (of system sys).
-     */
     void polyFinish(int as, int sys) {
-        if (polyN >= 4) {
-            if (as == 0) {
-                Marks.Stroke s = new Marks.Stroke();
-                s.straight = true;
-                s.color = penColor;
-                s.width = penWidthPx / scale;
-                for (int i = 0; i + 1 < polyN; i += 2) s.add(poly[i], poly[i + 1]);
-                marks.add(pageIndex, s);
-                if (host != null) host.onMarksChanged();
-            } else {
-                makeRuns(java.util.Arrays.copyOf(poly, polyN), polyN, as == 1 ? Marks.Run.PIPE : Marks.Run.DUCT, sys, as == 3);
-            }
-        }
         polyClear();
     }
 
-    /** A polyline point: onto an end / corner nearby, else straight / 45 degrees (or ortho) from the last corner. */
-    private float[] snapPoly(float x, float y) {
+    /** A polyline point: onto an end / corner nearby, else straight / 45 degrees (or ortho) from the leg's start. */
+    private float[] snapPoly(float x, float y, boolean fromStart) {
         float px = Math.max(0, Math.min(pageW, (x - offX) / scale));
         float py = Math.max(0, Math.min(pageH, (y - offY) / scale));
         float best = Ui.dp(getContext(), 16) / scale;
         boolean snapped = false;
-        // its own start (to close it)
-        if (polyN >= 6 && Math.hypot(poly[0] - px, poly[1] - py) < best) {
-            return new float[]{poly[0], poly[1]};
+        if (!fromStart) {
+            polyOn = null;
         }
         if (items != null) {
             for (Marks.Item it : items) {
@@ -202,12 +168,18 @@ final class PageView extends View {
                         px = q[i];
                         py = q[i + 1];
                         snapped = true;
+                        if (!fromStart) {
+                            // starting on a polyline's end: this leg carries it on
+                            boolean end = it instanceof Marks.Stroke && (i == 0 || i == n - 2);
+                            polyOn = end ? (Marks.Stroke) it : null;
+                            polyAtStart = i == 0;
+                        }
                     }
                 }
             }
         }
-        if (!snapped && polyN >= 2) {
-            float lx = poly[polyN - 2], ly = poly[polyN - 1];
+        if (!snapped && fromStart) {
+            float lx = polySX, ly = polySY;
             if (ortho) {
                 if (Math.abs(px - lx) >= Math.abs(py - ly)) py = ly;
                 else px = lx;
@@ -225,13 +197,40 @@ final class PageView extends View {
         return new float[]{px, py};
     }
 
+    /** Puts a drawn leg in: a new polyline, or the one it started from made one leg longer (one undo step). */
+    private void polyLeg(float x1, float y1, float x2, float y2) {
+        if (Math.hypot(x2 - x1, y2 - y1) < Ui.dp(getContext(), 4) / scale) return;
+        Marks.Stroke s = new Marks.Stroke();
+        s.straight = true;
+        if (polyOn != null && items != null && items.contains(polyOn)) {
+            s.color = polyOn.color;
+            s.width = polyOn.width;
+            if (polyAtStart) {
+                s.add(x2, y2);
+                for (int i = 0; i + 1 < polyOn.n; i += 2) s.add(polyOn.pts[i], polyOn.pts[i + 1]);
+            } else {
+                for (int i = 0; i + 1 < polyOn.n; i += 2) s.add(polyOn.pts[i], polyOn.pts[i + 1]);
+                s.add(x2, y2);
+            }
+            marks.replace(pageIndex, java.util.Collections.singletonList((Marks.Item) polyOn), s);
+        } else {
+            s.color = penColor;
+            s.width = Math.max(penWidthPx, Ui.dp(getContext(), 1.5f)) / scale;
+            s.add(x1, y1);
+            s.add(x2, y2);
+            marks.add(pageIndex, s);
+        }
+        polyOn = null;
+        if (host != null) host.onMarksChanged();
+    }
+
     /** The pen hovering over the screen: the polyline's next leg follows it, like the cursor in CAD. */
     @Override
     public boolean onHoverEvent(MotionEvent e) {
-        if (tool == POLY && polyN >= 2) {
+        if (false) {
             int a = e.getActionMasked();
             if (a == MotionEvent.ACTION_HOVER_MOVE || a == MotionEvent.ACTION_HOVER_ENTER) {
-                float[] s = snapPoly(e.getX(), e.getY());
+                float[] s = snapPoly(e.getX(), e.getY(), true);
                 polyRX = s[0];
                 polyRY = s[1];
                 polyRub = true;
@@ -718,27 +717,17 @@ final class PageView extends View {
                 c.drawRect(tmpR, selLine);
             }
         }
-        if (tool == POLY && polyN >= 2) {
+        if (tool == POLY && polyRub) {
             boxPaint.setPathEffect(null);
             boxPaint.setStyle(Paint.Style.STROKE);
             boxPaint.setColor(penColor);
             boxPaint.setStrokeWidth(Math.max(Ui.dp(getContext(), 2), penWidthPx));
-            android.graphics.Path pl = new android.graphics.Path();
-            pl.moveTo(offX + poly[0] * scale, offY + poly[1] * scale);
-            for (int i = 2; i + 1 < polyN; i += 2) pl.lineTo(offX + poly[i] * scale, offY + poly[i + 1] * scale);
-            c.drawPath(pl, boxPaint);
-            if (polyRub) {
-                // the next leg, following the pen
-                boxPaint.setPathEffect(boxDash);
-                c.drawLine(offX + poly[polyN - 2] * scale, offY + poly[polyN - 1] * scale,
-                        offX + polyRX * scale, offY + polyRY * scale, boxPaint);
-                boxPaint.setPathEffect(null);
-            }
+            float x1 = offX + polySX * scale, y1 = offY + polySY * scale;
+            float x2 = offX + polyRX * scale, y2 = offY + polyRY * scale;
+            c.drawLine(x1, y1, x2, y2, boxPaint);
             handle.setColor(penColor);
-            float dot = Ui.dp(getContext(), 4);
-            for (int i = 0; i + 1 < polyN; i += 2) {
-                c.drawCircle(offX + poly[i] * scale, offY + poly[i + 1] * scale, dot, handle);
-            }
+            c.drawCircle(x1, y1, Ui.dp(getContext(), 4), handle);
+            c.drawCircle(x2, y2, Ui.dp(getContext(), 4), handle);
             boxPaint.setStrokeWidth(Ui.dp(getContext(), 1.5f));
         }
         if (gesture == G_SHAPE && moved) {
@@ -1278,6 +1267,81 @@ final class PageView extends View {
             commitRun(r, false);
         }
         runSize = keep;
+    }
+
+    /** One pipe / duct / flexible through all these points (a polyline made into one), joined to what it touches. */
+    Marks.Run makeRun(float[] p, int n, int kind, int sys, boolean flex) {
+        if (n < 4) return null;
+        boolean keepFlex = runFlex;
+        runFlex = flex;
+        Marks.Run r = newDraft(kind, sys);
+        runFlex = keepFlex;
+        for (int i = 0; i + 1 < n; i += 2) r.add(p[i], p[i + 1]);
+        commitRun(r, false);
+        return r;
+    }
+
+    /** Fittings that sit on this pipe / duct's ends or along it. */
+    private ArrayList<Marks.Item> fitsOf(Marks.Run r) {
+        ArrayList<Marks.Item> out = new ArrayList<>();
+        if (items == null) return out;
+        float tol = r.w * 0.6f + Ui.dp(getContext(), 2) / scale;
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Fit)) continue;
+            Marks.Fit f = (Marks.Fit) it;
+            if (f.kind != r.kind) continue;
+            boolean on;
+            if (f.type == Marks.Fit.ELBOW) {
+                double a1 = Math.toRadians(f.a1), a2 = Math.toRadians(f.a1 + f.sw);
+                on = r.near(f.cx + f.r * (float) Math.cos(a1), f.cy + f.r * (float) Math.sin(a1), tol)
+                        || r.near(f.cx + f.r * (float) Math.cos(a2), f.cy + f.r * (float) Math.sin(a2), tol);
+            } else if (f.type == Marks.Fit.REDUCER) {
+                double a = Math.toRadians(f.a1);
+                float dx = (float) Math.cos(a) * f.r / 2, dy = (float) Math.sin(a) * f.r / 2;
+                on = r.near(f.cx - dx, f.cy - dy, tol) || r.near(f.cx + dx, f.cy + dy, tol);
+            } else {
+                on = r.near(f.cx, f.cy, tol + f.mw / 2);
+            }
+            if (on) out.add(f);
+        }
+        return out;
+    }
+
+    /**
+     * Makes a pipe / duct something else: to = 0 a plain polyline, 1 a pipe, 2 a duct, 3 a
+     * flexible duct (of system sys, size). Its points stay; old fittings on it go. One undo step.
+     */
+    void changeRunType(Marks.Run r, int to, int sys, String size) {
+        ArrayList<Marks.Item> old = fitsOf(r);
+        old.add(0, r);
+        if (to == 0) {
+            Marks.Stroke s = new Marks.Stroke();
+            s.straight = true;
+            s.color = r.color();
+            s.width = Math.max(penWidthPx, Ui.dp(getContext(), 1.5f)) / scale;
+            for (int i = 0; i + 1 < r.n; i += 2) s.add(r.pts[i], r.pts[i + 1]);
+            marks.replace(pageIndex, old, s);
+        } else {
+            int kind = to == 1 ? Marks.Run.PIPE : Marks.Run.DUCT;
+            Marks.Run m = new Marks.Run();
+            m.kind = kind;
+            m.flex = to == 3;
+            m.sys = sys;
+            m.size = kind == r.kind ? r.size : size;
+            m.tag = r.tag;
+            m.note = r.note;
+            m.w = kind == r.kind ? r.w : newRunW(kind);
+            m.th = r.th;
+            for (int i = 0; i + 1 < r.n; i += 2) m.add(r.pts[i], r.pts[i + 1]);
+            marks.replace(pageIndex, old, m);
+            if (m.flex) {
+                flexSystem(m);
+                flexEnds(m);
+            }
+        }
+        selRun = null;
+        invalidate();
+        if (host != null) host.onMarksChanged();
     }
 
     /** Fewer points along a freehand line: corners kept, wobble dropped (tol in page units). */
@@ -2739,27 +2803,33 @@ final class PageView extends View {
 
         switch (gesture) {
             case G_POLY:
-                // AutoCAD-style: touch down puts the first point; after that the line stretches
-                // from the last corner to the finger / pen, and lifting puts the next corner.
+                // each drag is one straight leg; starting on a polyline's end carries it on
                 if (a == MotionEvent.ACTION_DOWN) {
-                    float[] s0 = snapPoly(x, y);
-                    if (polyN == 0) polyAdd(s0[0], s0[1]);
-                    polyRX = s0[0];
-                    polyRY = s0[1];
-                    polyRub = polyN >= 2;
-                    invalidate();
+                    float[] s0 = snapPoly(x, y, false);
+                    polySX = polyRX = s0[0];
+                    polySY = polyRY = s0[1];
+                    polyRub = false;
                 } else if (a == MotionEvent.ACTION_MOVE) {
                     if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
                     moved = true;
-                    float[] s1 = snapPoly(x, y);
+                    polyRub = true;
+                    Marks.Stroke keepOn = polyOn;
+                    boolean keepStart = polyAtStart;
+                    float[] s1 = snapPoly(x, y, true);
+                    polyOn = keepOn;
+                    polyAtStart = keepStart;
                     polyRX = s1[0];
                     polyRY = s1[1];
-                    polyRub = true;
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP) {
-                    float[] s2 = snapPoly(x, y);
-                    polyAdd(s2[0], s2[1]);
-                    // back on its own start: closed, like AutoCAD's C
+                    if (moved) {
+                        Marks.Stroke keepOn = polyOn;
+                        boolean keepStart = polyAtStart;
+                        float[] s2 = snapPoly(x, y, true);
+                        polyOn = keepOn;
+                        polyAtStart = keepStart;
+                        polyLeg(polySX, polySY, s2[0], s2[1]);
+                    }
                     polyRub = false;
                     moved = false;
                     invalidate();

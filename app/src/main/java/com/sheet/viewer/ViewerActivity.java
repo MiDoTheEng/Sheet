@@ -394,7 +394,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         for (Marks.Item it : lines) {
             Marks.Stroke s = (Marks.Stroke) it;
             float[] p = s.straight ? java.util.Arrays.copyOf(s.pts, s.n) : PageView.simplify(s.pts, s.n, tol);
-            page.makeRuns(p, p.length, kind, sys, flex);
+            page.makeRun(p, p.length, kind, sys, flex); // one piece, so it can be changed again later
         }
         page.clearPicked();
         page.deselect();
@@ -427,8 +427,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     /** Leaving the polyline tool keeps what was drawn, as a line. */
     private void leavePoly() {
-        if (page.polyPoints() >= 2) page.polyFinish(0, 0);
-        else page.polyClear();
+        page.polyClear();
         if (page.tool == PageView.POLY) {
             curPanel = null;
             setTool(PageView.HAND);
@@ -448,19 +447,90 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private void polyPanel() {
         setTool(PageView.POLY);
         LinearLayout box = panelBox();
-        box.addView(dialogCaption("Like AutoCAD: touch the start, then tap each corner. "
-                + "The next leg follows your pen. Snaps to ends; ortho / 45\u00B0 apply."));
-        LinearLayout edit = flowRow();
-        miniChip(edit, "\u21B6 Undo point", Ui.TEXT, v -> page.polyBack());
-        miniChip(edit, "\u27F2 Close", Ui.TEXT, v -> page.polyClose());
-        miniChip(edit, "\u2715 Clear", 0xFFE57373, v -> page.polyClear());
-        box.addView(scrollRow(edit));
-        LinearLayout fin = flowRow();
-        miniChip(fin, "\u2713 Finish as a line", Ui.ACCENT, v -> finishPolyAs(0, 0));
-        box.addView(scrollRow(fin));
-        systemChips(box, (kind, sys) -> finishPolyAs(kind == FLEX ? 3 : kind == Marks.Run.DUCT ? 2 : 1, sys));
+        box.addView(dialogCaption("Drag each straight leg. Start a leg on a polyline's end and it carries "
+                + "that polyline on. Ortho / 45\u00B0 apply. Undo takes the last leg back."));
+        box.addView(dialogCaption("Then tap a polyline (Move tool) to make it a pipe, duct or flexible \u2013 "
+                + "and change it again any time."));
         showToolPanel("poly", "Polyline", box);
-        onPolyChanged(page.polyPoints());
+    }
+
+    // ---- quantity take-off ----
+
+    private java.util.List<Qs.Row> qsRows;
+    private float qsMm;
+    private static final int REQ_QS_PDF = 7, REQ_QS_XLSX = 8;
+
+    private void qsPanel(java.util.List<Marks.Item> its) {
+        qsRows = Qs.build(new java.util.ArrayList<>(its));
+        qsMm = marks.scaleOf(pageIndex);
+        LinearLayout box = panelBox();
+        if (qsRows.isEmpty()) {
+            box.addView(dialogCaption("No pipes, ducts, fittings or equipment picked."));
+            showToolPanel("qs", "Quantities", box);
+            return;
+        }
+        if (qsMm <= 0) {
+            TextView w = Ui.label(this, "No scale on this page: counts only. Set it with Scale to get lengths.", 11, 0xFFE57373);
+            w.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
+            box.addView(w);
+        }
+        LinearLayout acts = flowRow();
+        miniChip(acts, "\u2B07 PDF", Ui.ACCENT, v -> qsSave(false));
+        miniChip(acts, "\u2B07 Excel", Ui.ACCENT, v -> qsSave(true));
+        box.addView(acts);
+        String group = null;
+        for (Qs.Row r : qsRows) {
+            if (!r.group.equals(group)) {
+                group = r.group;
+                box.addView(dialogCaption(group.toUpperCase(Locale.ROOT)));
+            }
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            TextView name = Ui.label(this, r.item + (r.size.isEmpty() ? "" : "  \u00B7  " + r.size), 12, Ui.TEXT);
+            TextView q = Ui.label(this, r.measured
+                    ? (qsMm > 0 ? Qs.len(r, qsMm) : "\u2014") + "  (" + r.count + ")"
+                    : "\u00D7 " + r.count, 12, Ui.ACCENT);
+            q.setTypeface(Typeface.DEFAULT_BOLD);
+            q.setGravity(Gravity.END);
+            line.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            line.addView(q, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            line.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
+            box.addView(line);
+        }
+        showToolPanel("qs", "Quantities", box);
+    }
+
+    private void qsSave(boolean excel) {
+        String low = name.toLowerCase(Locale.ROOT);
+        String base = low.endsWith(".pdf") || low.endsWith(".dxf") ? name.substring(0, name.length() - 4) : name;
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(excel ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf");
+        i.putExtra(Intent.EXTRA_TITLE, base + " - quantities" + (excel ? ".xlsx" : ".pdf"));
+        try {
+            startActivityForResult(i, excel ? REQ_QS_XLSX : REQ_QS_PDF);
+        } catch (Exception e) {
+            Ui.toast(this, "No file picker found on this device");
+        }
+    }
+
+    private void qsWrite(android.net.Uri uri, boolean excel) {
+        final java.util.List<Qs.Row> rows = qsRows;
+        if (rows == null) return;
+        final String title = name + "  \u00B7  page " + (pageIndex + 1);
+        final float mm = qsMm;
+        new Thread(() -> {
+            String msg;
+            try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
+                if (excel) Qs.writeXlsx(os, rows, title, mm);
+                else Qs.writePdf(os, rows, title, mm);
+                msg = excel ? "Excel sheet saved" : "PDF saved";
+            } catch (Exception e) {
+                msg = "Couldn't save: " + e.getMessage();
+            }
+            final String m = msg;
+            runOnUiThread(() -> Ui.toast(this, m));
+        }, "sheet-qs").start();
     }
 
     @Override
@@ -740,6 +810,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         if (picked.isEmpty()) {
             box.addView(dialogCaption("Drag a box \u2192 fully inside \u00B7 \u2190 touching too.\n"
                     + "Tap an item to add / remove. Drag a picked one to move all."));
+            panelRow(box, "\u2630  Quantities for this whole page", Ui.ACCENT, v -> qsPanel(page.pageItems()));
             showToolPanel("select", "Select", box);
             return;
         }
@@ -795,6 +866,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 showToolPanel("convert", "Lines \u2192 pipe / duct", b2);
             });
         }
+        miniChip(acts, "\u2630 Quantities", Ui.ACCENT, v -> qsPanel(picked));
         miniChip(acts, "\u2715 Delete", 0xFFE57373, v -> {
             marks.removeAll(pageIndex, picked);
             page.clearPicked();
@@ -2222,12 +2294,18 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 fillSizeChips(sizeChips, sizeField[0], Mep.sizesFor(r.kind, r.sys));
             })));
             thicknessRow(box, java.util.Collections.singletonList(r));
-            if (r.kind == Marks.Run.DUCT) {
-                box.addView(chipRow(new String[]{"Rigid duct", "\u223F Flexible duct"}, r.flex ? 1 : 0, v -> {
-                    r.flex = v == 1;
-                    changed(r);
-                }));
-            }
+            box.addView(dialogCaption("Change it to"));
+            int curType = r.kind == Marks.Run.PIPE ? 1 : r.flex ? 3 : 2;
+            box.addView(chipRow(new String[]{"Polyline", "Pipe", "Duct", "\u223F Flexible duct"}, curType, v -> {
+                if (v == curType) return;
+                int kind = v == 1 ? Marks.Run.PIPE : Marks.Run.DUCT;
+                boolean sameKind = v != 0 && kind == r.kind;
+                int sys = sameKind ? r.sys : lastSys[kind == Marks.Run.DUCT ? 1 : 0];
+                editRun = null; // it is being replaced
+                page.changeRunType(r, v, sys, presetFor(kind, sys));
+                marksChangedUi();
+                hideToolPanel();
+            }));
         }
         if (isRun) {
             String real = realLength(r.lengthPage());
@@ -2959,7 +3037,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             return;
         }
         if (res != RESULT_OK || data == null || data.getData() == null) return;
-        if (req == REQ_SAVE_COPY) {
+        if (req == REQ_QS_PDF || req == REQ_QS_XLSX) {
+            qsWrite(data.getData(), req == REQ_QS_XLSX);
+        } else if (req == REQ_SAVE_COPY) {
             doSave(data.getData());
         } else if (req == REQ_SIG) {
             // Let the user crop out just the signature before it is cleaned and saved.
