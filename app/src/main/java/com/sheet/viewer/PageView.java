@@ -1053,6 +1053,7 @@ final class PageView extends View {
      */
     void commitRun(Marks.Run done, boolean dim) {
         if (done.points() < 2) return;
+        if (done.flex) flexSystem(done);
         // Ortho, landing on another pipe's end: line the free start up so the pipe stays straight.
         if (ortho && done.points() == 2) {
             float sx = done.pts[0], sy = done.pts[1], ex = done.pts[2], ey = done.pts[3];
@@ -1110,6 +1111,46 @@ final class PageView extends View {
         if (dim || hadDim) selDim = addDimFor(cur, false);
         invalidate();
         if (host != null) host.onMarksChanged();
+    }
+
+    /**
+     * A flexible duct takes the system of what it's connected to: the duct at either end
+     * (end or side), else the air terminal at its end.
+     */
+    private void flexSystem(Marks.Run f) {
+        if (items == null) return;
+        float tol = Math.max(f.w * 0.6f, Ui.dp(getContext(), 3) / scale);
+        int[] ends = {0, f.n - 2};
+        // a rigid duct first, then another flexible
+        for (int pass = 0; pass < 2; pass++) {
+            for (int e : ends) {
+                float x = f.pts[e], y = f.pts[e + 1];
+                for (Marks.Item it : items) {
+                    if (!(it instanceof Marks.Run) || it == f) continue;
+                    Marks.Run r = (Marks.Run) it;
+                    if (r.kind != Marks.Run.DUCT || r.flex != (pass == 1)) continue;
+                    if (r.near(x, y, tol)) {
+                        f.sys = r.sys;
+                        return;
+                    }
+                }
+            }
+        }
+        for (int e : ends) {
+            float x = f.pts[e], y = f.pts[e + 1];
+            for (Marks.Item it : items) {
+                if (!(it instanceof Marks.Stamp) || ((Marks.Stamp) it).kind != Marks.Stamp.SYM) continue;
+                Marks.Stamp s = (Marks.Stamp) it;
+                int c = Mep.connectOf(s.sym);
+                if (c < 100) continue;
+                RectF b = Marks.bounds(s);
+                b.inset(-tol, -tol);
+                if (b.contains(x, y)) {
+                    f.sys = c - 100;
+                    return;
+                }
+            }
+        }
     }
 
     /** Dimensions that measure this pipe end to end. */

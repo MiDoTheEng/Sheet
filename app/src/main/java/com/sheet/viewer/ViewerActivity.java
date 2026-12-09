@@ -371,8 +371,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         box.addView(scrollRow(chipRow(pn, -1, v -> cb.pick(Marks.Run.PIPE, pipes[v]))));
         box.addView(dialogCaption("Make it a duct"));
         box.addView(scrollRow(chipRow(Mep.DUCT_NAMES, -1, v -> cb.pick(Marks.Run.DUCT, v))));
-        box.addView(dialogCaption("Make it a flexible duct (curved)"));
-        box.addView(scrollRow(chipRow(Mep.DUCT_NAMES, -1, v -> cb.pick(FLEX, v))));
+        LinearLayout fx = flowRow();
+        miniChip(fx, "\u223F Flexible duct (system from what it joins)", Ui.ACCENT, v -> cb.pick(FLEX, 0));
+        box.addView(fx);
     }
 
     /** In a SysPick: a flexible duct. */
@@ -1174,9 +1175,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         String[] ducts = new String[Mep.DUCT_NAMES.length];
         for (int i = 0; i < ducts.length; i++) ducts[i] = Mep.DUCT_NAMES[i];
         group(body, "Ducts", 1, ducts, null);
-        String[] flexes = new String[Mep.DUCT_NAMES.length];
-        for (int i = 0; i < flexes.length; i++) flexes[i] = Mep.DUCT_NAMES[i] + " flex";
-        group(body, "Flexible ducts", 3, flexes, null);
+        // one flexible: it takes the system of the duct (or diffuser) it's connected to
+        group(body, "Flexible duct", 3, new String[]{"Flexible duct"}, new int[]{0});
         // Fixtures and equipment, one section per trade.
         for (int g : Mep.PANEL_GROUPS) {
             int n = 0;
@@ -1570,7 +1570,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         runSizeBtn.setText(preset.isEmpty() ? "Size \u25BE" : preset + " \u25BE");
         page.startRun(kind, sys);
         boolean duct = kind == Marks.Run.DUCT;
-        runTitle.setText((duct ? Mep.DUCT_NAMES[sys] + (page.runFlex ? " flexible duct" : " duct") : Mep.PIPE_NAMES[sys] + " pipe"));
+        runTitle.setText(page.runFlex ? "Flexible duct (system from what it joins)"
+                : duct ? Mep.DUCT_NAMES[sys] + " duct" : Mep.PIPE_NAMES[sys] + " pipe");
         runTitle.setTextColor(duct ? Mep.DUCT_COLOR[sys] : Mep.PIPE_COLOR[sys]);
         onDraftChanged(0);
         runBar.setVisibility(View.VISIBLE);
