@@ -1417,6 +1417,58 @@ final class Mep {
         }
     }
 
+    // ---- revision clouds and notes with arrows ----
+
+    /** The outline of a revision cloud around r: scallops bulging outward, as many points. */
+    static float[] cloudPoints(RectF r) {
+        float w = r.width(), h = r.height();
+        float arc = Math.max(Math.min(w, h) * 0.16f, Math.max(w, h) * 0.035f);
+        java.util.ArrayList<Float> out = new java.util.ArrayList<>();
+        float[][] c = {{r.left, r.top}, {r.right, r.top}, {r.right, r.bottom}, {r.left, r.bottom}};
+        for (int s = 0; s < 4; s++) {
+            float ax = c[s][0], ay = c[s][1], bx = c[(s + 1) % 4][0], by = c[(s + 1) % 4][1];
+            float len = (float) Math.hypot(bx - ax, by - ay);
+            int n = Math.max(1, Math.round(len / arc));
+            float ux = (bx - ax) / len, uy = (by - ay) / len;
+            float nx = uy, ny = -ux; // outward for a clockwise (screen) rectangle
+            for (int k = 0; k < n; k++) {
+                float sx = ax + (bx - ax) * k / n, sy = ay + (by - ay) * k / n;
+                float ex = ax + (bx - ax) * (k + 1) / n, ey = ay + (by - ay) * (k + 1) / n;
+                float mx = (sx + ex) / 2, my = (sy + ey) / 2, rad = (float) Math.hypot(ex - sx, ey - sy) / 2;
+                for (int i = 0; i <= 10; i++) {
+                    double t = Math.PI * i / 10.0;
+                    // from the scallop's start round the outside to its end
+                    float px = mx - ux * rad * (float) Math.cos(t) + nx * rad * 0.75f * (float) Math.sin(t);
+                    float py = my - uy * rad * (float) Math.cos(t) + ny * rad * 0.75f * (float) Math.sin(t);
+                    out.add(px);
+                    out.add(py);
+                }
+            }
+        }
+        float[] o = new float[out.size()];
+        for (int i = 0; i < o.length; i++) o[i] = out.get(i);
+        return o;
+    }
+
+    /**
+     * A note's arrow: {fromX, fromY, tipX, tipY, head1X, head1Y, head2X, head2Y}, from the
+     * note's edge nearest the tip; null when there's no arrow (or the tip is inside the note).
+     */
+    static float[] leader(Marks.Stamp s) {
+        if (Float.isNaN(s.lx)) return null;
+        RectF r = s.rect;
+        if (r.contains(s.lx, s.ly)) return null;
+        float fx = Math.max(r.left, Math.min(r.right, s.lx)), fy = Math.max(r.top, Math.min(r.bottom, s.ly));
+        // leave from the middle of the nearest side
+        if (fx > r.left && fx < r.right) fx = r.centerX();
+        else fy = r.centerY();
+        float dx = s.lx - fx, dy = s.ly - fy, l = (float) Math.hypot(dx, dy);
+        if (l == 0) return null;
+        float ux = dx / l, uy = dy / l, hl = Math.min(l * 0.4f, r.height() * 0.45f), hw = hl * 0.45f;
+        float bx = s.lx - ux * hl, by = s.ly - uy * hl;
+        return new float[]{fx, fy, s.lx, s.ly, bx - uy * hw, by + ux * hw, bx + uy * hw, by - ux * hw};
+    }
+
     // ---- flexible ducts: always a smooth curve, corrugated ----
 
     /**

@@ -447,8 +447,12 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private void polyPanel() {
         setTool(PageView.POLY);
         LinearLayout box = panelBox();
-        box.addView(dialogCaption("Drag each straight leg. Start a leg on a polyline's end and it carries "
-                + "that polyline on. Ortho / 45\u00B0 apply. Undo takes the last leg back."));
+        box.addView(dialogCaption("Like AutoCAD: drag the first leg, then drag (or tap) for each next point \u2013 "
+                + "it carries on from the end. Length and angle show as you go. Ortho / 45\u00B0 apply; Undo takes a leg back."));
+        LinearLayout acts = flowRow();
+        miniChip(acts, "\u2713 Done", Ui.ACCENT, v -> page.polyDone());
+        miniChip(acts, "\u27F2 Close", Ui.TEXT, v -> page.polyCloseCur());
+        box.addView(acts);
         box.addView(dialogCaption("Then tap a polyline (Move tool) to make it a pipe, duct or flexible \u2013 "
                 + "and change it again any time."));
         showToolPanel("poly", "Polyline", box);
@@ -2800,8 +2804,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             page.shapeLw = thickness(v);
         })));
         box.addView(dialogCaption("Pick a shape, then drag on the drawing to draw it (pen color)"));
-        String[] kinds = {"\u25AD Rect", "\u25A1 Square", "\u2B2D Oval", "\u25CB Circle"};
-        page.shapeKind = Math.max(0, Math.min(3, page.shapeKind));
+        String[] kinds = {"\u25AD Rect", "\u25A1 Square", "\u2B2D Oval", "\u25CB Circle", "\u2601 Cloud", "\u2198 Note + arrow"};
+        page.shapeKind = Math.max(0, Math.min(5, page.shapeKind));
         page.shapeColor = page.penColor;
         page.shapeLw = thickness(level[0]);
         box.addView(scrollRow(chipRow(kinds, page.shapeKind, v -> {

@@ -366,6 +366,10 @@ final class Marks {
         float lw;
         /** Air terminals: 1 = air flows the other way from the symbol's usual (in instead of out). */
         int flow;
+        /** A rectangle drawn as a revision cloud. */
+        boolean cloud;
+        /** A note with an arrow: where the arrow points (page units); NaN = no arrow. */
+        float lx = Float.NaN, ly = Float.NaN;
 
         /** The line thickness a rectangle or oval is drawn with. */
         float shapeWidth() {
@@ -576,7 +580,12 @@ final class Marks {
             ((Fit) it).cx += dx;
             ((Fit) it).cy += dy;
         } else if (it instanceof Stamp) {
-            ((Stamp) it).rect.offset(dx, dy);
+            Stamp s = (Stamp) it;
+            s.rect.offset(dx, dy);
+            if (!Float.isNaN(s.lx)) {
+                s.lx += dx;
+                s.ly += dy;
+            }
         }
     }
 
@@ -840,6 +849,11 @@ final class Marks {
                     if (s.dfmt >= 0) {
                         o.put("df", s.dfmt);
                         if (s.flow != 0) o.put("fw", s.flow);
+                        if (s.cloud) o.put("cl", true);
+                        if (!Float.isNaN(s.lx)) {
+                            o.put("lx", s.lx);
+                            o.put("ly", s.ly);
+                        }
                         o.put("wh", s.when);
                     }
                     o.put("lw", s.lw);
@@ -955,6 +969,11 @@ final class Marks {
                     s.rot = (float) o.optDouble("ro", 0);
                     s.dfmt = o.optInt("df", -1);
                     s.flow = o.optInt("fw", 0);
+                    s.cloud = o.optBoolean("cl", false);
+                    if (o.has("lx")) {
+                        s.lx = (float) o.optDouble("lx", 0);
+                        s.ly = (float) o.optDouble("ly", 0);
+                    }
                     s.when = o.optLong("wh", 0);
                     s.lw = (float) o.optDouble("lw", 0);
                     s.rect.set((float) o.getDouble("l"), (float) o.getDouble("tp"),

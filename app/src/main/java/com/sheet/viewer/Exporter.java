@@ -404,6 +404,22 @@ final class Exporter {
                             run(doc, cs, (Marks.Run) it, n);
                         } else {
                           Marks.Stamp stp = (Marks.Stamp) it;
+                          float[] ld = Mep.leader(stp);
+                          if (ld != null) {
+                              cs.saveGraphicsState();
+                              rgb(cs, stp.color, true);
+                              rgb(cs, stp.color, false);
+                              cs.setLineWidth(Math.max(0.6f, stp.rect.height() * 0.05f));
+                              cs.moveTo(ld[0], ld[1]);
+                              cs.lineTo(ld[2], ld[3]);
+                              cs.stroke();
+                              cs.moveTo(ld[2], ld[3]);
+                              cs.lineTo(ld[4], ld[5]);
+                              cs.lineTo(ld[6], ld[7]);
+                              cs.closePath();
+                              cs.fill();
+                              cs.restoreGraphicsState();
+                          }
                           boolean turned = stp.rot != 0;
                           if (turned) {
                               // Turn around the item's middle, the same way as on screen.
@@ -496,7 +512,13 @@ final class Exporter {
                 ((s.color >> 16) & 0xff) / 255f, ((s.color >> 8) & 0xff) / 255f,
                 (s.color & 0xff) / 255f}, PDDeviceRGB.INSTANCE));
         cs.setLineWidth(sw);
-        if (s.kind == Marks.Stamp.RECT) {
+        if (s.kind == Marks.Stamp.RECT && s.cloud) {
+            float[] cp = Mep.cloudPoints(new android.graphics.RectF(l, t, l + w, t + h));
+            cs.setLineJoinStyle(1);
+            cs.moveTo(cp[0], cp[1]);
+            for (int i = 2; i + 1 < cp.length; i += 2) cs.lineTo(cp[i], cp[i + 1]);
+            cs.closePath();
+        } else if (s.kind == Marks.Stamp.RECT) {
             cs.addRect(l, t, w, h);
         } else {
             float cx = l + w / 2f, cy = t + h / 2f, rx = w / 2f, ry = h / 2f;

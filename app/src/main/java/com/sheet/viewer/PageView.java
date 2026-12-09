@@ -88,7 +88,7 @@ final class PageView extends View {
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
             G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13,
-            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18, G_POLY = 19, G_RUN_PLUS = 20;
+            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18, G_POLY = 19, G_RUN_PLUS = 20, G_TIP = 21;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -124,6 +124,30 @@ final class PageView extends View {
     private boolean polyAtStart;
     /** Polyline colour and width (page units) for new ones. */
     int polyColor = 0xFF37474F;
+    /** The polyline being drawn: every new leg carries it on from its end until Done. */
+    private Marks.Stroke polyCur;
+
+    /** Ends the polyline being drawn (AutoCAD's Enter). */
+    void polyDone() {
+        polyCur = null;
+        polyRub = false;
+        invalidate();
+    }
+
+    /** Joins the polyline back to its start and ends it (AutoCAD's Close). */
+    void polyCloseCur() {
+        if (polyCur != null && items != null && items.contains(polyCur) && polyCur.n >= 6) {
+            polyOn = polyCur;
+            polyAtStart = false;
+            polyLeg(polyCur.pts[polyCur.n - 2], polyCur.pts[polyCur.n - 1], polyCur.pts[0], polyCur.pts[1]);
+        }
+        polyDone();
+    }
+
+    /** True while a polyline is being drawn (its next leg starts from its end). */
+    boolean polyActive() {
+        return polyCur != null && items != null && items.contains(polyCur);
+    }
 
     int polyPoints() {
         return 0;
@@ -134,6 +158,7 @@ final class PageView extends View {
 
     void polyClear() {
         polyRub = false;
+        polyCur = null;
         invalidate();
     }
 
@@ -216,12 +241,14 @@ final class PageView extends View {
                 s.add(x2, y2);
             }
             marks.replace(pageIndex, java.util.Collections.singletonList((Marks.Item) polyOn), s);
+            polyCur = s;
         } else {
             s.color = penColor;
             s.width = Math.max(penWidthPx, Ui.dp(getContext(), 1.5f)) / scale;
             s.add(x1, y1);
             s.add(x2, y2);
             marks.add(pageIndex, s);
+            polyCur = s;
         }
         polyOn = null;
         if (host != null) host.onMarksChanged();
@@ -720,7 +747,31 @@ final class PageView extends View {
                 c.drawRect(tmpR, selLine);
             }
         }
+        if (tool == POLY && polyActive()) {
+            // the polyline being drawn, and its end the next leg starts from
+            handle.setColor(Ui.ACCENT);
+            c.drawCircle(offX + polyCur.pts[polyCur.n - 2] * scale, offY + polyCur.pts[polyCur.n - 1] * scale,
+                    Ui.dp(getContext(), 6), handle);
+        }
         if (tool == POLY && polyRub) {
+            // like AutoCAD's dynamic input: the leg's length and angle beside it
+            float lenU = (float) Math.hypot(polyRX - polySX, polyRY - polySY);
+            float mmU = marks.scaleOf(pageIndex);
+            double ang = Math.toDegrees(Math.atan2(-(polyRY - polySY), polyRX - polySX));
+            if (ang < 0) ang += 360;
+            String lab = (mmU > 0 ? Marks.fmtLen(lenU * mmU, true) : "") + (mmU > 0 ? "  " : "")
+                    + Math.round(ang) + "\u00B0";
+            Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            lp.setTextSize(Ui.dp(getContext(), 13));
+            lp.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            float tx = offX + polyRX * scale + Ui.dp(getContext(), 14), ty = offY + polyRY * scale - Ui.dp(getContext(), 14);
+            float tw = lp.measureText(lab);
+            Paint bgp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bgp.setColor(0xE6202228);
+            c.drawRoundRect(tx - Ui.dp(getContext(), 6), ty - Ui.dp(getContext(), 16), tx + tw + Ui.dp(getContext(), 6),
+                    ty + Ui.dp(getContext(), 6), Ui.dp(getContext(), 6), Ui.dp(getContext(), 6), bgp);
+            lp.setColor(0xFFFFFFFF);
+            c.drawText(lab, tx, ty, lp);
             boxPaint.setPathEffect(null);
             boxPaint.setStyle(Paint.Style.STROKE);
             boxPaint.setColor(penColor);
@@ -742,7 +793,20 @@ final class PageView extends View {
                     : Math.max(1.2f * scale, Math.min(b[2] - b[0], b[3] - b[1]) * 0.05f);
             boxPaint.setStrokeWidth(Math.max(1f, lwPx));
             tmpR.set(b[0], b[1], b[2], b[3]);
-            if (shapeKind <= 1) c.drawRect(tmpR, boxPaint);
+            if (shapeKind == 4) {
+                float[] cp = Mep.cloudPoints(tmpR);
+                android.graphics.Path cl = new android.graphics.Path();
+                cl.moveTo(cp[0], cp[1]);
+                for (int i = 2; i + 1 < cp.length; i += 2) cl.lineTo(cp[i], cp[i + 1]);
+                cl.close();
+                c.drawPath(cl, boxPaint);
+            } else if (shapeKind == 5) {
+                boxPaint.setStrokeWidth(Ui.dp(getContext(), 2));
+                c.drawLine(shX0, shY0, shX1, shY1, boxPaint);
+                c.drawCircle(shX0, shY0, Ui.dp(getContext(), 4), boxPaint);
+                c.drawRect(shX1 - Ui.dp(getContext(), 26), shY1 - Ui.dp(getContext(), 14),
+                        shX1 + Ui.dp(getContext(), 26), shY1 + Ui.dp(getContext(), 14), boxPaint);
+            } else if (shapeKind <= 1) c.drawRect(tmpR, boxPaint);
             else c.drawOval(tmpR, boxPaint);
             boxPaint.setStrokeWidth(Ui.dp(getContext(), 1.5f));
         }
@@ -830,6 +894,10 @@ final class PageView extends View {
             handle.setColor(Ui.ACCENT);
             c.drawCircle(br[0], br[1], handleR, handle);
             c.drawLine(br[0] - k, br[1] - k, br[0] + k, br[1] + k, handleMark);
+            if (!Float.isNaN(selected.lx)) {
+                handle.setColor(Ui.ACCENT);
+                c.drawCircle(offX + selected.lx * scale, offY + selected.ly * scale, handleR * 0.8f, handle);
+            }
             float[] ph = plusHandle(selected);
             if (ph != null) {
                 handle.setColor(0xFF00A86B);
@@ -864,6 +932,22 @@ final class PageView extends View {
             }
             drawStamp(c, st, num);
             if (turned) c.restore();
+            float[] ld = Mep.leader(st);
+            if (ld != null) {
+                ink.setXfermode(null);
+                ink.setColor(st.color);
+                ink.setStyle(Paint.Style.STROKE);
+                ink.setStrokeWidth(Math.max(0.6f, st.rect.height() * 0.05f));
+                c.drawLine(ld[0], ld[1], ld[2], ld[3], ink);
+                android.graphics.Path hd = new android.graphics.Path();
+                hd.moveTo(ld[2], ld[3]);
+                hd.lineTo(ld[4], ld[5]);
+                hd.lineTo(ld[6], ld[7]);
+                hd.close();
+                ink.setStyle(Paint.Style.FILL);
+                c.drawPath(hd, ink);
+                ink.setStyle(Paint.Style.STROKE);
+            }
         }
     }
 
@@ -880,7 +964,16 @@ final class PageView extends View {
                 float sw = st.shapeWidth();
                 ink.setStrokeWidth(sw);
                 float in = sw / 2f;
-                if (st.kind == Marks.Stamp.RECT) {
+                if (st.kind == Marks.Stamp.RECT && st.cloud) {
+                    float[] cp = Mep.cloudPoints(new RectF(st.rect.left + in, st.rect.top + in,
+                            st.rect.right - in, st.rect.bottom - in));
+                    android.graphics.Path cl = new android.graphics.Path();
+                    cl.moveTo(cp[0], cp[1]);
+                    for (int i = 2; i + 1 < cp.length; i += 2) cl.lineTo(cp[i], cp[i + 1]);
+                    cl.close();
+                    ink.setStrokeJoin(Paint.Join.ROUND);
+                    c.drawPath(cl, ink);
+                } else if (st.kind == Marks.Stamp.RECT) {
                     c.drawRect(st.rect.left + in, st.rect.top + in,
                             st.rect.right - in, st.rect.bottom - in, ink);
                 } else {
@@ -2607,6 +2700,10 @@ final class PageView extends View {
             float[] realTl = stampPt(selected, r.left, r.top);
             float[] rh = rotHandle(selected);
             float[] ph = plusHandle(selected);
+            if (!Float.isNaN(selected.lx)
+                    && Math.hypot(x - (offX + selected.lx * scale), y - (offY + selected.ly * scale)) <= hitR) {
+                return G_TIP;
+            }
             if (ph != null && Math.hypot(x - ph[0], y - ph[1]) <= hitR * 1.2f) return G_PLUS;
             if (Math.hypot(x - rh[0], y - rh[1]) <= hitR) return G_ROTATE;
             if (Math.hypot(x - tl[0], y - tl[1]) <= hitR) return G_DELETE;
@@ -2896,12 +2993,27 @@ final class PageView extends View {
 
         switch (gesture) {
             case G_POLY:
-                // each drag is one straight leg; starting on a polyline's end carries it on
+                // Like AutoCAD: the first drag draws the first leg; after that every drag (or tap)
+                // carries the same polyline on from its end, until Done / Close.
                 if (a == MotionEvent.ACTION_DOWN) {
-                    float[] s0 = snapPoly(x, y, false);
-                    polySX = polyRX = s0[0];
-                    polySY = polyRY = s0[1];
-                    polyRub = false;
+                    if (polyActive()) {
+                        polyOn = polyCur;
+                        polyAtStart = false;
+                        polySX = polyCur.pts[polyCur.n - 2];
+                        polySY = polyCur.pts[polyCur.n - 1];
+                        float[] s0 = snapPoly(x, y, true);
+                        polyOn = polyCur;
+                        polyRX = s0[0];
+                        polyRY = s0[1];
+                        polyRub = true;
+                    } else {
+                        polyCur = null;
+                        float[] s0 = snapPoly(x, y, false);
+                        polySX = polyRX = s0[0];
+                        polySY = polyRY = s0[1];
+                        polyRub = false;
+                    }
+                    invalidate();
                 } else if (a == MotionEvent.ACTION_MOVE) {
                     if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
                     moved = true;
@@ -2915,7 +3027,7 @@ final class PageView extends View {
                     polyRY = s1[1];
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP) {
-                    if (moved) {
+                    if (moved || polyActive()) {
                         Marks.Stroke keepOn = polyOn;
                         boolean keepStart = polyAtStart;
                         float[] s2 = snapPoly(x, y, true);
@@ -2956,7 +3068,11 @@ final class PageView extends View {
                         moved = true;
                     }
                     float dx = (x - lastX) / scale, dy = (y - lastY) / scale;
-                    Marks.offset(dragItem, dx, dy);
+                    if (dragItem instanceof Marks.Stamp && !Float.isNaN(((Marks.Stamp) dragItem).lx)) {
+                        ((Marks.Stamp) dragItem).rect.offset(dx, dy); // the arrow stays on its target
+                    } else {
+                        Marks.offset(dragItem, dx, dy);
+                    }
                     for (Marks.Item r : riders) Marks.offset(r, dx, dy);
                     groupDx += dx;
                     groupDy += dy;
@@ -2982,14 +3098,34 @@ final class PageView extends View {
                     shY1 = y;
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP) {
-                    if (moved) {
+                    if (moved && shapeKind == 5) {
+                        // a note with an arrow: from where the arrow points to where the note goes
+                        Marks.Stamp s = new Marks.Stamp();
+                        s.kind = Marks.Stamp.TEXT;
+                        s.text = "Note";
+                        s.color = penColor;
+                        s.boxed = true;
+                        float[] nat = Marks.StampArt.natural(s);
+                        float hh = Ui.dp(getContext(), 30) / scale, ww = hh * nat[0] / nat[1];
+                        float bx = (x - offX) / scale, by = (y - offY) / scale;
+                        s.rect.set(bx - ww / 2, by - hh / 2, bx + ww / 2, by + hh / 2);
+                        s.lx = (shX0 - offX) / scale;
+                        s.ly = (shY0 - offY) / scale;
+                        marks.add(pageIndex, s);
+                        selected = s;
+                        if (host != null) {
+                            host.onMarksChanged();
+                            host.onTapItem(s); // type the note straight away
+                        }
+                    } else if (moved) {
                         shX1 = x;
                         shY1 = y;
                         float[] b = shapeBox();
                         float minPx = Ui.dp(getContext(), 6);
                         if (b[2] - b[0] >= minPx && b[3] - b[1] >= minPx) {
                             Marks.Stamp s = new Marks.Stamp();
-                            s.kind = shapeKind <= 1 ? Marks.Stamp.RECT : Marks.Stamp.OVAL;
+                            s.kind = shapeKind <= 1 || shapeKind == 4 ? Marks.Stamp.RECT : Marks.Stamp.OVAL;
+                            s.cloud = shapeKind == 4;
                             s.color = penColor;
                             s.lw = shapeLw;
                             s.rect.set((b[0] - offX) / scale, (b[1] - offY) / scale,
@@ -3369,6 +3505,16 @@ final class PageView extends View {
                     } else if (host != null) {
                         host.onPlusPick(selected);
                     }
+                }
+                break;
+            case G_TIP:
+                if (a == MotionEvent.ACTION_MOVE && selected != null) {
+                    selected.lx = (x - offX) / scale;
+                    selected.ly = (y - offY) / scale;
+                    moved = true;
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP && moved && host != null) {
+                    host.onMarksChanged();
                 }
                 break;
             case G_RUN_PLUS:
