@@ -1317,7 +1317,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private final ArrayList<View> sections = new ArrayList<>();
     private final ArrayList<String> secNames = new ArrayList<>();
     private final ArrayList<Integer> secColors = new ArrayList<>(), secCounts = new ArrayList<>();
-    private View sectorList;
+    private LinearLayout sectorList;
     private TextView palBack, palTitle;
     private int curSector = -1;
 
