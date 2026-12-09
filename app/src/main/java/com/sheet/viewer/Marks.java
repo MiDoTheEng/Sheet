@@ -25,6 +25,8 @@ final class Marks {
         int color;
         float width;
         boolean hi;
+        /** A polyline: straight lines between its points (not a smoothed freehand curve). */
+        boolean straight;
         float[] pts = new float[64];
         int n; // number of floats used in pts
         final RectF box = new RectF();
@@ -51,6 +53,8 @@ final class Marks {
                 p.moveTo(pts[0], pts[1]);
                 if (n == 2) {
                     p.lineTo(pts[0] + 0.01f, pts[1] + 0.01f);
+                } else if (straight) {
+                    for (int i = 2; i < n; i += 2) p.lineTo(pts[i], pts[i + 1]);
                 } else {
                     for (int i = 2; i < n; i += 2) {
                         float mx = (pts[i - 2] + pts[i]) / 2f, my = (pts[i - 1] + pts[i + 1]) / 2f;
@@ -462,6 +466,8 @@ final class Marks {
         java.util.List<Item> group;
         /** A move of the group by (dx, dy) rather than adding / removing it. */
         boolean move;
+        /** A swap: the group goes and this one comes (e.g. pipes merged into one). */
+        Item swapIn;
         float dx, dy;
 
         Op(int page, Item item, boolean add) {
@@ -472,6 +478,17 @@ final class Marks {
 
         /** Does (or, with back, undoes) this change. */
         void apply(Marks m, boolean back) {
+            if (swapIn != null) {
+                ArrayList<Item> l = m.list(page);
+                if (back) {
+                    l.remove(swapIn);
+                    l.addAll(group);
+                } else {
+                    l.removeAll(group);
+                    l.add(swapIn);
+                }
+                return;
+            }
             if (move) {
                 float sx = back ? -dx : dx, sy = back ? -dy : dy;
                 for (Item it : group) offset(it, sx, sy);
@@ -485,6 +502,19 @@ final class Marks {
             } else if (adding) l.add(item);
             else l.remove(item);
         }
+    }
+
+    /** These items replaced by one new one, as one undo step. */
+    void replace(int page, java.util.List<Item> old, Item nw) {
+        ArrayList<Item> gone = new ArrayList<>();
+        for (Item it : old) if (list(page).contains(it)) gone.add(it);
+        list(page).removeAll(gone);
+        list(page).add(nw);
+        Op o = new Op(page, null, true);
+        o.group = gone;
+        o.swapIn = nw;
+        undo.add(o);
+        redo.clear();
     }
 
     /** Several items taken off a page as one undo step. */
@@ -726,6 +756,7 @@ final class Marks {
                     o.put("c", s.color);
                     o.put("w", s.width);
                     o.put("hi", s.hi);
+                    if (s.straight) o.put("st", true);
                     JSONArray p = new JSONArray();
                     for (int j = 0; j < s.n; j++) p.put(Math.round(s.pts[j] * 100f) / 100.0);
                     o.put("p", p);
@@ -837,6 +868,7 @@ final class Marks {
                     s.color = o.getInt("c");
                     s.width = (float) o.getDouble("w");
                     s.hi = o.optBoolean("hi", false);
+                    s.straight = o.optBoolean("st", false);
                     JSONArray p = o.getJSONArray("p");
                     for (int q = 0; q + 1 < p.length(); q += 2) {
                         s.add((float) p.getDouble(q), (float) p.getDouble(q + 1));

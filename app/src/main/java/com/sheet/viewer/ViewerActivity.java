@@ -260,6 +260,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             if ("shape".equals(curPanel)) hideToolPanel();
             else shapeMenu();
         });
+        tool(bar, ToolButton.POLY, "Polyline", v -> {
+            if ("poly".equals(curPanel)) hideToolPanel();
+            else polyPanel();
+        });
         bScale = tool(bar, ToolButton.SCALE, "Scale", v -> {
             if ("scale".equals(curPanel)) hideToolPanel();
             else scalePanel();
@@ -356,6 +360,72 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         else go(p);
         marksChangedUi();
         if ("select".equals(curPanel)) selectPanel();
+    }
+
+    /** The last pipe system and duct system picked in the MEP panel (for polylines). */
+    private final int[] lastSys = {0, 0};
+
+    @Override
+    public void onPolyChanged(int points) {
+        if ("poly".equals(curPanel) && toolTitle != null) {
+            toolTitle.setText(points == 0 ? "Polyline" : "Polyline \u00B7 " + points + " points");
+        }
+    }
+
+    /** Leaving the polyline tool keeps what was drawn, as a line. */
+    private void leavePoly() {
+        if (page.polyPoints() >= 2) page.polyFinish(0, 0);
+        else page.polyClear();
+        if (page.tool == PageView.POLY) {
+            curPanel = null;
+            setTool(PageView.HAND);
+        }
+    }
+
+    /** Turns the polyline (or picked lines) into pipes or ducts of the last-used system. */
+    private void finishPolyAs(int as) {
+        int kind = as == 2 ? Marks.Run.DUCT : Marks.Run.PIPE;
+        int sys = lastSys[as == 2 ? 1 : 0];
+        if (as != 0) page.setRunSize(presetFor(kind, sys));
+        page.polyFinish(as, sys);
+    }
+
+    private void polyPanel() {
+        setTool(PageView.POLY);
+        LinearLayout box = panelBox();
+        box.addView(dialogCaption("Tap each corner (or drag each leg). Ortho and 45\u00B0 snaps apply."));
+        LinearLayout edit = hRow();
+        miniChip(edit, "\u21B6 Point", Ui.TEXT, v -> page.polyBack());
+        miniChip(edit, "\u2715 Clear", 0xFFE57373, v -> page.polyClear());
+        box.addView(scrollRow(edit));
+        box.addView(dialogCaption("Finish as"));
+        LinearLayout fin = hRow();
+        miniChip(fin, "\u2713 Line", Ui.ACCENT, v -> finishPolyAs(0));
+        miniChip(fin, "\u2713 Pipe \u00B7 " + Mep.PIPE_NAMES[lastSys[0]], Ui.ACCENT, v -> finishPolyAs(1));
+        miniChip(fin, "\u2713 Duct \u00B7 " + Mep.DUCT_NAMES[lastSys[1]], Ui.ACCENT, v -> finishPolyAs(2));
+        box.addView(scrollRow(fin));
+        showToolPanel("poly", "Polyline", box);
+        onPolyChanged(page.polyPoints());
+    }
+
+    /** Picked pen lines / polylines become pipes or ducts (freehand wobble straightened). */
+    private void linesToRuns(java.util.List<Marks.Item> picked, boolean duct) {
+        int kind = duct ? Marks.Run.DUCT : Marks.Run.PIPE;
+        int sys = lastSys[duct ? 1 : 0];
+        java.util.ArrayList<Marks.Item> lines = new java.util.ArrayList<>();
+        for (Marks.Item it : picked) if (it instanceof Marks.Stroke && !((Marks.Stroke) it).hi) lines.add(it);
+        if (lines.isEmpty()) return;
+        marks.removeAll(pageIndex, lines);
+        page.refresh();
+        page.setRunSize(presetFor(kind, sys));
+        float tol = Ui.dp(this, 4) / page.viewScale();
+        for (Marks.Item it : lines) {
+            Marks.Stroke s = (Marks.Stroke) it;
+            float[] p = s.straight ? java.util.Arrays.copyOf(s.pts, s.n) : PageView.simplify(s.pts, s.n, tol);
+            page.makeRuns(p, p.length, kind, sys);
+        }
+        page.clearPicked();
+        marksChangedUi();
     }
 
     @Override
@@ -680,6 +750,12 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 }
                 page.setPicked(out);
             });
+        }
+        boolean anyLine = false;
+        for (Marks.Item it : picked) if (it instanceof Marks.Stroke && !((Marks.Stroke) it).hi) anyLine = true;
+        if (anyLine) {
+            miniChip(acts, "\u21AA Pipes", Ui.ACCENT, v -> linesToRuns(picked, false));
+            miniChip(acts, "\u21AA Ducts", Ui.ACCENT, v -> linesToRuns(picked, true));
         }
         miniChip(acts, "\u2715 Delete", 0xFFE57373, v -> {
             marks.removeAll(pageIndex, picked);
@@ -1219,6 +1295,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }
         boolean wasShown = toolPanel.getVisibility() == View.VISIBLE;
         if ("edit".equals(curPanel) && !"edit".equals(key)) flushEditRun();
+        if ("poly".equals(curPanel) && !"poly".equals(key)) leavePoly();
         curPanel = key;
         toolTitle.setText(title);
         toolBody.removeAllViews();
@@ -1237,6 +1314,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private void hideToolPanel() {
         if (toolPanel == null) return;
+        if ("poly".equals(curPanel)) leavePoly();
         if ("edit".equals(curPanel) || "select".equals(curPanel)) flushEditRun();
         if ("shape".equals(curPanel) && page.tool == PageView.SHAPE) {
             curPanel = null;
@@ -1408,6 +1486,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         bHand.setOn(false);
         curKind = kind;
         curSys = sys;
+        lastSys[kind == Marks.Run.DUCT ? 1 : 0] = sys;
         String preset = presetFor(kind, sys);
         page.setRunSize(preset);
         runSizeBtn.setText(preset.isEmpty() ? "Size \u25BE" : preset + " \u25BE");

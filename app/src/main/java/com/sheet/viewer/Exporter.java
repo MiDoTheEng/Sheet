@@ -431,6 +431,8 @@ final class Exporter {
         cs.moveTo(p[0], p[1]);
         if (s.n == 2) {
             cs.lineTo(p[0] + 0.01f, p[1] + 0.01f);
+        } else if (s.straight) {
+            for (int i = 2; i < s.n; i += 2) cs.lineTo(p[i], p[i + 1]);
         } else {
             // Same smooth curve as on screen.
             float x0 = p[0], y0 = p[1];

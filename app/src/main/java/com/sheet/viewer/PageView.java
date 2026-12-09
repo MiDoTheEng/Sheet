@@ -69,6 +69,9 @@ final class PageView extends View {
 
         /** A quick tap with two fingers (undo) or three fingers (redo). */
         void onFingerTap(int fingers);
+
+        /** The polyline being drawn now has this many points. */
+        void onPolyChanged(int points);
     }
 
     /** What the render thread needs to know about the view. */
@@ -77,12 +80,12 @@ final class PageView extends View {
         float scale, offX, offY, pageW, pageH, baseScale;
     }
 
-    static final int HAND = 0, PEN = 1, HI = 2, ERASER = 3, RUN = 4, SYMBOL = 5, DIM = 6, CAL = 7, SELECT = 8, SHAPE = 9;
+    static final int HAND = 0, PEN = 1, HI = 2, ERASER = 3, RUN = 4, SYMBOL = 5, DIM = 6, CAL = 7, SELECT = 8, SHAPE = 9, POLY = 10;
 
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
             G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13,
-            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18;
+            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18, G_POLY = 19;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -106,6 +109,103 @@ final class PageView extends View {
     private boolean pubValid;
 
     private ArrayList<Marks.Item> items;
+    /** Polyline tool: its points so far (page units), and the moving end while dragging. */
+    private float[] poly = new float[32];
+    private int polyN;
+    private boolean polyRub;
+    private float polyRX, polyRY;
+
+    int polyPoints() {
+        return polyN / 2;
+    }
+
+    private void polyAdd(float x, float y) {
+        if (polyN >= 2 && Math.hypot(x - poly[polyN - 2], y - poly[polyN - 1]) < Ui.dp(getContext(), 4) / scale) return;
+        if (polyN + 2 > poly.length) poly = java.util.Arrays.copyOf(poly, poly.length * 2);
+        poly[polyN++] = x;
+        poly[polyN++] = y;
+        if (host != null) host.onPolyChanged(polyN / 2);
+    }
+
+    /** Takes the last point off the polyline. */
+    void polyBack() {
+        if (polyN >= 2) polyN -= 2;
+        invalidate();
+        if (host != null) host.onPolyChanged(polyN / 2);
+    }
+
+    void polyClear() {
+        polyN = 0;
+        polyRub = false;
+        invalidate();
+        if (host != null) host.onPolyChanged(0);
+    }
+
+    /** Finishes the polyline: as = 0 a line, 1 pipes, 2 ducts (of system sys). */
+    void polyFinish(int as, int sys) {
+        if (polyN >= 4) {
+            if (as == 0) {
+                Marks.Stroke s = new Marks.Stroke();
+                s.straight = true;
+                s.color = penColor;
+                s.width = penWidthPx / scale;
+                for (int i = 0; i + 1 < polyN; i += 2) s.add(poly[i], poly[i + 1]);
+                marks.add(pageIndex, s);
+                if (host != null) host.onMarksChanged();
+            } else {
+                makeRuns(poly, polyN, as == 2 ? Marks.Run.DUCT : Marks.Run.PIPE, sys);
+            }
+        }
+        polyClear();
+    }
+
+    /** A polyline point: onto a pipe / duct end or a line's corner, else straight / 45 degrees (or ortho) from the last. */
+    private float[] snapPoly(float x, float y) {
+        float px = Math.max(0, Math.min(pageW, (x - offX) / scale));
+        float py = Math.max(0, Math.min(pageH, (y - offY) / scale));
+        float best = Ui.dp(getContext(), 16) / scale;
+        boolean snapped = false;
+        if (items != null) {
+            for (Marks.Item it : items) {
+                float[] q;
+                int n;
+                if (it instanceof Marks.Run) {
+                    q = ((Marks.Run) it).pts;
+                    n = ((Marks.Run) it).n;
+                } else if (it instanceof Marks.Stroke && ((Marks.Stroke) it).straight) {
+                    q = ((Marks.Stroke) it).pts;
+                    n = ((Marks.Stroke) it).n;
+                } else continue;
+                for (int i = 0; i + 1 < n; i += 2) {
+                    float d = (float) Math.hypot(q[i] - px, q[i + 1] - py);
+                    if (d < best) {
+                        best = d;
+                        px = q[i];
+                        py = q[i + 1];
+                        snapped = true;
+                    }
+                }
+            }
+        }
+        if (!snapped && polyN >= 2) {
+            float lx = poly[polyN - 2], ly = poly[polyN - 1];
+            if (ortho) {
+                if (Math.abs(px - lx) >= Math.abs(py - ly)) py = ly;
+                else px = lx;
+            } else {
+                float dx = px - lx, dy = py - ly, len = (float) Math.hypot(dx, dy);
+                if (len > 0) {
+                    double a = Math.atan2(dy, dx), step = Math.PI / 4, sa = Math.round(a / step) * step;
+                    if (Math.abs(a - sa) < Math.toRadians(8)) {
+                        px = lx + (float) (Math.cos(sa) * len);
+                        py = ly + (float) (Math.sin(sa) * len);
+                    }
+                }
+            }
+        }
+        return new float[]{px, py};
+    }
+
     /** Shape tool: 0 rectangle, 1 square, 2 oval, 3 circle; its colour and line width (page units, 0 = auto). */
     int shapeKind;
     int shapeColor = 0xFFE53935;
@@ -576,6 +676,27 @@ final class PageView extends View {
                 c.drawRect(tmpR, selLine);
             }
         }
+        if (tool == POLY && polyN >= 2) {
+            boxPaint.setPathEffect(null);
+            boxPaint.setStyle(Paint.Style.STROKE);
+            boxPaint.setColor(penColor);
+            boxPaint.setStrokeWidth(Math.max(Ui.dp(getContext(), 2), penWidthPx));
+            android.graphics.Path pl = new android.graphics.Path();
+            pl.moveTo(offX + poly[0] * scale, offY + poly[1] * scale);
+            for (int i = 2; i + 1 < polyN; i += 2) pl.lineTo(offX + poly[i] * scale, offY + poly[i + 1] * scale);
+            c.drawPath(pl, boxPaint);
+            if (polyRub) {
+                boxPaint.setPathEffect(boxDash);
+                c.drawLine(offX + poly[polyN - 2] * scale, offY + poly[polyN - 1] * scale,
+                        offX + polyRX * scale, offY + polyRY * scale, boxPaint);
+                boxPaint.setPathEffect(null);
+            }
+            handle.setColor(penColor);
+            for (int i = 0; i + 1 < polyN; i += 2) {
+                c.drawCircle(offX + poly[i] * scale, offY + poly[i + 1] * scale, Ui.dp(getContext(), 4), handle);
+            }
+            boxPaint.setStrokeWidth(Ui.dp(getContext(), 1.5f));
+        }
         if (gesture == G_SHAPE && moved) {
             float[] b = shapeBox();
             boxPaint.setPathEffect(null);
@@ -869,6 +990,193 @@ final class PageView extends View {
 
     private static boolean isLast(Marks.Run r, float px, float py) {
         return Math.abs(r.pts[r.n - 2] - px) < 0.02f && Math.abs(r.pts[r.n - 1] - py) < 0.02f;
+    }
+
+    /** Is (px, py) on another pipe / duct of this kind: an end or its side? */
+    private boolean onRun(float px, float py, int kind, Marks.Run not) {
+        if (items == null) return false;
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Run) || it == not || ((Marks.Run) it).kind != kind) continue;
+            if (((Marks.Run) it).near(px, py, 0.05f)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Saves a finished pipe / duct and joins it to what it touches: one straight on with the
+     * same size merges into it (one pipe); at an angle, an elbow; onto a side, a tee or take-off;
+     * straight on with another size, a reducer.
+     */
+    void commitRun(Marks.Run done, boolean dim) {
+        if (done.points() < 2) return;
+        // Ortho, landing on another pipe's end: line the free start up so the pipe stays straight.
+        if (ortho && done.points() == 2) {
+            float sx = done.pts[0], sy = done.pts[1], ex = done.pts[2], ey = done.pts[3];
+            float dx = Math.abs(ex - sx), dy = Math.abs(ey - sy);
+            boolean skew = dx > 0.01f && dy > 0.01f && Math.min(dx, dy) < Math.max(dx, dy) * 0.25f;
+            if (skew && runEndAt(ex, ey, done.kind) != null && !onRun(sx, sy, done.kind, done)) {
+                if (dx < dy) done.pts[0] = ex;
+                else done.pts[1] = ey;
+            }
+        }
+        float sx = done.pts[0], sy = done.pts[1];
+        float ex = done.pts[done.n - 2], ey = done.pts[done.n - 1];
+        Marks.Run inRun = runEndAt(sx, sy, done.kind);
+        Marks.Run outRun = runEndAt(ex, ey, done.kind);
+        if (outRun == inRun) outRun = null;
+        ArrayList<Marks.Item> absorbed = new ArrayList<>();
+        Marks.Run cur = done;
+        boolean mergedStart = false;
+        if (inRun != null) {
+            boolean inLast = isLast(inRun, sx, sy);
+            if (canMerge(inRun, inLast, done, false)) {
+                cur = merged(inRun, inLast, done, false);
+                absorbed.add(inRun);
+                mergedStart = true;
+            } else {
+                addElbow(inRun, inLast, done, false);
+            }
+        }
+        if (outRun != null) {
+            boolean outLast = isLast(outRun, ex, ey);
+            if (canMerge(cur, true, outRun, outLast)) {
+                cur = merged(cur, true, outRun, outLast);
+                absorbed.add(outRun);
+            } else {
+                addElbow(cur, true, outRun, outLast);
+            }
+        }
+        // Started / ended on the side of another: tee, lateral or take-off.
+        if (inRun == null && !mergedStart) addBranchFit(cur, true);
+        if (outRun == null) addBranchFit(cur, false);
+        // dimensions of pipes merged away go; the merged pipe gets one
+        boolean hadDim = false;
+        for (Marks.Item a : absorbed) {
+            Marks.Run r = (Marks.Run) a;
+            for (Marks.Dim d : dimsOf(r)) {
+                marks.remove(pageIndex, d);
+                if (d == selDim) selDim = null;
+                hadDim = true;
+            }
+        }
+        if (absorbed.isEmpty()) marks.add(pageIndex, cur);
+        else marks.replace(pageIndex, absorbed, cur);
+        // Joined straight on to one of another size: a reducer.
+        updateReducers(cur, false);
+        if (dim || hadDim) selDim = addDimFor(cur, false);
+        invalidate();
+        if (host != null) host.onMarksChanged();
+    }
+
+    /** Dimensions that measure this pipe end to end. */
+    private ArrayList<Marks.Dim> dimsOf(Marks.Run r) {
+        ArrayList<Marks.Dim> out = new ArrayList<>();
+        if (items == null || r.points() < 2) return out;
+        float ax = r.pts[0], ay = r.pts[1], bx = r.pts[r.n - 2], by = r.pts[r.n - 1];
+        float tol = Math.max(0.5f, r.w);
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Dim)) continue;
+            Marks.Dim d = (Marks.Dim) it;
+            boolean same = Math.hypot(d.x1 - ax, d.y1 - ay) < tol && Math.hypot(d.x2 - bx, d.y2 - by) < tol;
+            boolean flip = Math.hypot(d.x1 - bx, d.y1 - by) < tol && Math.hypot(d.x2 - ax, d.y2 - ay) < tol;
+            if (same || flip) out.add(d);
+        }
+        return out;
+    }
+
+    /** Can a's end and b's end join into one pipe: same kind, system and size, straight on. */
+    private static boolean canMerge(Marks.Run a, boolean aLast, Marks.Run b, boolean bLast) {
+        if (a.kind != b.kind || a.clampSys() != b.clampSys() || a.points() < 2 || b.points() < 2) return false;
+        String as = a.size.trim(), bs = b.size.trim();
+        if (!as.isEmpty() && !bs.isEmpty() && !as.equalsIgnoreCase(bs)) return false;
+        int ai = aLast ? a.n - 2 : 0, ap = aLast ? a.n - 4 : 2;
+        int bi = bLast ? b.n - 2 : 0, bp = bLast ? b.n - 4 : 2;
+        float l1 = (float) Math.hypot(a.pts[ai] - a.pts[ap], a.pts[ai + 1] - a.pts[ap + 1]);
+        float l2 = (float) Math.hypot(b.pts[bp] - b.pts[bi], b.pts[bp + 1] - b.pts[bi + 1]);
+        if (l1 <= 0 || l2 <= 0) return false;
+        float ux = (a.pts[ai] - a.pts[ap]) / l1, uy = (a.pts[ai + 1] - a.pts[ap + 1]) / l1;
+        float vx = (b.pts[bp] - b.pts[bi]) / l2, vy = (b.pts[bp + 1] - b.pts[bi + 1]) / l2;
+        return ux * vx + uy * vy > 0.9986f; // within about 3 degrees of straight
+    }
+
+    /** One pipe made of a (its joint end) followed by b (from its joint end); a's details are kept. */
+    private static Marks.Run merged(Marks.Run a, boolean aLast, Marks.Run b, boolean bLast) {
+        Marks.Run m = new Marks.Run();
+        m.kind = a.kind;
+        m.sys = a.sys;
+        m.size = a.size.trim().isEmpty() ? b.size : a.size;
+        m.tag = a.tag.isEmpty() ? b.tag : a.tag;
+        m.note = a.note.isEmpty() ? b.note : a.note;
+        m.w = a.w;
+        m.th = a.th;
+        // a, ending at the joint (the joint point itself dropped: it is a straight run)
+        int an = a.points(), bn = b.points();
+        for (int i = 0; i < an - 1; i++) {
+            int k = aLast ? i : an - 1 - i;
+            m.add(a.pts[k * 2], a.pts[k * 2 + 1]);
+        }
+        for (int i = 1; i < bn; i++) {
+            int k = bLast ? bn - 1 - i : i;
+            m.add(b.pts[k * 2], b.pts[k * 2 + 1]);
+        }
+        return m;
+    }
+
+    /**
+     * Turns a polyline into pipes or ducts: a piece per straight leg, joined with elbows
+     * (and to anything it starts or ends on), exactly as if each leg had been drawn by hand.
+     */
+    void makeRuns(float[] p, int n, int kind, int sys) {
+        if (n < 4) return;
+        String keep = runSize;
+        for (int i = 2; i + 1 < n; i += 2) {
+            if (Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) < 1e-3) continue;
+            Marks.Run r = newDraft(kind, sys);
+            r.add(p[i - 2], p[i - 1]);
+            r.add(p[i], p[i + 1]);
+            commitRun(r, false);
+        }
+        runSize = keep;
+    }
+
+    /** Fewer points along a freehand line: corners kept, wobble dropped (tol in page units). */
+    static float[] simplify(float[] p, int n, float tol) {
+        int count = n / 2;
+        if (count <= 2) return java.util.Arrays.copyOf(p, n);
+        boolean[] keep = new boolean[count];
+        keep[0] = keep[count - 1] = true;
+        java.util.ArrayDeque<int[]> st = new java.util.ArrayDeque<>();
+        st.push(new int[]{0, count - 1});
+        while (!st.isEmpty()) {
+            int[] s = st.pop();
+            int a = s[0], b = s[1];
+            float ax = p[a * 2], ay = p[a * 2 + 1], bx = p[b * 2], by = p[b * 2 + 1];
+            float dx = bx - ax, dy = by - ay, len = (float) Math.hypot(dx, dy);
+            float far = -1;
+            int idx = -1;
+            for (int i = a + 1; i < b; i++) {
+                float x = p[i * 2], y = p[i * 2 + 1];
+                float d = len == 0 ? (float) Math.hypot(x - ax, y - ay) : Math.abs(dy * x - dx * y + bx * ay - by * ax) / len;
+                if (d > far) {
+                    far = d;
+                    idx = i;
+                }
+            }
+            if (idx >= 0 && far > tol) {
+                keep[idx] = true;
+                st.push(new int[]{a, idx});
+                st.push(new int[]{idx, b});
+            }
+        }
+        float[] out = new float[n];
+        int m = 0;
+        for (int i = 0; i < count; i++) {
+            if (keep[i]) {
+                out[m++] = p[i * 2];
+                out[m++] = p[i * 2 + 1];
+            }
+        }
+        return java.util.Arrays.copyOf(out, m);
     }
 
     /**
@@ -1439,7 +1747,7 @@ final class PageView extends View {
         float px = Math.max(0, Math.min(pageW, (x - offX) / scale));
         float py = Math.max(0, Math.min(pageH, (y - offY) / scale));
         float snapR = Ui.dp(getContext(), 18) / scale;
-        boolean snapped = false;
+        boolean snapped = false, endSnap = false;
         float best = snapR;
         if (items != null) {
             for (Marks.Item it : items) {
@@ -1452,6 +1760,7 @@ final class PageView extends View {
                         px = r.pts[i];
                         py = r.pts[i + 1];
                         snapped = true;
+                        endSnap = true;
                     }
                 }
             }
@@ -1489,8 +1798,9 @@ final class PageView extends View {
                 }
             }
         }
-        if (ortho && draft != null && draft.points() >= 1) {
-            // Ortho: only straight across or straight up/down from the start.
+        if (ortho && !endSnap && draft != null && draft.points() >= 1) {
+            // Ortho: only straight across or straight up/down from the start
+            // (but landing on another pipe's end always wins; the start lines up on lift).
             float lx = draft.pts[draft.n - 2], ly = draft.pts[draft.n - 1];
             if (Math.abs(px - lx) >= Math.abs(py - ly)) py = ly;
             else px = lx;
@@ -1949,10 +2259,11 @@ final class PageView extends View {
         }
         // Once a pen has been used, the pen draws and fingers move / zoom / turn pages.
         if (penSeen && !downIsPen && (tool == RUN || tool == DIM || tool == CAL || tool == PEN
-                || tool == HI || tool == ERASER || tool == SHAPE)) {
+                || tool == HI || tool == ERASER || tool == SHAPE || tool == POLY)) {
             return G_NAV;
         }
         if (tool == SHAPE) return G_SHAPE;
+        if (tool == POLY) return G_POLY;
         if (tool == HAND) {
             // touch an item and drag: it moves (a quick tap still opens it)
             Marks.Item it = itemAt(x, y);
@@ -2188,6 +2499,34 @@ final class PageView extends View {
         }
 
         switch (gesture) {
+            case G_POLY:
+                if (a == MotionEvent.ACTION_DOWN) {
+                    float[] s0 = snapPoly(x, y);
+                    if (polyN == 0) polyAdd(s0[0], s0[1]); // the first point: where the line starts
+                    polyRub = true;
+                    polyRX = s0[0];
+                    polyRY = s0[1];
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_MOVE) {
+                    if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    moved = true;
+                    float[] s1 = snapPoly(x, y);
+                    polyRX = s1[0];
+                    polyRY = s1[1];
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP) {
+                    // a drag ends a leg where the finger lifts; a tap puts the next corner there
+                    float[] s2 = snapPoly(x, y);
+                    polyAdd(s2[0], s2[1]);
+                    polyRub = false;
+                    moved = false;
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_CANCEL) {
+                    polyRub = false;
+                    moved = false;
+                    invalidate();
+                }
+                break;
             case G_ITEM_DRAG:
                 if (dragItem == null) break;
                 if (a == MotionEvent.ACTION_DOWN) {
@@ -2369,24 +2708,7 @@ final class PageView extends View {
                         commitRunPoint(rubX, rubY);
                         Marks.Run done = draft;
                         draft = newDraft(done.kind, done.sys);
-                        if (done.points() >= 2) {
-                            // Joined end-to-end with another at 90 / 45 degrees: add an elbow.
-                            Marks.Run inRun = runEndAt(done.pts[0], done.pts[1], done.kind);
-                            if (inRun != null) addElbow(inRun, isLast(inRun, done.pts[0], done.pts[1]), done, false);
-                            Marks.Run outRun = runEndAt(done.pts[done.n - 2], done.pts[done.n - 1], done.kind);
-                            if (outRun != null) {
-                                addElbow(done, true, outRun, isLast(outRun, done.pts[done.n - 2], done.pts[done.n - 1]));
-                            }
-                            // Started / ended on the side of another: tee, lateral or take-off.
-                            if (inRun == null) addBranchFit(done, true);
-                            if (outRun == null) addBranchFit(done, false);
-                            marks.add(pageIndex, done);
-                            // Joined straight on to one of another size: a reducer.
-                            updateReducers(done, false);
-                            // Its dimension shows the side handle right away (no tap needed).
-                            if (autoDim) selDim = addDimFor(done, false);
-                            if (host != null) host.onMarksChanged();
-                        }
+                        if (done.points() >= 2) commitRun(done, autoDim);
                         if (host != null) host.onDraftChanged(0);
                     } else {
                         // A tap on something already drawn opens it for editing;

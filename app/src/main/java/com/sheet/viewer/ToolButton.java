@@ -10,7 +10,7 @@ import android.view.View;
 /** A toolbar button: a small line icon drawn in code with a label under it. */
 final class ToolButton extends View {
     static final int PAN = 0, PEN = 1, MARKER = 2, ERASER = 3, SIGN = 4, DATE = 5, STAMP = 6,
-            UNDO = 7, REDO = 8, TEXT = 9, TICK = 10, BARPOS = 11, SHAPES = 12, MEP = 13, DIM = 14, SCALE = 15, SELECT = 16;
+            UNDO = 7, REDO = 8, TEXT = 9, TICK = 10, BARPOS = 11, SHAPES = 12, MEP = 13, DIM = 14, SCALE = 15, SELECT = 16, POLY = 17;
 
     private final int kind;
     private final String label;
@@ -148,6 +148,14 @@ final class ToolButton extends View {
                 p.lineTo(7.5f, 16.5f); p.close();
                 p.moveTo(12, 12); p.lineTo(12, 4.5f);
                 p.moveTo(9.5f, 4.5f); p.lineTo(14.5f, 4.5f);
+                break;
+            case POLY:
+                // a polyline with corner dots
+                p.moveTo(3, 18); p.lineTo(8, 7); p.lineTo(15, 14); p.lineTo(21, 5);
+                p.addCircle(3, 18, 1.6f, Path.Direction.CW);
+                p.addCircle(8, 7, 1.6f, Path.Direction.CW);
+                p.addCircle(15, 14, 1.6f, Path.Direction.CW);
+                p.addCircle(21, 5, 1.6f, Path.Direction.CW);
                 break;
             case SELECT:
                 // a dashed selection box with an arrow pointer
