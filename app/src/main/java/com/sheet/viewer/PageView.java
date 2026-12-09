@@ -1831,6 +1831,22 @@ final class PageView extends View {
                 }
             }
         }
+        if (!snapped && items != null && draft != null && draft.flex && draft.points() >= 1) {
+            for (Marks.Item it : items) {
+                if (!(it instanceof Marks.Stamp) || ((Marks.Stamp) it).kind != Marks.Stamp.SYM) continue;
+                Marks.Stamp st = (Marks.Stamp) it;
+                if (Mep.flowOf(st.sym) == 0) continue;
+                float sx = st.rect.centerX(), sy = st.rect.centerY();
+                float rr = Math.max(snapR, Math.min(st.rect.width(), st.rect.height()) / 2);
+                if (Math.hypot(sx - px, sy - py) < rr) {
+                    px = sx;
+                    py = sy;
+                    snapped = true;
+                    endSnap = true;
+                    break;
+                }
+            }
+        }
         if (!snapped && items != null) {
             float bestS = snapR * 0.8f;
             for (Marks.Item it : items) {
@@ -2093,6 +2109,52 @@ final class PageView extends View {
         if (host != null) host.onMarksChanged();
     }
 
+    /**
+     * Runs a flexible duct from the nearest duct (same system if there is one) to this air
+     * terminal's neck. It leaves the duct's side with a take-off, or carries on from its end.
+     */
+    boolean connectFlex(Marks.Stamp s) {
+        if (items == null) return false;
+        int want = Mep.connectOf(s.sym) - 100;
+        float cx = s.rect.centerX(), cy = s.rect.centerY();
+        Marks.Run best = null;
+        float bestD = Float.MAX_VALUE, fx = 0, fy = 0;
+        for (int pass = 0; pass < 2 && best == null; pass++) {
+            for (Marks.Item it : items) {
+                if (!(it instanceof Marks.Run)) continue;
+                Marks.Run r = (Marks.Run) it;
+                if (r.kind != Marks.Run.DUCT || r.points() < 2 || r.flex) continue;
+                if (pass == 0 && r.clampSys() != want) continue; // first try its own system
+                for (int i = 2; i + 1 < r.n; i += 2) {
+                    float ax = r.pts[i - 2], ay = r.pts[i - 1], dx = r.pts[i] - ax, dy = r.pts[i + 1] - ay;
+                    float l2 = dx * dx + dy * dy;
+                    if (l2 == 0) continue;
+                    float t = Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / l2));
+                    float qx = ax + t * dx, qy = ay + t * dy;
+                    float d = (float) Math.hypot(cx - qx, cy - qy);
+                    if (d < bestD) {
+                        bestD = d;
+                        best = r;
+                        fx = qx;
+                        fy = qy;
+                    }
+                }
+            }
+        }
+        if (best == null || bestD < Math.max(s.rect.width(), s.rect.height()) * 0.5f) return false;
+        boolean keep = runFlex;
+        runFlex = true;
+        Marks.Run f = newDraft(Marks.Run.DUCT, best.sys);
+        runFlex = keep;
+        f.size = "";
+        f.w = Math.max(best.w * 0.55f, Math.min(s.rect.width(), s.rect.height()) * 0.45f);
+        f.th = best.th;
+        f.add(fx, fy);
+        f.add(cx, cy);
+        commitRun(f, false);
+        return true;
+    }
+
     /** Fixtures / equipment riding on a pipe or duct (they move with it). */
     private final ArrayList<Marks.Item> riders = new ArrayList<>();
 
@@ -2173,6 +2235,24 @@ final class PageView extends View {
 
         if (inline) {
             if (bestD > Math.max(w, h) / 2 + best.w / 2 + grab) return false;
+            if (kind == Marks.Run.DUCT && Mep.flowOf(s.sym) != 0) {
+                // An air terminal near a duct's end (a flexible's especially) sits centred on that end,
+                // the duct dropping into its neck; it keeps its own turn.
+                float endR = Math.max(w, h) / 2 + grab;
+                for (Marks.Item it : items) {
+                    if (!(it instanceof Marks.Run) || ((Marks.Run) it).kind != kind) continue;
+                    Marks.Run r = (Marks.Run) it;
+                    if (r.points() < 2) continue;
+                    for (int e = 0; e < 2; e++) {
+                        int i = e == 0 ? 0 : r.n - 2;
+                        if (Math.hypot(r.pts[i] - cx, r.pts[i + 1] - cy) < endR) {
+                            s.rect.offsetTo(r.pts[i] - w / 2, r.pts[i + 1] - h / 2);
+                            return true;
+                        }
+                    }
+                }
+                if (best.flex) return false; // never sit along a flexible's curve
+            }
             if (s.sym == 36 && kind == Marks.Run.DUCT) {
                 // a damper fills the duct across, thin along it (handle sticks out a little)
                 h = best.w * 1.12f;

@@ -2184,6 +2184,16 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 s.flow = wantOut == usualOut ? 0 : 1;
                 changed(s);
             }));
+            if (Mep.connectOf(s.sym) >= 100) {
+                panelRow(box, "\u223F  Connect to nearest duct with a flexible", Ui.ACCENT, v -> {
+                    if (page.connectFlex(s)) {
+                        marksChangedUi();
+                        hideToolPanel();
+                    } else {
+                        Ui.toast(this, "No duct on this page to connect to");
+                    }
+                });
+            }
         }
         if (isRun) {
             final int[] order;
