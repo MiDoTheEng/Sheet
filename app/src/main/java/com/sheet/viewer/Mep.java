@@ -67,24 +67,24 @@ final class Mep {
     static final String[] SYM_NAMES = {"WC", "Wash basin", "Kitchen sink", "Shower",
             "Floor drain", "Water heater", "Split AC unit", "FCU / AHU", "Supply diffuser",
             "Return grille", "Exhaust fan", "Thermostat", "Valve", "Pump", "Electrical panel (DB)",
-            "Light", "Floor trap", "Urinal", "Bathtub", "Bidet", "Hose tap", "Clean out", "Manhole", "Gully trap", "Water meter", "Water tank", "Cassette unit (4-way)", "Ducted unit", "Wall-mounted unit", "Floor-standing unit", "VRF outdoor unit", "Refrigerant branch joint", "Linear slot diffuser", "Round diffuser", "Exhaust grille", "Fresh air louver", "Volume damper", "Fire damper", "Pendent sprinkler", "Upright sprinkler", "Sidewall sprinkler", "Fire hose reel", "Fire extinguisher", "Smoke detector", "Heat detector", "Manual call point", "Fire alarm bell / sounder", "Alarm check valve", "Fire department connection", "Socket outlet", "Light switch", "Emergency light", "Exit sign", "Isolator", "Data outlet", "CCTV camera", "Check valve", "Pressure gauge", "Fresh air outlet (cone)", "Gate valve", "Globe valve", "Ball valve", "Butterfly valve", "Balancing valve (DRV)", "Pressure reducing valve (PRV)", "Y-strainer", "Motorized 2-way valve", "Motorized 3-way valve", "Solenoid valve", "Float valve", "Automatic air vent", "Safety / relief valve"};
+            "Light", "Floor trap", "Urinal", "Bathtub", "Bidet", "Hose tap", "Clean out", "Manhole", "Gully trap", "Water meter", "Water tank", "Cassette unit (4-way)", "Ducted unit", "Wall-mounted unit", "Floor-standing unit", "VRF outdoor unit", "Refrigerant branch joint", "Linear slot diffuser", "Round diffuser", "Exhaust grille", "Fresh air louver", "Volume damper", "Fire damper", "Pendent sprinkler", "Upright sprinkler", "Sidewall sprinkler", "Fire hose reel", "Fire extinguisher", "Smoke detector", "Heat detector", "Manual call point", "Fire alarm bell / sounder", "Alarm check valve", "Fire department connection", "Socket outlet", "Light switch", "Emergency light", "Exit sign", "Isolator", "Data outlet", "CCTV camera", "Check valve", "Pressure gauge", "Fresh air outlet (cone)", "Gate valve", "Globe valve", "Ball valve", "Butterfly valve", "Balancing valve (DRV)", "Pressure reducing valve (PRV)", "Y-strainer", "Motorized 2-way valve", "Motorized 3-way valve", "Solenoid valve", "Float valve", "Automatic air vent", "Safety / relief valve", "Angle valve", "Needle valve", "Plug valve", "Diaphragm valve", "PICV (pressure independent control valve)", "Thermostatic mixing valve", "Double check valve", "Backflow preventer (RPZ)", "Foot valve", "T&P relief valve", "Gas valve", "Inline circulator pump", "End-suction pump", "Booster pump set", "Submersible / sump pump", "Condensate pump", "OS&Y gate valve", "Butterfly valve with tamper switch", "Zone control valve (with flow switch)", "Flow switch", "Tamper / supervisory switch", "Landing valve", "Deluge valve", "Pre-action valve", "Fire hydrant", "Test & drain valve", "Electric fire pump", "Diesel fire pump", "Jockey pump"};
     /** Short names: shown in the MEP bar and under each placed item. */
     static final String[] SYM_SHORT = {"WC", "Wash basin", "Kitchen sink", "Shower", "Floor drain",
             "Water heater", "Split AC", "FCU / AHU", "Diffuser", "Return grille", "Exhaust fan",
-            "Thermostat", "Valve", "Pump", "Panel (DB)", "Light", "Floor trap", "Urinal", "Bathtub", "Bidet", "Hose tap", "Clean out", "Manhole", "Gully trap", "Water meter", "Water tank", "Cassette", "Ducted unit", "Wall unit", "Floor unit", "VRF outdoor", "Branch joint", "Slot diffuser", "Round diffuser", "Exhaust grille", "Fresh air", "Vol. damper", "Fire damper", "Pendent spr.", "Upright spr.", "Sidewall spr.", "Hose reel", "Extinguisher", "Smoke det.", "Heat det.", "Call point", "Alarm bell", "Alarm valve", "FDC", "Socket", "Switch", "Emergency light", "Exit sign", "Isolator", "Data outlet", "CCTV", "Check valve", "Gauge", "FA outlet", "Gate valve", "Globe valve", "Ball valve", "Butterfly", "DRV", "PRV", "Strainer", "2-way MV", "3-way MV", "Solenoid", "Float valve", "Air vent", "Relief valve"};
+            "Thermostat", "Valve", "Pump", "Panel (DB)", "Light", "Floor trap", "Urinal", "Bathtub", "Bidet", "Hose tap", "Clean out", "Manhole", "Gully trap", "Water meter", "Water tank", "Cassette", "Ducted unit", "Wall unit", "Floor unit", "VRF outdoor", "Branch joint", "Slot diffuser", "Round diffuser", "Exhaust grille", "Fresh air", "Vol. damper", "Fire damper", "Pendent spr.", "Upright spr.", "Sidewall spr.", "Hose reel", "Extinguisher", "Smoke det.", "Heat det.", "Call point", "Alarm bell", "Alarm valve", "FDC", "Socket", "Switch", "Emergency light", "Exit sign", "Isolator", "Data outlet", "CCTV", "Check valve", "Gauge", "FA outlet", "Gate valve", "Globe valve", "Ball valve", "Butterfly", "DRV", "PRV", "Strainer", "2-way MV", "3-way MV", "Solenoid", "Float valve", "Air vent", "Relief valve", "Angle valve", "Needle valve", "Plug valve", "Diaphragm", "PICV", "Mixing valve", "Double check", "RPZ", "Foot valve", "T&P valve", "Gas valve", "Circulator", "End-suction", "Booster set", "Sump pump", "Cond. pump", "OS&Y valve", "BFV + tamper", "Zone valve", "Flow switch", "Tamper switch", "Landing valve", "Deluge valve", "Pre-action", "Hydrant", "Test & drain", "Fire pump (E)", "Fire pump (D)", "Jockey pump"};
     /** Pipe names short enough for the MEP panel. */
     static final String[] PIPE_SHORT = {"Cold water", "Hot water", "Drainage", "Vent",
             "CHW supply", "CHW return", "CDP (AC drain)", "Fire fighting", "Gas", "Rain water",
             "Copper Split AC", "Copper VRF"};
     /** 0 plumbing, 1 HVAC, 2 general, 3 electrical / low current, 4 fire fighting. */
-    static final int[] SYM_GROUP = {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 2, 2, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
-    static final int[] GROUP_COLOR = {0xFF1565C0, 0xFF00897B, 0xFF6D4C41, 0xFFEF6C00, 0xFFC62828, 0xFF3949AB};
+    static final int[] SYM_GROUP = {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 2, 2, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
+    static final int[] GROUP_COLOR = {0xFF1565C0, 0xFF00897B, 0xFF6D4C41, 0xFFEF6C00, 0xFFC62828, 0xFF3949AB, 0xFF00838F};
     static final String[] GROUP_NAMES = {"Plumbing", "HVAC", "General", "Electrical & low current",
-            "Fire fighting", "Valves"};
+            "Fire fighting", "Valves", "Pumps"};
     /** The order the sectors appear in the MEP panel. */
-    static final int[] PANEL_GROUPS = {0, 5, 1, 4, 3, 2};
+    static final int[] PANEL_GROUPS = {0, 5, 6, 1, 4, 3, 2};
     /** Width / height of each symbol. */
-    static final float[] SYM_ASPECT = {0.7f, 1.3f, 1.8f, 1f, 1f, 1f, 2.8f, 1.8f, 1f, 1.6f, 1f, 1f, 1.6f, 1f, 2f, 1f, 1.0f, 1.0f, 2.1f, 0.75f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.0f, 2.2f, 4.0f, 2.0f, 1.9f, 1.6f, 4.0f, 1.0f, 1.0f, 1.6f, 0.42f, 1.6f, 1.0f, 1.0f, 1.6f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.6f, 1.5f, 1.0f, 1.0f, 2.4f, 1.4f, 1.15f, 1.6f, 1.6f, 1.0f, 0.95f, 1.6f, 1.6f, 1.6f, 1.6f, 1.6f, 1.6f, 1.5f, 1.3f, 1.2f, 1.3f, 1.6f, 0.8f, 1.2f};
+    static final float[] SYM_ASPECT = {0.7f, 1.3f, 1.8f, 1f, 1f, 1f, 2.8f, 1.8f, 1f, 1.6f, 1f, 1f, 1.6f, 1f, 2f, 1f, 1.0f, 1.0f, 2.1f, 0.75f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.0f, 2.2f, 4.0f, 2.0f, 1.9f, 1.6f, 4.0f, 1.0f, 1.0f, 1.6f, 0.42f, 1.6f, 1.0f, 1.0f, 1.6f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.6f, 1.5f, 1.0f, 1.0f, 2.4f, 1.4f, 1.15f, 1.6f, 1.6f, 1.0f, 0.95f, 1.6f, 1.6f, 1.6f, 1.6f, 1.6f, 1.6f, 1.5f, 1.3f, 1.2f, 1.3f, 1.6f, 0.8f, 1.2f, 1.0f, 1.6f, 1.6f, 1.6f, 1.3f, 1.2f, 2.0f, 2.2f, 1.0f, 1.2f, 1.6f, 1.3f, 1.3f, 2.0f, 0.9f, 1.3f, 1.6f, 1.6f, 2.2f, 1.4f, 1.4f, 1.0f, 1.4f, 1.4f, 1.0f, 1.4f, 1.4f, 1.4f, 1.3f};
 
     /**
      * What the "+" on a fixture/equipment draws: a pipe system (0..99), a duct system (100 + n),
@@ -101,7 +101,8 @@ final class Mep {
             -1, -1, -1, -1, -1, -1, -1,       // socket, switch, emergency light, exit, isolator, data, CCTV
             0, 0,                             // check valve, gauge
             102,                              // fresh air outlet (on a fresh air duct)
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 // valves: on any pipe
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // valves: on any pipe
+            0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 8, 1, 0, 0, 2, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 // more valves, pumps, fire fighting
     };
 
     static int connectOf(int sym) {
@@ -462,10 +463,259 @@ final class Mep {
     }
 
     /** Plan (top-view) symbols added later: 16 onward. */
+    /** A valve body: two triangles point to point between x0 and x1 at height cy (half = half height). */
+    private static void bowtie(Canvas c, float x0, float x1, float cy, float half, Paint p, Paint bg, Paint fill) {
+        float mx = (x0 + x1) / 2;
+        Path v = new Path();
+        v.moveTo(x0, cy - half);
+        v.lineTo(mx, cy);
+        v.lineTo(x0, cy + half);
+        v.close();
+        v.moveTo(x1, cy - half);
+        v.lineTo(mx, cy);
+        v.lineTo(x1, cy + half);
+        v.close();
+        c.drawPath(v, bg);
+        if (fill != null) c.drawPath(v, fill);
+        c.drawPath(v, p);
+    }
+
+    /** A letter (or two) in a small box: actuators, switches, pump types. */
+    private static void badge(Canvas c, RectF b, String t, int color, Paint p, Paint bg) {
+        c.drawRect(b, bg);
+        c.drawRect(b, p);
+        Paint tx = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tx.setColor(color);
+        tx.setTextAlign(Paint.Align.CENTER);
+        tx.setTypeface(Typeface.DEFAULT_BOLD);
+        tx.setTextSize(b.height() * 0.72f);
+        while (tx.measureText(t) > b.width() * 0.9f && tx.getTextSize() > 1) tx.setTextSize(tx.getTextSize() * 0.9f);
+        c.drawText(t, b.centerX(), b.centerY() + tx.getTextSize() * 0.36f, tx);
+    }
+
+    /** A pump: circle with the outlet triangle; letter inside for the type. */
+    private static void pump(Canvas c, float cx, float cy, float rad, String t, int color, Paint p, Paint f, Paint bg) {
+        c.drawCircle(cx, cy, rad, bg);
+        c.drawCircle(cx, cy, rad, p);
+        Path tri = new Path();
+        tri.moveTo(cx - rad * 0.55f, cy - rad * 0.6f);
+        tri.lineTo(cx + rad * 0.75f, cy);
+        tri.lineTo(cx - rad * 0.55f, cy + rad * 0.6f);
+        tri.close();
+        if (t == null) {
+            c.drawPath(tri, f);
+            return;
+        }
+        c.drawPath(tri, p);
+        Paint tx = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tx.setColor(color);
+        tx.setTextAlign(Paint.Align.CENTER);
+        tx.setTypeface(Typeface.DEFAULT_BOLD);
+        tx.setTextSize(rad * 0.8f);
+        c.drawText(t, cx - rad * 0.05f, cy + rad * 0.28f, tx);
+    }
+
+    /** Valves, pumps and fire fighting items added later (72 on). */
+    private static void drawMore(Canvas c, int sym, RectF box, float cx, float cy, float w, float h, float T,
+                                 float in, int color, Paint p, Paint f, Paint bg) {
+        float half = h * 0.3f;
+        switch (sym) {
+            case 72: { // angle valve: body turned 90 degrees, handwheel
+                Path v = new Path();
+                v.moveTo(box.left, cy - half); v.lineTo(cx, cy); v.lineTo(box.left, cy + half); v.close();
+                v.moveTo(cx - half, box.bottom); v.lineTo(cx, cy); v.lineTo(cx + half, box.bottom); v.close();
+                c.drawPath(v, bg);
+                c.drawPath(v, p);
+                c.drawLine(cx, cy, cx, box.top + h * 0.12f, p);
+                c.drawLine(cx - half * 0.6f, box.top + h * 0.12f, cx + half * 0.6f, box.top + h * 0.12f, p);
+                break;
+            }
+            case 73: // needle: body with a sharp stem
+                bowtie(c, box.left, box.right, cy + h * 0.1f, half, p, bg, null);
+                c.drawLine(cx, cy + h * 0.1f, cx, box.top, p);
+                c.drawLine(cx - half * 0.3f, box.top + h * 0.15f, cx, cy + h * 0.1f, p);
+                c.drawLine(cx + half * 0.3f, box.top + h * 0.15f, cx, cy + h * 0.1f, p);
+                break;
+            case 74: // plug: body with a square in the middle
+                bowtie(c, box.left, box.right, cy, half, p, bg, null);
+                c.drawRect(cx - half * 0.35f, cy - half * 0.35f, cx + half * 0.35f, cy + half * 0.35f, f);
+                break;
+            case 75: { // diaphragm: body with an arc over it
+                bowtie(c, box.left, box.right, cy + h * 0.1f, half, p, bg, null);
+                RectF arc = new RectF(cx - half, box.top + h * 0.05f, cx + half, cy + h * 0.1f);
+                c.drawArc(arc, 180, 180, false, p);
+                break;
+            }
+            case 76: // PICV: body + actuator "P"
+                bowtie(c, box.left, box.right, cy + h * 0.18f, half * 0.85f, p, bg, null);
+                c.drawLine(cx, cy + h * 0.18f, cx, box.top + h * 0.38f, p);
+                badge(c, new RectF(cx - w * 0.22f, box.top, cx + w * 0.22f, box.top + h * 0.38f), "PI", color, p, bg);
+                break;
+            case 77: { // thermostatic mixing: three-way body with a "T"
+                Path v = new Path();
+                v.moveTo(box.left, cy - half); v.lineTo(cx, cy); v.lineTo(box.left, cy + half); v.close();
+                v.moveTo(box.right, cy - half); v.lineTo(cx, cy); v.lineTo(box.right, cy + half); v.close();
+                v.moveTo(cx - half, box.bottom); v.lineTo(cx, cy); v.lineTo(cx + half, box.bottom); v.close();
+                c.drawPath(v, bg);
+                c.drawPath(v, p);
+                badge(c, new RectF(cx - half * 0.7f, box.top, cx + half * 0.7f, box.top + half * 1.2f), "T", color, p, bg);
+                c.drawLine(cx, cy, cx, box.top + half * 1.2f, p);
+                break;
+            }
+            case 78: { // double check: two check valves in a row
+                float mid = box.left + (box.right - box.left) / 2;
+                for (int i = 0; i < 2; i++) {
+                    float x0 = i == 0 ? box.left : mid, x1 = i == 0 ? mid : box.right;
+                    bowtie(c, x0, x1, cy, half, p, bg, null);
+                    c.drawLine(x1 - (x1 - x0) * 0.15f, cy - half, x1 - (x1 - x0) * 0.15f, cy + half, p);
+                }
+                break;
+            }
+            case 79: { // RPZ: two checks with a relief port below
+                float mid = box.left + (box.right - box.left) / 2;
+                bowtie(c, box.left, mid, cy - h * 0.08f, half * 0.85f, p, bg, null);
+                bowtie(c, mid, box.right, cy - h * 0.08f, half * 0.85f, p, bg, null);
+                c.drawLine(mid, cy - h * 0.08f, mid, box.bottom, p);
+                c.drawLine(mid - half * 0.4f, box.bottom - half * 0.4f, mid, box.bottom, p);
+                c.drawLine(mid + half * 0.4f, box.bottom - half * 0.4f, mid, box.bottom, p);
+                break;
+            }
+            case 80: { // foot valve: check body with a strainer basket below
+                bowtie(c, box.left, box.right, cy - h * 0.15f, half * 0.8f, p, bg, null);
+                RectF bs = new RectF(cx - w * 0.25f, cy + h * 0.05f, cx + w * 0.25f, box.bottom);
+                c.drawRect(bs, bg);
+                c.drawRect(bs, p);
+                for (int i = 1; i < 4; i++) {
+                    float x = bs.left + bs.width() * i / 4f;
+                    c.drawLine(x, bs.top, x, bs.bottom, p);
+                }
+                break;
+            }
+            case 81: // T&P relief: body, stem, arrow out + "T"
+                bowtie(c, box.left, box.right, cy + h * 0.2f, half * 0.8f, p, bg, null);
+                c.drawLine(cx, cy + h * 0.2f, cx, box.top, p);
+                c.drawLine(cx, box.top, cx - half * 0.4f, box.top + half * 0.6f, p);
+                c.drawLine(cx, box.top, cx + half * 0.4f, box.top + half * 0.6f, p);
+                badge(c, new RectF(box.right - w * 0.3f, box.top, box.right, box.top + h * 0.3f), "TP", color, p, bg);
+                break;
+            case 82: // gas valve: body, handle bar, "G"
+                bowtie(c, box.left, box.right, cy + h * 0.1f, half, p, bg, null);
+                c.drawLine(cx, cy + h * 0.1f, cx + w * 0.35f, box.top + h * 0.1f, p);
+                badge(c, new RectF(box.left, box.top, box.left + w * 0.3f, box.top + h * 0.3f), "G", color, p, bg);
+                break;
+            case 83: pump(c, cx, cy, Math.min(w, h) * 0.45f, null, color, p, f, bg); // circulator
+                c.drawLine(box.left, cy, cx - Math.min(w, h) * 0.45f, cy, p);
+                c.drawLine(cx + Math.min(w, h) * 0.45f, cy, box.right, cy, p);
+                break;
+            case 84: { // end-suction: pump on a base
+                float rad = Math.min(w * 0.38f, h * 0.38f);
+                pump(c, cx - w * 0.1f, cy - h * 0.05f, rad, null, color, p, f, bg);
+                c.drawRect(box.left, box.bottom - h * 0.12f, box.right, box.bottom, p);
+                RectF mot = new RectF(cx + rad * 0.7f, cy - rad * 0.55f, box.right, cy + rad * 0.45f);
+                c.drawRect(mot, bg);
+                c.drawRect(mot, p);
+                break;
+            }
+            case 85: { // booster set: two pumps on a skid with a vessel
+                float rad = Math.min(w * 0.18f, h * 0.34f);
+                pump(c, box.left + w * 0.22f, cy, rad, null, color, p, f, bg);
+                pump(c, box.left + w * 0.52f, cy, rad, null, color, p, f, bg);
+                c.drawRoundRect(new RectF(box.right - w * 0.2f, box.top + h * 0.1f, box.right, box.bottom - h * 0.1f), w * 0.08f, w * 0.08f, p);
+                c.drawRect(box, p);
+                break;
+            }
+            case 86: { // submersible: pump in a pit
+                c.drawRect(box, bg);
+                c.drawRect(box, p);
+                pump(c, cx, cy + h * 0.08f, Math.min(w, h) * 0.3f, "S", color, p, f, bg);
+                c.drawLine(cx, box.top, cx, cy - Math.min(w, h) * 0.22f, p);
+                break;
+            }
+            case 87: pump(c, cx, cy, Math.min(w, h) * 0.45f, "C", color, p, f, bg); // condensate pump
+                break;
+            case 88: // OS&Y: gate valve with the yoke and rising stem
+                bowtie(c, box.left, box.right, cy + h * 0.18f, half * 0.85f, p, bg, null);
+                c.drawRect(cx - half * 0.5f, box.top + h * 0.12f, cx + half * 0.5f, cy + h * 0.18f, p);
+                c.drawLine(cx, box.top, cx, cy + h * 0.18f, p);
+                c.drawLine(cx - half * 0.8f, box.top + h * 0.05f, cx + half * 0.8f, box.top + h * 0.05f, p);
+                break;
+            case 89: // butterfly with tamper switch
+                bowtie(c, box.left, box.right, cy + h * 0.18f, half * 0.85f, p, bg, null);
+                c.drawLine(cx, cy + h * 0.18f - half, cx, cy + h * 0.18f + half, p);
+                badge(c, new RectF(cx - w * 0.16f, box.top, cx + w * 0.16f, box.top + h * 0.3f), "TS", color, p, bg);
+                break;
+            case 90: { // zone control valve assembly: valve + flow switch + test/drain
+                float mid = box.left + w * 0.42f;
+                bowtie(c, box.left, mid, cy + h * 0.15f, half * 0.75f, p, bg, null);
+                c.drawLine(mid, cy + h * 0.15f, box.right, cy + h * 0.15f, p);
+                badge(c, new RectF(mid + w * 0.08f, box.top, mid + w * 0.33f, box.top + h * 0.34f), "FS", color, p, bg);
+                c.drawLine(mid + w * 0.2f, box.top + h * 0.34f, mid + w * 0.2f, cy + h * 0.15f, p);
+                badge(c, new RectF(box.left + w * 0.06f, box.top, box.left + w * 0.3f, box.top + h * 0.34f), "TS", color, p, bg);
+                break;
+            }
+            case 91: // flow switch: pipe with paddle box "FS"
+                c.drawLine(box.left, cy + h * 0.2f, box.right, cy + h * 0.2f, p);
+                badge(c, new RectF(cx - w * 0.28f, box.top, cx + w * 0.28f, cy), "FS", color, p, bg);
+                c.drawLine(cx, cy, cx, cy + h * 0.2f, p);
+                break;
+            case 92: // tamper switch
+                c.drawLine(box.left, cy + h * 0.2f, box.right, cy + h * 0.2f, p);
+                badge(c, new RectF(cx - w * 0.28f, box.top, cx + w * 0.28f, cy), "TS", color, p, bg);
+                c.drawLine(cx, cy, cx, cy + h * 0.2f, p);
+                break;
+            case 93: { // landing valve: angle valve with outlet coupling
+                Path v = new Path();
+                v.moveTo(box.left, cy - half); v.lineTo(cx, cy); v.lineTo(box.left, cy + half); v.close();
+                v.moveTo(cx - half, box.top); v.lineTo(cx, cy); v.lineTo(cx + half, box.top); v.close();
+                c.drawPath(v, bg);
+                c.drawPath(v, f);
+                c.drawPath(v, p);
+                c.drawCircle(cx + w * 0.25f, cy + h * 0.25f, Math.min(w, h) * 0.12f, p);
+                break;
+            }
+            case 94: // deluge valve: body in a box, "D"
+            case 95: { // pre-action: "PA"
+                bowtie(c, box.left, box.right, cy + h * 0.15f, half * 0.85f, p, bg, null);
+                badge(c, new RectF(cx - w * 0.2f, box.top, cx + w * 0.2f, box.top + h * 0.32f), sym == 94 ? "D" : "PA", color, p, bg);
+                c.drawLine(cx, box.top + h * 0.32f, cx, cy + h * 0.15f, p);
+                break;
+            }
+            case 96: { // fire hydrant: barrel with two outlets
+                float rad = Math.min(w, h) * 0.3f;
+                c.drawCircle(cx, cy, rad, bg);
+                c.drawCircle(cx, cy, rad, f);
+                c.drawLine(box.left, cy, cx - rad, cy, p);
+                c.drawLine(cx + rad, cy, box.right, cy, p);
+                c.drawLine(cx, cy + rad, cx, box.bottom, p);
+                break;
+            }
+            case 97: // test & drain: valve with sight glass and an arrow down
+                bowtie(c, box.left, box.right, cy - h * 0.12f, half * 0.75f, p, bg, null);
+                c.drawCircle(cx, cy - h * 0.12f, half * 0.25f, f);
+                c.drawLine(cx, cy - h * 0.12f, cx, box.bottom, p);
+                c.drawLine(cx - half * 0.35f, box.bottom - half * 0.5f, cx, box.bottom, p);
+                c.drawLine(cx + half * 0.35f, box.bottom - half * 0.5f, cx, box.bottom, p);
+                break;
+            case 98: case 99: case 100: { // fire pumps: E (electric), D (diesel), J (jockey)
+                float rad = Math.min(w * 0.36f, h * 0.42f);
+                pump(c, cx - w * 0.08f, cy, rad, sym == 98 ? "E" : sym == 99 ? "D" : "J", color, p, f, bg);
+                c.drawLine(box.left, cy, cx - w * 0.08f - rad, cy, p);
+                c.drawLine(cx - w * 0.08f + rad, cy, box.right, cy, p);
+                break;
+            }
+            default:
+                c.drawCircle(cx, cy, Math.min(w, h) / 2 - in, p);
+        }
+    }
+
     private static void drawPlan(Canvas c, int sym, RectF r, int color, Paint p, Paint f, Paint bg, float sw, boolean rev) {
         float w = r.width(), h = r.height(), L = r.left, T = r.top, in = sw / 2f;
         float cx = L + w / 2, cy = T + h / 2, rr = Math.min(w, h) / 2 - in;
         RectF box = new RectF(L + in, T + in, L + w - in, T + h - in);
+        if (sym >= 72) {
+            drawMore(c, sym, box, cx, cy, w, h, T, in, color, p, f, bg);
+            return;
+        }
         switch (sym) {
             case 59: case 60: case 61: case 62: case 63: case 64: case 66: case 68: case 69: case 70: {
                 // valves: the two-triangle body, then what marks each kind
