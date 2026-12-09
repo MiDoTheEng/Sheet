@@ -450,8 +450,23 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         box.addView(dialogCaption("Like AutoCAD: drag the first leg, then drag (or tap) for each next point \u2013 "
                 + "it carries on from the end. Length and angle show as you go. Ortho / 45\u00B0 apply; Undo takes a leg back."));
         LinearLayout acts = flowRow();
-        miniChip(acts, "\u2713 Done", Ui.ACCENT, v -> page.polyDone());
-        miniChip(acts, "\u27F2 Close", Ui.TEXT, v -> page.polyCloseCur());
+        miniChip(acts, "\u2713 Done", Ui.ACCENT, v -> {
+            Marks.Stroke done = page.polyDone();
+            if (done != null) strokePanel(done); // straight on to choosing what it is
+        });
+        miniChip(acts, "\u27F2 Close", Ui.TEXT, v -> {
+            boolean was = page.polyActive();
+            java.util.List<Marks.Item> before = new java.util.ArrayList<>(page.pageItems());
+            page.polyCloseCur();
+            if (was) {
+                for (Marks.Item it : page.pageItems()) {
+                    if (it instanceof Marks.Stroke && !before.contains(it)) {
+                        strokePanel((Marks.Stroke) it);
+                        break;
+                    }
+                }
+            }
+        });
         box.addView(acts);
         box.addView(dialogCaption("Then tap a polyline (Move tool) to make it a pipe, duct or flexible \u2013 "
                 + "and change it again any time."));

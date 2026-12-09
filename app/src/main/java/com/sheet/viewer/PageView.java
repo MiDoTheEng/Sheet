@@ -127,11 +127,13 @@ final class PageView extends View {
     /** The polyline being drawn: every new leg carries it on from its end until Done. */
     private Marks.Stroke polyCur;
 
-    /** Ends the polyline being drawn (AutoCAD's Enter). */
-    void polyDone() {
+    /** Ends the polyline being drawn (AutoCAD's Enter); returns it (or null). */
+    Marks.Stroke polyDone() {
+        Marks.Stroke done = polyActive() ? polyCur : null;
         polyCur = null;
         polyRub = false;
         invalidate();
+        return done;
     }
 
     /** Joins the polyline back to its start and ends it (AutoCAD's Close). */
@@ -141,7 +143,14 @@ final class PageView extends View {
             polyAtStart = false;
             polyLeg(polyCur.pts[polyCur.n - 2], polyCur.pts[polyCur.n - 1], polyCur.pts[0], polyCur.pts[1]);
         }
-        polyDone();
+        polyCur = null;
+        polyRub = false;
+        invalidate();
+    }
+
+    /** The last polyline finished (for Close), so its type can be chosen. */
+    Marks.Stroke polyLast() {
+        return polyCur;
     }
 
     /** True while a polyline is being drawn (its next leg starts from its end). */
@@ -3027,7 +3036,11 @@ final class PageView extends View {
                     polyRY = s1[1];
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP) {
-                    if (moved || polyActive()) {
+                    if (!moved && !polyActive()) {
+                        // a tap on a polyline (not drawing one): open it to make it a pipe / duct
+                        Marks.Stroke st = strokeAt(x, y);
+                        if (st != null && host != null) host.onTapItem(st);
+                    } else if (moved || polyActive()) {
                         Marks.Stroke keepOn = polyOn;
                         boolean keepStart = polyAtStart;
                         float[] s2 = snapPoly(x, y, true);
