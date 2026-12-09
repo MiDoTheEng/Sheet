@@ -98,6 +98,8 @@ final class Marks {
         String size = "", tag = "", note = "";
         /** Line thickness (pipe) or body width (duct), and label text height, in page units. */
         float w, th;
+        /** A flexible duct: drawn as a smooth, corrugated curve through its points. */
+        boolean flex;
         float[] pts = new float[16];
         int n; // floats used
 
@@ -147,12 +149,18 @@ final class Marks {
             return sb.toString();
         }
 
+        /** How far a flexible duct's curve can swing off the straight line between its points. */
+        float flexBow() {
+            return w * 1.3f;
+        }
+
         String describe() {
-            return kind == DUCT ? Mep.DUCT_NAMES[clampSys()] + " duct" : Mep.PIPE_NAMES[clampSys()] + " pipe";
+            return kind == DUCT ? Mep.DUCT_NAMES[clampSys()] + (flex ? " flexible duct" : " duct")
+                    : Mep.PIPE_NAMES[clampSys()] + " pipe";
         }
 
         boolean near(float x, float y, float r) {
-            float pad = r + (kind == DUCT ? w / 2f : w / 2f);
+            float pad = r + w / 2f + (flex ? flexBow() : 0);
             for (int i = 2; i + 1 < n; i += 2) {
                 float ax = pts[i - 2], ay = pts[i - 1], bx = pts[i], by = pts[i + 1];
                 float dx = bx - ax, dy = by - ay;
@@ -782,6 +790,7 @@ final class Marks {
                     o.put("nt", r.note);
                     o.put("w", r.w);
                     o.put("th", r.th);
+                    if (r.flex) o.put("fx", true);
                     JSONArray p = new JSONArray();
                     for (int j = 0; j < r.n; j++) p.put(Math.round(r.pts[j] * 100f) / 100.0);
                     o.put("p", p);
@@ -913,6 +922,7 @@ final class Marks {
                     r.note = o.optString("nt", "");
                     r.w = (float) o.optDouble("w", 2);
                     r.th = (float) o.optDouble("th", 8);
+                    r.flex = o.optBoolean("fx", false);
                     JSONArray p = o.getJSONArray("p");
                     for (int q = 0; q + 1 < p.length(); q += 2) {
                         r.add((float) p.getDouble(q), (float) p.getDouble(q + 1));

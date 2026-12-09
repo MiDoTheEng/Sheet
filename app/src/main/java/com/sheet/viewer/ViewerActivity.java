@@ -371,10 +371,17 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         box.addView(scrollRow(chipRow(pn, -1, v -> cb.pick(Marks.Run.PIPE, pipes[v]))));
         box.addView(dialogCaption("Make it a duct"));
         box.addView(scrollRow(chipRow(Mep.DUCT_NAMES, -1, v -> cb.pick(Marks.Run.DUCT, v))));
+        box.addView(dialogCaption("Make it a flexible duct (curved)"));
+        box.addView(scrollRow(chipRow(Mep.DUCT_NAMES, -1, v -> cb.pick(FLEX, v))));
     }
 
+    /** In a SysPick: a flexible duct. */
+    private static final int FLEX = 2;
+
     /** Pen lines become pipes or ducts of that system. */
-    private void linesToRuns(java.util.List<Marks.Item> its, int kind, int sys) {
+    private void linesToRuns(java.util.List<Marks.Item> its, int pick, int sys) {
+        boolean flex = pick == FLEX;
+        int kind = flex ? Marks.Run.DUCT : pick;
         lastSys[kind == Marks.Run.DUCT ? 1 : 0] = sys;
         java.util.ArrayList<Marks.Item> lines = new java.util.ArrayList<>();
         for (Marks.Item it : its) if (it instanceof Marks.Stroke && !((Marks.Stroke) it).hi) lines.add(it);
@@ -386,7 +393,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         for (Marks.Item it : lines) {
             Marks.Stroke s = (Marks.Stroke) it;
             float[] p = s.straight ? java.util.Arrays.copyOf(s.pts, s.n) : PageView.simplify(s.pts, s.n, tol);
-            page.makeRuns(p, p.length, kind, sys);
+            page.makeRuns(p, p.length, kind, sys, flex);
         }
         page.clearPicked();
         page.deselect();
@@ -413,13 +420,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     @Override
     public void onPolyChanged(int points) {
         if ("poly".equals(curPanel) && toolTitle != null) {
-            toolTitle.setText(points == 0 ? "Polyline" : "Polyline \u00B7 " + points + (points == 1 ? " leg" : " legs"));
+            toolTitle.setText(points == 0 ? "Polyline" : "Polyline \u00B7 " + points + (points == 1 ? " point" : " points"));
         }
     }
 
     /** Leaving the polyline tool keeps what was drawn, as a line. */
     private void leavePoly() {
-        if (page.polyPoints() >= 1) page.polyFinish(0, 0);
+        if (page.polyPoints() >= 2) page.polyFinish(0, 0);
         else page.polyClear();
         if (page.tool == PageView.POLY) {
             curPanel = null;
@@ -429,9 +436,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     /** Turns the polyline (or picked lines) into pipes or ducts of the last-used system. */
     private void finishPolyAs(int as, int sys) {
-        int kind = as == 2 ? Marks.Run.DUCT : Marks.Run.PIPE;
+        int kind = as >= 2 ? Marks.Run.DUCT : Marks.Run.PIPE;
         if (as != 0) {
-            lastSys[as == 2 ? 1 : 0] = sys;
+            lastSys[as >= 2 ? 1 : 0] = sys;
             page.setRunSize(presetFor(kind, sys));
         }
         page.polyFinish(as, sys);
@@ -440,15 +447,17 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private void polyPanel() {
         setTool(PageView.POLY);
         LinearLayout box = panelBox();
-        box.addView(dialogCaption("Drag each leg like a duct. Start a leg on the last one's end to join them."));
+        box.addView(dialogCaption("Like AutoCAD: touch the start, then tap each corner. "
+                + "The next leg follows your pen. Snaps to ends; ortho / 45\u00B0 apply."));
         LinearLayout edit = flowRow();
-        miniChip(edit, "\u21B6 Leg", Ui.TEXT, v -> page.polyBack());
+        miniChip(edit, "\u21B6 Undo point", Ui.TEXT, v -> page.polyBack());
+        miniChip(edit, "\u27F2 Close", Ui.TEXT, v -> page.polyClose());
         miniChip(edit, "\u2715 Clear", 0xFFE57373, v -> page.polyClear());
         box.addView(scrollRow(edit));
         LinearLayout fin = flowRow();
         miniChip(fin, "\u2713 Finish as a line", Ui.ACCENT, v -> finishPolyAs(0, 0));
         box.addView(scrollRow(fin));
-        systemChips(box, (kind, sys) -> finishPolyAs(kind == Marks.Run.DUCT ? 2 : 1, sys));
+        systemChips(box, (kind, sys) -> finishPolyAs(kind == FLEX ? 3 : kind == Marks.Run.DUCT ? 2 : 1, sys));
         showToolPanel("poly", "Polyline", box);
         onPolyChanged(page.polyPoints());
     }
@@ -1007,7 +1016,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     /** One item in the MEP panel: a small drawing of it with its full name. */
     private static final class PalItem extends View {
-        final int kind, idx; // kind: 0 pipe, 1 duct, 2 fixture/equipment
+        final int kind, idx; // kind: 0 pipe, 1 duct, 2 fixture/equipment, 3 flexible duct
         final String name;
         boolean on;
         private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -1041,6 +1050,33 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 }
                 c.drawLine(12 * d, cy, w - 12 * d, cy, p);
                 p.setPathEffect(null);
+            } else if (kind == 3) {
+                // a wavy, corrugated band
+                int col = Mep.DUCT_COLOR[idx];
+                android.graphics.Path top = new android.graphics.Path(), bot = new android.graphics.Path();
+                float x0 = 10 * d, x1 = w - 10 * d, amp = 4 * d, half = 6 * d;
+                for (int k = 0; k <= 24; k++) {
+                    float x = x0 + (x1 - x0) * k / 24f;
+                    float yy = cy + amp * (float) Math.sin(2 * Math.PI * k / 24f);
+                    if (k == 0) {
+                        top.moveTo(x, yy - half);
+                        bot.moveTo(x, yy + half);
+                    } else {
+                        top.lineTo(x, yy - half);
+                        bot.lineTo(x, yy + half);
+                    }
+                }
+                p.setStyle(android.graphics.Paint.Style.STROKE);
+                p.setStrokeWidth(1.8f * d);
+                p.setColor(col);
+                c.drawPath(top, p);
+                c.drawPath(bot, p);
+                p.setStrokeWidth(1f * d);
+                for (int k = 2; k < 24; k += 3) {
+                    float x = x0 + (x1 - x0) * k / 24f;
+                    float yy = cy + amp * (float) Math.sin(2 * Math.PI * k / 24f);
+                    c.drawLine(x, yy - half, x, yy + half, p);
+                }
             } else if (kind == 1) {
                 int col = Mep.DUCT_COLOR[idx];
                 RectF r = new RectF(10 * d, cy - 7 * d, w - 10 * d, cy + 7 * d);
@@ -1138,6 +1174,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         String[] ducts = new String[Mep.DUCT_NAMES.length];
         for (int i = 0; i < ducts.length; i++) ducts[i] = Mep.DUCT_NAMES[i];
         group(body, "Ducts", 1, ducts, null);
+        String[] flexes = new String[Mep.DUCT_NAMES.length];
+        for (int i = 0; i < flexes.length; i++) flexes[i] = Mep.DUCT_NAMES[i] + " flex";
+        group(body, "Flexible ducts", 3, flexes, null);
         // Fixtures and equipment, one section per trade.
         for (int g : Mep.PANEL_GROUPS) {
             int n = 0;
@@ -1491,6 +1530,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             bHand.setOn(false);
             curSym = it.idx;
             page.symbolMode();
+        } else if (it.kind == 3) {
+            startRun(Marks.Run.DUCT, it.idx, true);
         } else {
             startRun(it.kind == 1 ? Marks.Run.DUCT : Marks.Run.PIPE, it.idx);
         }
@@ -1514,6 +1555,11 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     private void startRun(int kind, int sys) {
+        startRun(kind, sys, false);
+    }
+
+    private void startRun(int kind, int sys, boolean flex) {
+        page.runFlex = flex && kind == Marks.Run.DUCT;
         setTool(PageView.HAND);
         bHand.setOn(false);
         curKind = kind;
@@ -1524,7 +1570,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         runSizeBtn.setText(preset.isEmpty() ? "Size \u25BE" : preset + " \u25BE");
         page.startRun(kind, sys);
         boolean duct = kind == Marks.Run.DUCT;
-        runTitle.setText((duct ? Mep.DUCT_NAMES[sys] + " duct" : Mep.PIPE_NAMES[sys] + " pipe"));
+        runTitle.setText((duct ? Mep.DUCT_NAMES[sys] + (page.runFlex ? " flexible duct" : " duct") : Mep.PIPE_NAMES[sys] + " pipe"));
         runTitle.setTextColor(duct ? Mep.DUCT_COLOR[sys] : Mep.PIPE_COLOR[sys]);
         onDraftChanged(0);
         runBar.setVisibility(View.VISIBLE);
@@ -2165,6 +2211,12 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 fillSizeChips(sizeChips, sizeField[0], Mep.sizesFor(r.kind, r.sys));
             })));
             thicknessRow(box, java.util.Collections.singletonList(r));
+            if (r.kind == Marks.Run.DUCT) {
+                box.addView(chipRow(new String[]{"Rigid duct", "\u223F Flexible duct"}, r.flex ? 1 : 0, v -> {
+                    r.flex = v == 1;
+                    changed(r);
+                }));
+            }
         }
         if (isRun) {
             String real = realLength(r.lengthPage());

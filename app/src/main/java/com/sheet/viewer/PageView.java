@@ -110,34 +110,34 @@ final class PageView extends View {
 
     private ArrayList<Marks.Item> items;
     /**
-     * Polyline tool: legs drawn like ducts, each drag from where the finger goes down to where
-     * it lifts, stored as x1, y1, x2, y2 per leg (page units). Legs that share an end join up.
+     * Polyline tool, like AutoCAD's PLINE: the first touch puts the start point, then the line
+     * stretches from the last point to the pen (hovering or touching) and each tap / lift puts
+     * the next corner. Points in page units.
      */
     private float[] poly = new float[32];
     private int polyN;
     private boolean polyRub;
-    private float polySX, polySY, polyRX, polyRY;
+    private float polyRX, polyRY;
 
-    /** How many legs so far. */
+    /** How many corners so far. */
     int polyPoints() {
-        return polyN / 4;
+        return polyN / 2;
     }
 
-    private void polyAddLeg(float x1, float y1, float x2, float y2) {
-        if (Math.hypot(x2 - x1, y2 - y1) < Ui.dp(getContext(), 4) / scale) return;
-        if (polyN + 4 > poly.length) poly = java.util.Arrays.copyOf(poly, poly.length * 2);
-        poly[polyN++] = x1;
-        poly[polyN++] = y1;
-        poly[polyN++] = x2;
-        poly[polyN++] = y2;
-        if (host != null) host.onPolyChanged(polyN / 4);
+    private void polyAdd(float x, float y) {
+        if (polyN >= 2 && Math.hypot(x - poly[polyN - 2], y - poly[polyN - 1]) < Ui.dp(getContext(), 4) / scale) return;
+        if (polyN + 2 > poly.length) poly = java.util.Arrays.copyOf(poly, poly.length * 2);
+        poly[polyN++] = x;
+        poly[polyN++] = y;
+        if (host != null) host.onPolyChanged(polyN / 2);
     }
 
-    /** Takes the last leg off. */
+    /** Takes the last corner off (AutoCAD's Undo). */
     void polyBack() {
-        if (polyN >= 4) polyN -= 4;
+        if (polyN >= 2) polyN -= 2;
+        if (polyN == 0) polyRub = false;
         invalidate();
-        if (host != null) host.onPolyChanged(polyN / 4);
+        if (host != null) host.onPolyChanged(polyN / 2);
     }
 
     void polyClear() {
@@ -147,53 +147,42 @@ final class PageView extends View {
         if (host != null) host.onPolyChanged(0);
     }
 
-    /** Finishes the legs: as = 0 lines (joined legs make one line), 1 pipes, 2 ducts (of system sys). */
+    /** Joins the end back to the start (AutoCAD's Close). */
+    void polyClose() {
+        if (polyN >= 6) polyAdd(poly[0], poly[1]);
+        polyRub = false;
+        invalidate();
+    }
+
+    /**
+     * Finishes the polyline: as = 0 a line, 1 pipes, 2 ducts, 3 a flexible duct (of system sys).
+     */
     void polyFinish(int as, int sys) {
         if (polyN >= 4) {
             if (as == 0) {
-                float eps = 0.05f;
-                Marks.Stroke s = null;
-                for (int i = 0; i + 3 < polyN; i += 4) {
-                    boolean joins = s != null && Math.hypot(s.pts[s.n - 2] - poly[i], s.pts[s.n - 1] - poly[i + 1]) < eps;
-                    if (!joins) {
-                        if (s != null) marks.add(pageIndex, s);
-                        s = new Marks.Stroke();
-                        s.straight = true;
-                        s.color = penColor;
-                        s.width = penWidthPx / scale;
-                        s.add(poly[i], poly[i + 1]);
-                    }
-                    s.add(poly[i + 2], poly[i + 3]);
-                }
-                if (s != null) marks.add(pageIndex, s);
+                Marks.Stroke s = new Marks.Stroke();
+                s.straight = true;
+                s.color = penColor;
+                s.width = penWidthPx / scale;
+                for (int i = 0; i + 1 < polyN; i += 2) s.add(poly[i], poly[i + 1]);
+                marks.add(pageIndex, s);
                 if (host != null) host.onMarksChanged();
             } else {
-                int kind = as == 2 ? Marks.Run.DUCT : Marks.Run.PIPE;
-                for (int i = 0; i + 3 < polyN; i += 4) {
-                    makeRuns(new float[]{poly[i], poly[i + 1], poly[i + 2], poly[i + 3]}, 4, kind, sys);
-                }
+                makeRuns(java.util.Arrays.copyOf(poly, polyN), polyN, as == 1 ? Marks.Run.PIPE : Marks.Run.DUCT, sys, as == 3);
             }
         }
         polyClear();
     }
 
-    /**
-     * A polyline point: onto a leg's end, a pipe / duct end or a line's corner; else, for the
-     * moving end of a leg, straight / 45 degrees (or ortho) from where the leg started.
-     */
-    private float[] snapPoly(float x, float y, boolean fromStart) {
+    /** A polyline point: onto an end / corner nearby, else straight / 45 degrees (or ortho) from the last corner. */
+    private float[] snapPoly(float x, float y) {
         float px = Math.max(0, Math.min(pageW, (x - offX) / scale));
         float py = Math.max(0, Math.min(pageH, (y - offY) / scale));
         float best = Ui.dp(getContext(), 16) / scale;
         boolean snapped = false;
-        for (int i = 0; i + 1 < polyN; i += 2) {
-            float d = (float) Math.hypot(poly[i] - px, poly[i + 1] - py);
-            if (d < best) {
-                best = d;
-                px = poly[i];
-                py = poly[i + 1];
-                snapped = true;
-            }
+        // its own start (to close it)
+        if (polyN >= 6 && Math.hypot(poly[0] - px, poly[1] - py) < best) {
+            return new float[]{poly[0], poly[1]};
         }
         if (items != null) {
             for (Marks.Item it : items) {
@@ -217,8 +206,8 @@ final class PageView extends View {
                 }
             }
         }
-        if (!snapped && fromStart) {
-            float lx = polySX, ly = polySY;
+        if (!snapped && polyN >= 2) {
+            float lx = poly[polyN - 2], ly = poly[polyN - 1];
             if (ortho) {
                 if (Math.abs(px - lx) >= Math.abs(py - ly)) py = ly;
                 else px = lx;
@@ -234,6 +223,27 @@ final class PageView extends View {
             }
         }
         return new float[]{px, py};
+    }
+
+    /** The pen hovering over the screen: the polyline's next leg follows it, like the cursor in CAD. */
+    @Override
+    public boolean onHoverEvent(MotionEvent e) {
+        if (tool == POLY && polyN >= 2) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_HOVER_MOVE || a == MotionEvent.ACTION_HOVER_ENTER) {
+                float[] s = snapPoly(e.getX(), e.getY());
+                polyRX = s[0];
+                polyRY = s[1];
+                polyRub = true;
+                invalidate();
+                return true;
+            } else if (a == MotionEvent.ACTION_HOVER_EXIT) {
+                polyRub = false;
+                invalidate();
+                return true;
+            }
+        }
+        return super.onHoverEvent(e);
     }
 
     /** Shape tool: 0 rectangle, 1 square, 2 oval, 3 circle; its colour and line width (page units, 0 = auto). */
@@ -708,24 +718,26 @@ final class PageView extends View {
                 c.drawRect(tmpR, selLine);
             }
         }
-        if (tool == POLY && (polyN >= 4 || polyRub)) {
+        if (tool == POLY && polyN >= 2) {
             boxPaint.setPathEffect(null);
             boxPaint.setStyle(Paint.Style.STROKE);
             boxPaint.setColor(penColor);
             boxPaint.setStrokeWidth(Math.max(Ui.dp(getContext(), 2), penWidthPx));
+            android.graphics.Path pl = new android.graphics.Path();
+            pl.moveTo(offX + poly[0] * scale, offY + poly[1] * scale);
+            for (int i = 2; i + 1 < polyN; i += 2) pl.lineTo(offX + poly[i] * scale, offY + poly[i + 1] * scale);
+            c.drawPath(pl, boxPaint);
+            if (polyRub) {
+                // the next leg, following the pen
+                boxPaint.setPathEffect(boxDash);
+                c.drawLine(offX + poly[polyN - 2] * scale, offY + poly[polyN - 1] * scale,
+                        offX + polyRX * scale, offY + polyRY * scale, boxPaint);
+                boxPaint.setPathEffect(null);
+            }
             handle.setColor(penColor);
             float dot = Ui.dp(getContext(), 4);
-            for (int i = 0; i + 3 < polyN; i += 4) {
-                float x1 = offX + poly[i] * scale, y1 = offY + poly[i + 1] * scale;
-                float x2 = offX + poly[i + 2] * scale, y2 = offY + poly[i + 3] * scale;
-                c.drawLine(x1, y1, x2, y2, boxPaint);
-                c.drawCircle(x1, y1, dot, handle);
-                c.drawCircle(x2, y2, dot, handle);
-            }
-            if (polyRub) {
-                float x1 = offX + polySX * scale, y1 = offY + polySY * scale;
-                c.drawLine(x1, y1, offX + polyRX * scale, offY + polyRY * scale, boxPaint);
-                c.drawCircle(x1, y1, dot, handle);
+            for (int i = 0; i + 1 < polyN; i += 2) {
+                c.drawCircle(offX + poly[i] * scale, offY + poly[i + 1] * scale, dot, handle);
             }
             boxPaint.setStrokeWidth(Ui.dp(getContext(), 1.5f));
         }
@@ -1119,6 +1131,8 @@ final class PageView extends View {
     /** Can a's end and b's end join into one pipe: same kind, system and size, straight on. */
     private static boolean canMerge(Marks.Run a, boolean aLast, Marks.Run b, boolean bLast) {
         if (a.kind != b.kind || a.clampSys() != b.clampSys() || a.points() < 2 || b.points() < 2) return false;
+        if (a.flex != b.flex) return false;
+        if (a.flex) return true; // flexible ducts joined end to end become one, at any angle
         String as = a.size.trim(), bs = b.size.trim();
         if (!as.isEmpty() && !bs.isEmpty() && !as.equalsIgnoreCase(bs)) return false;
         int ai = aLast ? a.n - 2 : 0, ap = aLast ? a.n - 4 : 2;
@@ -1141,9 +1155,10 @@ final class PageView extends View {
         m.note = a.note.isEmpty() ? b.note : a.note;
         m.w = a.w;
         m.th = a.th;
+        m.flex = a.flex;
         // a, ending at the joint (the joint point itself dropped: it is a straight run)
         int an = a.points(), bn = b.points();
-        for (int i = 0; i < an - 1; i++) {
+        for (int i = 0; i < (a.flex ? an : an - 1); i++) {
             int k = aLast ? i : an - 1 - i;
             m.add(a.pts[k * 2], a.pts[k * 2 + 1]);
         }
@@ -1159,7 +1174,21 @@ final class PageView extends View {
      * (and to anything it starts or ends on), exactly as if each leg had been drawn by hand.
      */
     void makeRuns(float[] p, int n, int kind, int sys) {
+        makeRuns(p, n, kind, sys, false);
+    }
+
+    /** flex: one flexible duct curving through all the points. */
+    void makeRuns(float[] p, int n, int kind, int sys, boolean flex) {
         if (n < 4) return;
+        if (flex) {
+            boolean keepFlex = runFlex;
+            runFlex = true;
+            Marks.Run r = newDraft(Marks.Run.DUCT, sys);
+            runFlex = keepFlex;
+            for (int i = 0; i + 1 < n; i += 2) r.add(p[i], p[i + 1]);
+            commitRun(r, false);
+            return;
+        }
         String keep = runSize;
         for (int i = 2; i + 1 < n; i += 2) {
             if (Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) < 1e-3) continue;
@@ -1217,6 +1246,7 @@ final class PageView extends View {
      */
     private void addElbow(Marks.Run a, boolean aLast, Marks.Run b, boolean bLast) {
         if (a.points() < 2 || b.points() < 2) return;
+        if (a.flex || b.flex) return; // a flexible duct just bends, no fitting
         int ai = aLast ? a.n - 2 : 0, ap = aLast ? a.n - 4 : 2;
         int bi = bLast ? b.n - 2 : 0, bp = bLast ? b.n - 4 : 2;
         float jx = a.pts[ai], jy = a.pts[ai + 1];
@@ -1354,7 +1384,7 @@ final class PageView extends View {
      * duct's drawn width follows the new size compared with its neighbour.
      */
     void updateReducers(Marks.Run r, boolean sizeChanged) {
-        if (items == null || r.points() < 2) return;
+        if (items == null || r.points() < 2 || r.flex) return;
         boolean any = false;
         for (int e = 0; e < 2; e++) {
             boolean last = e == 1;
@@ -1639,6 +1669,7 @@ final class PageView extends View {
         d.kind = kind;
         d.sys = sys;
         d.size = runSize;
+        d.flex = runFlex && kind == Marks.Run.DUCT;
         // the thickness last chosen for this kind (page units), else a normal look at this zoom
         d.w = newRunW(kind);
         d.th = Ui.dp(getContext(), 11) / scale;
@@ -1694,6 +1725,9 @@ final class PageView extends View {
         invalidate();
         if (host != null) host.onMarksChanged();
     }
+
+    /** New ducts are flexible (set when a flexible duct is picked in the MEP panel). */
+    boolean runFlex;
 
     void startRun(int kind, int sys) {
         draft = newDraft(kind, sys);
@@ -2545,25 +2579,27 @@ final class PageView extends View {
 
         switch (gesture) {
             case G_POLY:
-                // like drawing a duct: each drag is one leg, from finger-down to finger-up
+                // AutoCAD-style: touch down puts the first point; after that the line stretches
+                // from the last corner to the finger / pen, and lifting puts the next corner.
                 if (a == MotionEvent.ACTION_DOWN) {
-                    float[] s0 = snapPoly(x, y, false);
-                    polySX = polyRX = s0[0];
-                    polySY = polyRY = s0[1];
-                    polyRub = false;
+                    float[] s0 = snapPoly(x, y);
+                    if (polyN == 0) polyAdd(s0[0], s0[1]);
+                    polyRX = s0[0];
+                    polyRY = s0[1];
+                    polyRub = polyN >= 2;
+                    invalidate();
                 } else if (a == MotionEvent.ACTION_MOVE) {
                     if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
                     moved = true;
-                    polyRub = true;
-                    float[] s1 = snapPoly(x, y, true);
+                    float[] s1 = snapPoly(x, y);
                     polyRX = s1[0];
                     polyRY = s1[1];
+                    polyRub = true;
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP) {
-                    if (moved) {
-                        float[] s2 = snapPoly(x, y, true);
-                        polyAddLeg(polySX, polySY, s2[0], s2[1]);
-                    }
+                    float[] s2 = snapPoly(x, y);
+                    polyAdd(s2[0], s2[1]);
+                    // back on its own start: closed, like AutoCAD's C
                     polyRub = false;
                     moved = false;
                     invalidate();

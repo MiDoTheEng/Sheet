@@ -121,7 +121,42 @@ final class Exporter {
         cs.saveGraphicsState();
         cs.setLineCapStyle(1);
         cs.setLineJoinStyle(1);
-        if (r.kind == Marks.Run.DUCT) {
+        if (r.kind == Marks.Run.DUCT && r.flex) {
+            java.util.List<float[]> g = Mep.flexGeometry(r);
+            float[] ol = g.get(0);
+            cs.saveGraphicsState();
+            PDExtendedGraphicsState gs = new PDExtendedGraphicsState();
+            gs.setNonStrokingAlphaConstant(0.17f);
+            cs.setGraphicsStateParameters(gs);
+            rgb(cs, color, false);
+            cs.moveTo(ol[0], ol[1]);
+            for (int i = 2; i + 1 < ol.length; i += 2) cs.lineTo(ol[i], ol[i + 1]);
+            cs.closePath();
+            cs.fill();
+            cs.restoreGraphicsState();
+            rgb(cs, color, true);
+            float lw = Math.max(r.w * 0.07f, r.th * 0.09f);
+            cs.setLineWidth(lw);
+            for (int s = 1; s <= 2; s++) {
+                float[] e = g.get(s);
+                cs.moveTo(e[0], e[1]);
+                for (int i = 2; i + 1 < e.length; i += 2) cs.lineTo(e[i], e[i + 1]);
+                cs.stroke();
+            }
+            float[] ea = g.get(1), eb = g.get(2);
+            cs.moveTo(ea[0], ea[1]);
+            cs.lineTo(eb[0], eb[1]);
+            cs.moveTo(ea[ea.length - 2], ea[ea.length - 1]);
+            cs.lineTo(eb[eb.length - 2], eb[eb.length - 1]);
+            cs.stroke();
+            cs.setLineWidth(lw * 0.6f);
+            for (int i = 3; i < g.size(); i++) {
+                float[] l = g.get(i);
+                cs.moveTo(l[0], l[1]);
+                cs.lineTo(l[2], l[3]);
+            }
+            cs.stroke();
+        } else if (r.kind == Marks.Run.DUCT) {
             float[][] e = Mep.ductEdges(r.pts, r.n, r.w / 2);
             cs.saveGraphicsState();
             PDExtendedGraphicsState gs = new PDExtendedGraphicsState();

@@ -974,7 +974,9 @@ final class Mep {
             c.drawCircle(r.pts[0], r.pts[1], r.kind == Marks.Run.DUCT ? r.w / 2 : r.w, p);
             return;
         }
-        if (r.kind == Marks.Run.DUCT) {
+        if (r.kind == Marks.Run.DUCT && r.flex) {
+            drawFlex(c, r, color);
+        } else if (r.kind == Marks.Run.DUCT) {
             float[][] e = ductEdges(r.pts, r.n, r.w / 2);
             Path body = new Path();
             body.moveTo(e[0][0], e[0][1]);
@@ -1004,6 +1006,128 @@ final class Mep {
             c.rotate((float) Math.toDegrees(lp[2]));
             drawLabel(c, r.label(), color, r.th, num);
             c.restore();
+        }
+    }
+
+    // ---- flexible ducts: always a smooth curve, corrugated ----
+
+    /**
+     * The centre line of a flexible duct as many points: a smooth curve through its points
+     * (and for just two points a gentle S, so it never looks like a rigid straight duct).
+     */
+    static float[] flexCentre(Marks.Run r) {
+        int pn = r.points();
+        java.util.ArrayList<Float> out = new java.util.ArrayList<>();
+        if (pn == 2) {
+            float ax = r.pts[0], ay = r.pts[1], bx = r.pts[2], by = r.pts[3];
+            float dx = bx - ax, dy = by - ay, len = (float) Math.hypot(dx, dy);
+            if (len == 0) return new float[]{ax, ay, bx, by};
+            float nx = -dy / len, ny = dx / len;
+            float amp = Math.min(len * 0.09f, r.flexBow());
+            int steps = Math.max(24, (int) (len / Math.max(0.5f, r.w * 0.15f)));
+            steps = Math.min(steps, 400);
+            for (int i = 0; i <= steps; i++) {
+                float t = i / (float) steps;
+                // eased so both ends leave straight, the middle swings gently
+                float o = amp * (float) Math.sin(2 * Math.PI * t) * (float) Math.sin(Math.PI * t);
+                out.add(ax + dx * t + nx * o);
+                out.add(ay + dy * t + ny * o);
+            }
+        } else {
+            // Catmull-Rom through every point
+            for (int s = 0; s < pn - 1; s++) {
+                int i0 = Math.max(0, s - 1), i1 = s, i2 = s + 1, i3 = Math.min(pn - 1, s + 2);
+                float x0 = r.pts[i0 * 2], y0 = r.pts[i0 * 2 + 1], x1 = r.pts[i1 * 2], y1 = r.pts[i1 * 2 + 1];
+                float x2 = r.pts[i2 * 2], y2 = r.pts[i2 * 2 + 1], x3 = r.pts[i3 * 2], y3 = r.pts[i3 * 2 + 1];
+                float seg = (float) Math.hypot(x2 - x1, y2 - y1);
+                int steps = Math.max(10, Math.min(200, (int) (seg / Math.max(0.5f, r.w * 0.15f))));
+                for (int k = s == 0 ? 0 : 1; k <= steps; k++) {
+                    float t = k / (float) steps, t2 = t * t, t3 = t2 * t;
+                    out.add(0.5f * (2 * x1 + (-x0 + x2) * t + (2 * x0 - 5 * x1 + 4 * x2 - x3) * t2 + (-x0 + 3 * x1 - 3 * x2 + x3) * t3));
+                    out.add(0.5f * (2 * y1 + (-y0 + y2) * t + (2 * y0 - 5 * y1 + 4 * y2 - y3) * t2 + (-y0 + 3 * y1 - 3 * y2 + y3) * t3));
+                }
+            }
+        }
+        float[] o = new float[out.size()];
+        for (int i = 0; i < o.length; i++) o[i] = out.get(i);
+        return o;
+    }
+
+    /**
+     * A flexible duct's drawing: [0] its outline (one side, then the other back), [1] side A,
+     * [2] side B, then one 4-float line across for each corrugation.
+     */
+    static java.util.List<float[]> flexGeometry(Marks.Run r) {
+        float[] c = flexCentre(r);
+        int m = c.length / 2;
+        float[] a = new float[c.length], b = new float[c.length];
+        float pitch = Math.max(0.3f, r.w * 0.32f), half = r.w / 2;
+        java.util.ArrayList<float[]> out = new java.util.ArrayList<>();
+        java.util.ArrayList<float[]> ribs = new java.util.ArrayList<>();
+        float along = 0, nextRib = pitch * 0.5f;
+        for (int i = 0; i < m; i++) {
+            int p = Math.max(0, i - 1), q = Math.min(m - 1, i + 1);
+            float tx = c[q * 2] - c[p * 2], ty = c[q * 2 + 1] - c[p * 2 + 1];
+            float tl = (float) Math.hypot(tx, ty);
+            float nx = tl == 0 ? 0 : -ty / tl, ny = tl == 0 ? 1 : tx / tl;
+            if (i > 0) along += (float) Math.hypot(c[i * 2] - c[i * 2 - 2], c[i * 2 + 1] - c[i * 2 - 1]);
+            // the sides ripple a little: the corrugations
+            float wob = half * (1 + 0.07f * (float) Math.cos(2 * Math.PI * along / pitch));
+            a[i * 2] = c[i * 2] + nx * wob;
+            a[i * 2 + 1] = c[i * 2 + 1] + ny * wob;
+            b[i * 2] = c[i * 2] - nx * wob;
+            b[i * 2 + 1] = c[i * 2 + 1] - ny * wob;
+            if (along >= nextRib && i > 0 && i < m - 1) {
+                ribs.add(new float[]{a[i * 2], a[i * 2 + 1], b[i * 2], b[i * 2 + 1]});
+                nextRib += pitch;
+            }
+        }
+        float[] outline = new float[c.length * 2];
+        System.arraycopy(a, 0, outline, 0, a.length);
+        for (int i = 0; i < m; i++) {
+            outline[a.length + i * 2] = b[(m - 1 - i) * 2];
+            outline[a.length + i * 2 + 1] = b[(m - 1 - i) * 2 + 1];
+        }
+        out.add(outline);
+        out.add(a);
+        out.add(b);
+        out.addAll(ribs);
+        return out;
+    }
+
+    private static void drawFlex(Canvas c, Marks.Run r, int color) {
+        java.util.List<float[]> g = flexGeometry(r);
+        float[] ol = g.get(0);
+        Path body = new Path();
+        body.moveTo(ol[0], ol[1]);
+        for (int i = 2; i + 1 < ol.length; i += 2) body.lineTo(ol[i], ol[i + 1]);
+        body.close();
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor((color & 0x00FFFFFF) | 0x2A000000);
+        c.drawPath(body, fill);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(color);
+        float lw = Math.max(r.w * 0.07f, r.th * 0.09f);
+        p.setStrokeWidth(lw);
+        for (int s = 1; s <= 2; s++) {
+            float[] e = g.get(s);
+            Path side = new Path();
+            side.moveTo(e[0], e[1]);
+            for (int i = 2; i + 1 < e.length; i += 2) side.lineTo(e[i], e[i + 1]);
+            c.drawPath(side, p);
+        }
+        // the ends, and the corrugation lines across
+        c.drawLine(g.get(1)[0], g.get(1)[1], g.get(2)[0], g.get(2)[1], p);
+        float[] ea = g.get(1), eb = g.get(2);
+        c.drawLine(ea[ea.length - 2], ea[ea.length - 1], eb[eb.length - 2], eb[eb.length - 1], p);
+        p.setStrokeWidth(lw * 0.6f);
+        p.setColor((color & 0x00FFFFFF) | 0xAA000000);
+        for (int i = 3; i < g.size(); i++) {
+            float[] l = g.get(i);
+            c.drawLine(l[0], l[1], l[2], l[3], p);
         }
     }
 
