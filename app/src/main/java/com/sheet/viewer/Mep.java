@@ -1398,14 +1398,34 @@ final class Mep {
             p.setStrokeJoin(Paint.Join.MITER);
             c.drawPath(body, p);
         } else {
-            p.setStrokeWidth(r.w);
+            // a pipe: two lines, its outside diameter apart, lightly filled between
+            float[][] e = ductEdges(r.pts, r.n, r.w / 2);
+            Path body = new Path();
+            body.moveTo(e[0][0], e[0][1]);
+            for (int i = 2; i < r.n; i += 2) body.lineTo(e[0][i], e[0][i + 1]);
+            for (int i = r.n - 2; i >= 0; i -= 2) body.lineTo(e[1][i], e[1][i + 1]);
+            body.close();
+            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fill.setColor((color & 0x00FFFFFF) | 0x26000000);
+            c.drawPath(body, fill);
+            float lw = Math.max(r.w * 0.14f, r.th * 0.06f);
+            p.setStrokeWidth(lw);
+            p.setStrokeCap(Paint.Cap.BUTT);
+            p.setStrokeJoin(Paint.Join.MITER);
             if (Mep.PIPE_DASH[r.clampSys()]) {
-                p.setPathEffect(new DashPathEffect(new float[]{r.w * 4f, r.w * 2.5f}, 0));
+                float d = Math.max(r.w * 1.6f, lw * 6);
+                p.setPathEffect(new DashPathEffect(new float[]{d, d * 0.6f}, 0));
             }
-            Path path = new Path();
-            path.moveTo(r.pts[0], r.pts[1]);
-            for (int i = 2; i < r.n; i += 2) path.lineTo(r.pts[i], r.pts[i + 1]);
-            c.drawPath(path, p);
+            for (int s = 0; s < 2; s++) {
+                Path side = new Path();
+                side.moveTo(e[s][0], e[s][1]);
+                for (int i = 2; i < r.n; i += 2) side.lineTo(e[s][i], e[s][i + 1]);
+                c.drawPath(side, p);
+            }
+            p.setPathEffect(null);
+            // the two ends
+            c.drawLine(e[0][0], e[0][1], e[1][0], e[1][1], p);
+            c.drawLine(e[0][r.n - 2], e[0][r.n - 1], e[1][r.n - 2], e[1][r.n - 1], p);
         }
         float[] lp = runLabelPos(r, num);
         if (lp != null) {
@@ -1763,16 +1783,16 @@ final class Mep {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.STROKE);
         p.setColor(color);
-        if (f.kind == Marks.Run.DUCT) {
+        if (f.kind == Marks.Run.DUCT || f.kind == Marks.Run.PIPE) {
             float[] o = ductElbowOutline(f);
             Path body = new Path();
             body.moveTo(o[0], o[1]);
             for (int i = 2; i < o.length; i += 2) body.lineTo(o[i], o[i + 1]);
             body.close();
             Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-            fill.setColor((color & 0x00FFFFFF) | 0x33000000);
+            fill.setColor((color & 0x00FFFFFF) | (f.kind == Marks.Run.PIPE ? 0x26000000 : 0x33000000));
             c.drawPath(body, fill);
-            p.setStrokeWidth(Math.max(f.w * 0.1f, f.th * 0.12f));
+            p.setStrokeWidth(f.kind == Marks.Run.PIPE ? Math.max(f.w * 0.14f, f.th * 0.06f) : Math.max(f.w * 0.1f, f.th * 0.12f));
             // only the two curved sides: the ends join the ducts
             float[] out = arcPts(f, f.r + f.w / 2), in = arcPts(f, Math.max(0.01f, f.r - f.w / 2));
             for (float[] a : new float[][]{out, in}) {

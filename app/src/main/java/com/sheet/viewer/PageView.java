@@ -1939,7 +1939,7 @@ final class PageView extends View {
         d.size = runSize;
         d.flex = runFlex && kind == Marks.Run.DUCT;
         // the thickness last chosen for this kind (page units), else a normal look at this zoom
-        d.w = marks.scaleOf(pageIndex) > 0 ? widthForSize(kind, d.size, null, newRunW(kind)) : newRunW(kind);
+        d.w = widthForSize(kind, d.size, null, newRunW(kind));
         d.th = Ui.dp(getContext(), 11) / scale;
         return d;
     }
@@ -1957,7 +1957,7 @@ final class PageView extends View {
 
     /** A normal-looking thickness at the current zoom. */
     float normalW(int kind) {
-        return Ui.dp(getContext(), kind == Marks.Run.DUCT ? 16 : 3.5f) / scale;
+        return Ui.dp(getContext(), kind == Marks.Run.DUCT ? 16 : 6f) / scale;
     }
 
     /**
@@ -1970,7 +1970,7 @@ final class PageView extends View {
             float nw = k > 0 ? r.w * k : normalW(r.kind);
             nw = Math.max(0.05f, nw);
             r.w = nw;
-            lastW[r.kind == Marks.Run.DUCT ? 1 : 0] = nw;
+            lastW[r.kind == Marks.Run.DUCT ? 1 : 0] = nw / sizeRatio(r.kind, r.size);
             if (items == null) continue;
             float tol = Math.max(old, nw) * 0.6f + Ui.dp(getContext(), 2) / scale;
             for (Marks.Item it : items) {
@@ -2022,11 +2022,17 @@ final class PageView extends View {
             // a hairline pipe would vanish: keep it visible
             return kind == Marks.Run.PIPE ? Math.max(w, Ui.dp(getContext(), 1.2f) / scale) : w;
         }
-        if (ref != null) {
-            float rm = Mep.sizeMm(ref.size);
-            if (rm > 0) return ref.w * Math.max(0.2f, Math.min(5f, mm / rm));
-        }
-        return fallback;
+        // No scale: in proportion to its size, the standard thickness standing for a
+        // 400 mm wide duct / a 50 mm pipe.
+        return newRunW(kind) * sizeRatio(kind, size);
+    }
+
+    /** A size against the standard one (400 mm duct width, 50 mm pipe), kept in a sensible range; 1 if unknown. */
+    static float sizeRatio(int kind, String size) {
+        float mm = Mep.sizeMm(size);
+        if (mm <= 0) return 1f;
+        return kind == Marks.Run.DUCT ? Math.max(0.25f, Math.min(4f, mm / 400f))
+                : Math.max(0.4f, Math.min(3f, mm / 50f));
     }
 
     /** After its size changed: draw it to that size (when there's a scale or a sized neighbour). */

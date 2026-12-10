@@ -1825,6 +1825,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     if (isRun) {
                         r.sys = sys[0];
                         r.size = size.getText().toString().trim();
+                        page.sizeToWidth(r);
                         r.tag = tag.getText().toString().trim();
                         r.note = note.getText().toString().trim();
                     } else {
@@ -2441,8 +2442,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         sizeField[0] = liveField(box, isRun ? r.size : s.size,
                 isRun ? (r.kind == Marks.Run.DUCT ? "e.g. 600x400" : "e.g. \u00D850 or 1/4\"+1/2\"")
                         : "e.g. 2 TR, 600x600", false, t -> {
-                    if (isRun) r.size = t.trim();
-                    else s.size = t.trim();
+                    if (isRun) {
+                        r.size = t.trim();
+                        page.sizeToWidth(r); // drawn to its new size straight away
+                    } else s.size = t.trim();
                     changed(it);
                 });
         if (isRun) {

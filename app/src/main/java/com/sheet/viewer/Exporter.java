@@ -172,11 +172,35 @@ final class Exporter {
             ductPath(cs, e, r.n);
             cs.stroke();
         } else {
+            // a pipe: two lines its diameter apart, lightly filled
+            float[][] e = Mep.ductEdges(r.pts, r.n, r.w / 2);
+            cs.saveGraphicsState();
+            PDExtendedGraphicsState gs = new PDExtendedGraphicsState();
+            gs.setNonStrokingAlphaConstant(0.15f);
+            cs.setGraphicsStateParameters(gs);
+            rgb(cs, color, false);
+            ductPath(cs, e, r.n);
+            cs.fill();
+            cs.restoreGraphicsState();
             rgb(cs, color, true);
-            cs.setLineWidth(r.w);
-            if (Mep.PIPE_DASH[r.clampSys()]) cs.setLineDashPattern(new float[]{r.w * 4f, r.w * 2.5f}, 0);
-            cs.moveTo(r.pts[0], r.pts[1]);
-            for (int i = 2; i + 1 < r.n; i += 2) cs.lineTo(r.pts[i], r.pts[i + 1]);
+            float lw = Math.max(r.w * 0.14f, r.th * 0.06f);
+            cs.setLineWidth(lw);
+            cs.setLineJoinStyle(0);
+            cs.setLineCapStyle(0);
+            if (Mep.PIPE_DASH[r.clampSys()]) {
+                float d = Math.max(r.w * 1.6f, lw * 6);
+                cs.setLineDashPattern(new float[]{d, d * 0.6f}, 0);
+            }
+            for (int s = 0; s < 2; s++) {
+                cs.moveTo(e[s][0], e[s][1]);
+                for (int i = 2; i + 1 < r.n; i += 2) cs.lineTo(e[s][i], e[s][i + 1]);
+                cs.stroke();
+            }
+            cs.setLineDashPattern(new float[0], 0);
+            cs.moveTo(e[0][0], e[0][1]);
+            cs.lineTo(e[1][0], e[1][1]);
+            cs.moveTo(e[0][r.n - 2], e[0][r.n - 1]);
+            cs.lineTo(e[1][r.n - 2], e[1][r.n - 1]);
             cs.stroke();
         }
         cs.restoreGraphicsState();
@@ -225,7 +249,7 @@ final class Exporter {
         cs.saveGraphicsState();
         cs.setLineCapStyle(1);
         cs.setLineJoinStyle(1);
-        if (f.kind == Marks.Run.DUCT) {
+        if (f.kind == Marks.Run.DUCT || f.kind == Marks.Run.PIPE) {
             float[] o = Mep.ductElbowOutline(f);
             cs.saveGraphicsState();
             PDExtendedGraphicsState gs = new PDExtendedGraphicsState();
