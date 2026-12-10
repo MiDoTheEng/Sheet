@@ -151,12 +151,30 @@ final class Mep {
     // ---- dimensions ----
 
     /** Where a dimension's text goes: {centre x, centre y, angle, width, height}. */
+    /** A width dimension's line carried out of the pipe: {from, to} or null. */
+    static float[] leadLine(Marks.Dim d) {
+        if (d.lead == 0) return null;
+        float[] L = d.line();
+        float len = (float) Math.hypot(L[2] - L[0], L[3] - L[1]);
+        if (len == 0) return null;
+        float ux = (L[2] - L[0]) / len, uy = (L[3] - L[1]) / len;
+        if (d.lead > 0) return new float[]{L[2], L[3], L[2] + ux * d.lead, L[3] + uy * d.lead};
+        return new float[]{L[0], L[1], L[0] + ux * d.lead, L[1] + uy * d.lead};
+    }
+
     static float[] dimLabelPos(Marks.Dim d, String text) {
         float[] L = d.line();
         float ang = (float) Math.atan2(L[3] - L[1], L[2] - L[0]);
         if (ang > Math.PI / 2 + 0.01) ang -= (float) Math.PI;
         else if (ang < -Math.PI / 2 - 0.01) ang += (float) Math.PI;
         float[] sz = labelSize(text, d.th, 0);
+        float[] ld = leadLine(d);
+        if (ld != null) {
+            // out of the pipe: the text just beyond the end of the line carried out
+            float lx = ld[2] - ld[0], ly = ld[3] - ld[1], ll = (float) Math.hypot(lx, ly);
+            float k = (sz[0] / 2 + d.th * 0.3f) / Math.max(1e-4f, ll);
+            return new float[]{ld[2] + lx * k, ld[3] + ly * k, ang, sz[0], sz[1]};
+        }
         float gap = sz[1] / 2 + d.th * 0.25f;
         float nx, ny;
         if (d.off != 0) {
@@ -199,6 +217,8 @@ final class Mep {
         float[] DL = d.line();
         float X1 = DL[0], Y1 = DL[1], X2 = DL[2], Y2 = DL[3];
         c.drawLine(X1, Y1, X2, Y2, p);
+        float[] ld = leadLine(d);
+        if (ld != null) c.drawLine(ld[0], ld[1], ld[2], ld[3], p);
         float[] ext = extLines(d);
         if (ext != null) c.drawLines(ext, p);
         float len = d.lengthPage();
@@ -1810,12 +1830,12 @@ final class Mep {
     static void drawFit(Canvas c, Marks.Fit f) {
         int color = f.color();
         if (f.type == Marks.Fit.TEE) {
-            if (f.kind == Marks.Run.DUCT) return; // a duct tee is the ducts meeting; it's listed, not drawn
             // a T: a short piece of the main with the branch's stub coming off it
             // Like a hand-drawn tee: the inside cleared, then heavy lines on the fitting's walls
             // (the far wall, and an L on each side of the branch), its mouths left open.
             float[] o = teeOutline(f);
-            float lw = Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f);
+            float lw = f.kind == Marks.Run.DUCT ? Math.max(Math.max(f.w, f.mw) * 0.05f, f.th * 0.08f)
+                    : Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f);
             Path t = new Path();
             t.moveTo(o[0], o[1]);
             for (int i = 2; i + 1 < o.length; i += 2) t.lineTo(o[i], o[i + 1]);

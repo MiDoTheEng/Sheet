@@ -185,6 +185,8 @@ final class Marks {
         float th;
         int color = 0xFF1565C0;
         /** Typed text instead of the measured length ("" = measured). */
+        /** A width dimension's line carried on out of the pipe: > 0 past its 2nd end, < 0 past its 1st (page units). */
+        float lead;
         String text = "";
         /** Line ends: 0 slanted ticks, 1 arrows, 2 dots. */
         int head;
@@ -794,6 +796,7 @@ final class Marks {
                     o.put("t", d.text);
                     o.put("hd", d.head);
                     if (d.off != 0) o.put("of", d.off);
+                    if (d.lead != 0) o.put("ld", d.lead);
                 } else if (it instanceof Run) {
                     Run r = (Run) it;
                     o.put("k", "run");
@@ -933,6 +936,7 @@ final class Marks {
                     d.text = o.optString("t", "");
                     d.head = o.optInt("hd", 0);
                     d.off = (float) o.optDouble("of", 0);
+                    d.lead = (float) o.optDouble("ld", 0);
                     l.add(d);
                 } else if (k.equals("run")) {
                     Run r = new Run();

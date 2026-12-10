@@ -210,9 +210,9 @@ final class Exporter {
     private static void fit(PDPageContentStream cs, Marks.Fit f) throws Exception {
         int color = f.color();
         if (f.type == Marks.Fit.TEE) {
-            if (f.kind == Marks.Run.DUCT) return;
             float[] o = Mep.teeOutline(f);
-            float lw = Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f);
+            float lw = f.kind == Marks.Run.DUCT ? Math.max(Math.max(f.w, f.mw) * 0.05f, f.th * 0.08f)
+                    : Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f);
             cs.saveGraphicsState();
             cs.setNonStrokingColor(1f, 1f, 1f);
             cs.setStrokingColor(1f, 1f, 1f);
@@ -326,6 +326,11 @@ final class Exporter {
         cs.setLineWidth(d.th * 0.09f);
         cs.moveTo(X1, Y1);
         cs.lineTo(X2, Y2);
+        float[] ldl = Mep.leadLine(d);
+        if (ldl != null) {
+            cs.moveTo(ldl[0], ldl[1]);
+            cs.lineTo(ldl[2], ldl[3]);
+        }
         float ux = (X2 - X1) / len, uy = (Y2 - Y1) / len, nx = -uy, ny = ux;
         float t = d.th * 0.45f, e = d.th * 0.6f;
         float[] ext = Mep.extLines(d);

@@ -735,10 +735,15 @@ final class PageView extends View {
                 pv.th = Ui.dp(getContext(), 11) / scale;
                 pv.head = dimHead;
                 pv.color = tool == CAL ? 0xFFE53935 : dimColor;
+                if (dimWidth && widthRun != null) {
+                    pv.lead = widthLead;
+                    pv.text = widthRun.size.trim();
+                }
                 c.save();
                 c.translate(offX, offY);
                 c.scale(scale, scale);
-                Mep.drawDim(c, pv, tool == CAL ? "known length" : (host != null ? host.dimText(pv) : ""), true);
+                Mep.drawDim(c, pv, tool == CAL ? "known length" : !pv.text.isEmpty() ? pv.text
+                        : (host != null ? host.dimText(pv) : ""), true);
                 c.restore();
             } else {
                 ink.setXfermode(null);
@@ -1916,6 +1921,16 @@ final class PageView extends View {
     /** With ortho: 45-degree steps too (0, 45, 90 ...), not just across / up-down. */
     boolean ortho45;
 
+    /** Is this a width dimension across some pipe / duct? */
+    private boolean isWidthDim(Marks.Dim d) {
+        if (d.lead != 0) return true;
+        if (items == null) return false;
+        for (Marks.Item it : items) {
+            if (it instanceof Marks.Run && widthDimsOf((Marks.Run) it).contains(d)) return true;
+        }
+        return false;
+    }
+
     /** Dimension tool: measure a pipe / duct's width (across it) instead of a length. */
     boolean dimWidth;
     private Marks.Run widthRun;
@@ -1938,9 +1953,15 @@ final class PageView extends View {
                 lsy = qy - ny * h;
                 lex = qx + nx * h;
                 ley = qy + ny * h;
+                // pulled out past a wall: the line carries on out there, with the text at its end
+                float side = (px - qx) * nx + (py - qy) * ny;
+                float edge = h + Ui.dp(getContext(), 6) / scale;
+                widthLead = side > edge ? side - h : side < -edge ? side + h : 0;
             }
         }
     }
+
+    private float widthLead;
 
     /** Ortho from (lx, ly) towards (px, py): across / up-down, or with ortho45 the nearest 45 degrees. */
     private float[] orthoPt(float lx, float ly, float px, float py) {
@@ -3716,6 +3737,7 @@ final class PageView extends View {
                             d.head = dimHead;
                             d.color = dimColor;
                             d.text = widthRun.size.trim();
+                            d.lead = widthLead;
                             marks.add(pageIndex, d);
                             if (host != null) host.onMarksChanged();
                         } else if (host != null) {
@@ -3786,13 +3808,29 @@ final class PageView extends View {
                 if (a == MotionEvent.ACTION_MOVE && selDim != null) {
                     if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
                     // Distance (and side) follow the finger, measured square off the line.
+                    if (isWidthDim(selDim)) {
+                        // a width dimension: pull its line out past either wall
+                        float len = selDim.lengthPage();
+                        float ux = (selDim.x2 - selDim.x1) / len, uy = (selDim.y2 - selDim.y1) / len;
+                        float mx = (selDim.x1 + selDim.x2) / 2, my = (selDim.y1 + selDim.y2) / 2;
+                        float along = ((x - offX) / scale - mx) * ux + ((y - offY) / scale - my) * uy;
+                        float h = len / 2;
+                        selDim.lead = along > h ? along - h : along < -h ? along + h : 0;
+                        moved = true;
+                        invalidate();
+                        break;
+                    }
                     float[] n = selDim.normal();
                     float px = (x - offX) / scale - selDim.x1, py = (y - offY) / scale - selDim.y1;
                     selDim.off = px * n[0] + py * n[1];
                     moved = true;
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP && selDim != null) {
-                    if (!moved) {
+                    if (!moved && isWidthDim(selDim)) {
+                        // Tap: out to the other wall's side (or out at all)
+                        selDim.lead = selDim.lead != 0 ? -selDim.lead : Ui.dp(getContext(), 24) / scale;
+                        invalidate();
+                    } else if (!moved) {
                         // Tap: to the other side (or off the line if it was on it).
                         selDim.off = selDim.off != 0 ? -selDim.off : Ui.dp(getContext(), 22) / scale;
                         invalidate();
