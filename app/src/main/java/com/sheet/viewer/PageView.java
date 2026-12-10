@@ -1435,6 +1435,32 @@ final class PageView extends View {
             // and about as long as the pipe (not a short dimension that happens to sit on it)
             if (ok && Math.abs(dl - L) <= 2 * ext) out.add(d);
         }
+        out.addAll(widthDimsOf(r));
+        return out;
+    }
+
+    /** Width dimensions across this pipe / duct (their middle on it, square to it, as long as it is wide). */
+    private ArrayList<Marks.Dim> widthDimsOf(Marks.Run r) {
+        ArrayList<Marks.Dim> out = new ArrayList<>();
+        if (items == null || r.points() < 2) return out;
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Dim)) continue;
+            Marks.Dim d = (Marks.Dim) it;
+            float dl = (float) Math.hypot(d.x2 - d.x1, d.y2 - d.y1);
+            if (dl == 0 || Math.abs(dl - r.w) > Math.max(r.w * 0.35f, 0.5f)) continue;
+            float mx = (d.x1 + d.x2) / 2, my = (d.y1 + d.y2) / 2;
+            if (!r.near(mx, my, Math.max(r.w * 0.1f, 0.3f))) continue;
+            // square to the segment it sits on
+            for (int i = 2; i + 1 < r.n; i += 2) {
+                float sx = r.pts[i] - r.pts[i - 2], sy = r.pts[i + 1] - r.pts[i - 1], sl = (float) Math.hypot(sx, sy);
+                if (sl == 0) continue;
+                float dot = Math.abs((sx * (d.x2 - d.x1) + sy * (d.y2 - d.y1)) / (sl * dl));
+                if (dot < 0.1f) {
+                    out.add(d);
+                    break;
+                }
+            }
+        }
         return out;
     }
 
@@ -1890,6 +1916,32 @@ final class PageView extends View {
     /** With ortho: 45-degree steps too (0, 45, 90 ...), not just across / up-down. */
     boolean ortho45;
 
+    /** Dimension tool: measure a pipe / duct's width (across it) instead of a length. */
+    boolean dimWidth;
+    private Marks.Run widthRun;
+
+    /** Puts the width dimension across widthRun at the point nearest the finger. */
+    private void widthPlace(float x, float y) {
+        Marks.Run r = widthRun;
+        float px = (x - offX) / scale, py = (y - offY) / scale;
+        float best = Float.MAX_VALUE;
+        for (int i = 2; i + 1 < r.n; i += 2) {
+            float ax = r.pts[i - 2], ay = r.pts[i - 1], dx = r.pts[i] - ax, dy = r.pts[i + 1] - ay;
+            float l2 = dx * dx + dy * dy;
+            if (l2 == 0) continue;
+            float t = Math.max(0.02f, Math.min(0.98f, ((px - ax) * dx + (py - ay) * dy) / l2));
+            float qx = ax + t * dx, qy = ay + t * dy, d = (float) Math.hypot(px - qx, py - qy);
+            if (d < best) {
+                best = d;
+                float l = (float) Math.sqrt(l2), nx = -dy / l, ny = dx / l, h = r.w / 2;
+                lsx = qx - nx * h;
+                lsy = qy - ny * h;
+                lex = qx + nx * h;
+                ley = qy + ny * h;
+            }
+        }
+    }
+
     /** Ortho from (lx, ly) towards (px, py): across / up-down, or with ortho45 the nearest 45 degrees. */
     private float[] orthoPt(float lx, float ly, float px, float py) {
         if (ortho45) {
@@ -2189,7 +2241,18 @@ final class PageView extends View {
                 }
             }
         }
+        ArrayList<Marks.Dim> wd = widthDimsOf(r);
         r.w = widthForSize(r.kind, r.size, ref, r.w);
+        for (Marks.Dim d : wd) {
+            float mx = (d.x1 + d.x2) / 2, my = (d.y1 + d.y2) / 2;
+            float dx = d.x2 - d.x1, dy = d.y2 - d.y1, l = (float) Math.hypot(dx, dy);
+            if (l == 0) continue;
+            d.x1 = mx - dx / l * r.w / 2;
+            d.y1 = my - dy / l * r.w / 2;
+            d.x2 = mx + dx / l * r.w / 2;
+            d.y2 = my + dy / l * r.w / 2;
+            d.text = r.size.trim();
+        }
         invalidate();
     }
 
@@ -2919,7 +2982,7 @@ final class PageView extends View {
             float[] h = dimHandle(selDim);
             if (Math.hypot(x - h[0], y - h[1]) <= hitR * 1.2f) return G_DIM_OFF;
         }
-        if (selRun != null && tool != RUN && tool != SYMBOL && selRun.points() >= 1) {
+        if (selRun != null && tool != RUN && tool != SYMBOL && tool != DIM && selRun.points() >= 1) {
             float hx = offX + selRun.pts[0] * scale, hy = offY + selRun.pts[1] * scale;
             if (Math.hypot(x - hx, y - hy) <= hitR) return G_RUN_DELETE;
             if (selRun.near((x - offX) / scale, (y - offY) / scale, Ui.dp(getContext(), 12) / scale)) {
@@ -3630,6 +3693,44 @@ final class PageView extends View {
                 }
                 break;
             case G_DIM_DRAG:
+                if (dimWidth && tool == DIM) {
+                    // Width dimension: touch a pipe / duct, slide along it to place, lift.
+                    if (a == MotionEvent.ACTION_DOWN) {
+                        widthRun = runAt(x, y);
+                        if (widthRun != null) {
+                            widthPlace(x, y);
+                            lineDrag = true;
+                            invalidate();
+                        }
+                    } else if (a == MotionEvent.ACTION_MOVE && widthRun != null) {
+                        widthPlace(x, y);
+                        invalidate();
+                    } else if (a == MotionEvent.ACTION_UP) {
+                        if (widthRun != null && lineDrag) {
+                            Marks.Dim d = new Marks.Dim();
+                            d.x1 = lsx;
+                            d.y1 = lsy;
+                            d.x2 = lex;
+                            d.y2 = ley;
+                            d.th = Ui.dp(getContext(), 11) / scale;
+                            d.head = dimHead;
+                            d.color = dimColor;
+                            d.text = widthRun.size.trim();
+                            marks.add(pageIndex, d);
+                            if (host != null) host.onMarksChanged();
+                        } else if (host != null) {
+                            Ui.toast(getContext(), "Touch a pipe or duct, then slide along it to place the width");
+                        }
+                        lineDrag = false;
+                        widthRun = null;
+                        invalidate();
+                    } else if (a == MotionEvent.ACTION_CANCEL) {
+                        lineDrag = false;
+                        widthRun = null;
+                        invalidate();
+                    }
+                    break;
+                }
                 if (a == MotionEvent.ACTION_MOVE) {
                     if (!lineDrag && Math.hypot(x - downX, y - downY) < touchSlop) break;
                     if (!lineDrag) {

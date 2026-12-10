@@ -1987,6 +1987,11 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         box.addView(dialogCaption(marks.scaleOf(pageIndex) > 0
                 ? "Drag between two points to add a dimension. Tap one to edit it."
                 : "This page has no scale yet \u2014 set it with the Scale button to see real lengths."));
+        box.addView(dialogCaption("Measure"));
+        box.addView(chipRow(new String[]{"\u2194 Length", "\u2195 Pipe / duct width"}, page.dimWidth ? 1 : 0, v -> {
+            page.dimWidth = v == 1;
+            if (v == 1) Ui.toast(this, "Touch a pipe or duct, slide along it to place, lift");
+        }));
         box.addView(dialogCaption("Line ends"));
         box.addView(chipRow(new String[]{"\u2215 Ticks", "\u25C0\u25B6 Arrows", "\u25CF Dots"},
                 Store.dimHead(this), v -> {
