@@ -1152,11 +1152,16 @@ final class PageView extends View {
             float kx = f.cx + d * (float) Math.cos(mid), ky = f.cy + d * (float) Math.sin(mid);
             float ax = f.cx + f.r * (float) Math.cos(mid), ay = f.cy + f.r * (float) Math.sin(mid);
             float tol = Math.max(f.w * 0.8f, Ui.dp(getContext(), 16) / scale);
-            if (Math.hypot(jx - kx, jy - ky) > tol && Math.hypot(jx - ax, jy - ay) > tol) continue;
             // the pipes the elbow joined: their ends at the arc's two ends
             float[][] ends = {
                     {f.cx + f.r * (float) Math.cos(a1), f.cy + f.r * (float) Math.sin(a1)},
                     {f.cx + f.r * (float) Math.cos(a1 + sw), f.cy + f.r * (float) Math.sin(a1 + sw)}};
+            // started at the joint: its corner, the bend, or where either pipe meets the bend
+            float etol = Math.max(f.w * 0.6f, Ui.dp(getContext(), 4) / scale);
+            boolean atJoint = Math.hypot(jx - kx, jy - ky) <= tol || Math.hypot(jx - ax, jy - ay) <= tol
+                    || Math.hypot(jx - ends[0][0], jy - ends[0][1]) <= etol
+                    || Math.hypot(jx - ends[1][0], jy - ends[1][1]) <= etol;
+            if (!atJoint) continue;
             float et = Math.max(f.w * 0.5f, Ui.dp(getContext(), 2) / scale);
             Marks.Run[] rs = new Marks.Run[2];
             int[] ri = new int[2];
