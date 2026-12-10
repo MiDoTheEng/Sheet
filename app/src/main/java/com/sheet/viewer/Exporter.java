@@ -216,12 +216,21 @@ final class Exporter {
         int color = f.color();
         if (f.type == Marks.Fit.TEE) {
             if (f.kind == Marks.Run.DUCT) return;
-            circle(cs, f.cx, f.cy, f.r * 1.25f);
+            float[] o = Mep.teeOutline(f);
+            cs.saveGraphicsState();
             cs.setNonStrokingColor(1f, 1f, 1f);
+            cs.moveTo(o[0], o[1]);
+            for (int i = 2; i + 1 < o.length; i += 2) cs.lineTo(o[i], o[i + 1]);
+            cs.closePath();
             cs.fill();
-            circle(cs, f.cx, f.cy, f.r);
-            rgb(cs, color, false);
-            cs.fill();
+            rgb(cs, color, true);
+            cs.setLineJoinStyle(0);
+            cs.setLineWidth(Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f));
+            cs.moveTo(o[0], o[1]);
+            for (int i = 2; i + 1 < o.length; i += 2) cs.lineTo(o[i], o[i + 1]);
+            cs.closePath();
+            cs.stroke();
+            cs.restoreGraphicsState();
             return;
         }
         if (f.type == Marks.Fit.TAKEOFF || f.type == Marks.Fit.REDUCER) {

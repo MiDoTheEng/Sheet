@@ -1704,6 +1704,56 @@ final class Mep {
         return m.find() ? Float.parseFloat(m.group(1)) : 0;
     }
 
+    /**
+     * A pipe tee's outline: a piece of the main (as wide as it) with the branch's stub (as wide as
+     * the branch) coming off the side at the branch's angle. 8 corners, x, y.
+     */
+    static float[] teeOutline(Marks.Fit f) {
+        double b = Math.toRadians(f.a1), m = Math.toRadians(f.sw);
+        float bx = (float) Math.cos(b), by = (float) Math.sin(b);
+        float mx = (float) Math.cos(m), my = (float) Math.sin(m);
+        float mw = f.mw > 0 ? f.mw : f.w;
+        float hm = mw / 2, hb = f.w / 2;
+        // the side of the main the branch leaves from
+        float nx = -my, ny = mx;
+        if (nx * bx + ny * by < 0) {
+            nx = -nx;
+            ny = -ny;
+        }
+        float sin = Math.max(0.2f, Math.abs(nx * bx + ny * by));
+        float hl = hb / sin + Math.max(hb, hm) * 0.8f; // half the main piece's length
+        float wall = hm / sin, stub = wall + Math.max(f.w * 0.9f, hm * 0.6f);
+        // the branch's two edges where they meet the near wall and at the stub's end
+        float pbx = -by, pby = bx; // across the branch
+        float s1 = pbx * mx + pby * my >= 0 ? 1 : -1; // which edge is "ahead" along the main
+        float[] o = new float[16];
+        int k = 0;
+        // far wall, back to front
+        o[k++] = f.cx - mx * hl - nx * hm; o[k++] = f.cy - my * hl - ny * hm;
+        o[k++] = f.cx + mx * hl - nx * hm; o[k++] = f.cy + my * hl - ny * hm;
+        // near wall, front end
+        o[k++] = f.cx + mx * hl + nx * hm; o[k++] = f.cy + my * hl + ny * hm;
+        // front edge of the branch: meets the wall, then out to the stub's end
+        float fx = f.cx + pbx * s1 * hb, fy = f.cy + pby * s1 * hb;
+        float tW = wallHit(fx, fy, bx, by, f.cx + nx * hm, f.cy + ny * hm, nx, ny);
+        o[k++] = fx + bx * tW; o[k++] = fy + by * tW;
+        o[k++] = fx + bx * stub; o[k++] = fy + by * stub;
+        float gx = f.cx - pbx * s1 * hb, gy = f.cy - pby * s1 * hb;
+        o[k++] = gx + bx * stub; o[k++] = gy + by * stub;
+        float tG = wallHit(gx, gy, bx, by, f.cx + nx * hm, f.cy + ny * hm, nx, ny);
+        o[k++] = gx + bx * tG; o[k++] = gy + by * tG;
+        // near wall, back end
+        o[k++] = f.cx - mx * hl + nx * hm; o[k++] = f.cy - my * hl + ny * hm;
+        return o;
+    }
+
+    /** How far along (dx, dy) from (px, py) the line through (wx, wy) with normal (nx, ny) is. */
+    private static float wallHit(float px, float py, float dx, float dy, float wx, float wy, float nx, float ny) {
+        float den = dx * nx + dy * ny;
+        if (Math.abs(den) < 1e-4f) return 0;
+        return ((wx - px) * nx + (wy - py) * ny) / den;
+    }
+
     /** How far from the main's centre line a take-off shoe's outer end is, along the branch. */
     static float shoeReach(Marks.Fit f) {
         return shoeBase(f) + shoeLen(f);
@@ -1756,12 +1806,23 @@ final class Mep {
         int color = f.color();
         if (f.type == Marks.Fit.TEE) {
             if (f.kind == Marks.Run.DUCT) return; // a duct tee is the ducts meeting; it's listed, not drawn
-            // a solid joint dot with a white ring, so branches stand out on the main
-            Paint d = new Paint(Paint.ANTI_ALIAS_FLAG);
-            d.setColor(0xFFFFFFFF);
-            c.drawCircle(f.cx, f.cy, f.r * 1.25f, d);
-            d.setColor(color);
-            c.drawCircle(f.cx, f.cy, f.r, d);
+            // a T: a short piece of the main with the branch's stub coming off it
+            float[] o = teeOutline(f);
+            Path t = new Path();
+            t.moveTo(o[0], o[1]);
+            for (int i = 2; i + 1 < o.length; i += 2) t.lineTo(o[i], o[i + 1]);
+            t.close();
+            Paint wf = new Paint(Paint.ANTI_ALIAS_FLAG);
+            wf.setColor(0xFFFFFFFF);
+            c.drawPath(t, wf);
+            wf.setColor((color & 0x00FFFFFF) | 0x40000000);
+            c.drawPath(t, wf);
+            Paint e = new Paint(Paint.ANTI_ALIAS_FLAG);
+            e.setStyle(Paint.Style.STROKE);
+            e.setStrokeJoin(Paint.Join.MITER);
+            e.setColor(color);
+            e.setStrokeWidth(Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f));
+            c.drawPath(t, e);
             return;
         }
         if (f.type == Marks.Fit.TAKEOFF || f.type == Marks.Fit.REDUCER) {

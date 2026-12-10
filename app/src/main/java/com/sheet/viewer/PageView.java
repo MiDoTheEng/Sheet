@@ -1188,26 +1188,56 @@ final class PageView extends View {
             marks.remove(pageIndex, f);
             br.pts[ji] = kx;
             br.pts[ji + 1] = ky;
-            Marks.Run m = rs[0];
-            int mp = ri[0] == 0 ? 2 : m.n - 4;
-            float mx = m.pts[mp] - kx, my = m.pts[mp + 1] - ky, ml = (float) Math.hypot(mx, my);
-            float bx = br.pts[ni] - kx, by = br.pts[ni + 1] - ky, bl = (float) Math.hypot(bx, by);
+            // which two run straight through (the main) and which leaves it (the branch)
+            Marks.Run[] all = {rs[0], rs[1], br};
+            int[] idx = {ri[0], ri[1], ji};
+            float[][] dir = new float[3][];
+            for (int q = 0; q < 3; q++) {
+                Marks.Run r = all[q];
+                int o = idx[q] == 0 ? 2 : r.n - 4;
+                float dx = r.pts[o] - kx, dy = r.pts[o + 1] - ky, l = (float) Math.hypot(dx, dy);
+                dir[q] = l > 0 ? new float[]{dx / l, dy / l} : new float[]{1, 0};
+            }
+            int bi = 2;
+            float bestDot = 2;
+            for (int q = 0; q < 3; q++) {
+                int u = (q + 1) % 3, v = (q + 2) % 3;
+                float dot = dir[u][0] * dir[v][0] + dir[u][1] * dir[v][1];
+                if (dot < bestDot) { // u and v nearly opposite: they are the main, q the branch
+                    bestDot = dot;
+                    bi = q;
+                }
+            }
+            Marks.Run brn = all[bi], m = all[(bi + 1) % 3];
+            float mx = dir[(bi + 1) % 3][0], my = dir[(bi + 1) % 3][1];
+            float bx = dir[bi][0], by = dir[bi][1];
+            float mw = Math.max(all[(bi + 1) % 3].w, all[(bi + 2) % 3].w);
+            double ang = Math.toDegrees(Math.acos(Math.min(1, Math.abs(mx * bx + my * by))));
+            // the branch starts at the main's wall
+            float sin = (float) Math.max(0.2, Math.sin(Math.toRadians(ang)));
+            float wall = mw / 2 / sin;
+            int bj = idx[bi];
+            int bo = bj == 0 ? 2 : brn.n - 4;
+            float blen = (float) Math.hypot(brn.pts[bo] - kx, brn.pts[bo + 1] - ky);
+            if (blen > wall * 1.5f) {
+                brn.pts[bj] = kx + bx * wall;
+                brn.pts[bj + 1] = ky + by * wall;
+            }
             Marks.Fit t = new Marks.Fit();
             t.type = Marks.Fit.TEE;
             t.kind = br.kind;
             t.sys = m.sys;
-            double ang = ml > 0 && bl > 0 ? Math.toDegrees(Math.acos(Math.min(1, Math.abs((mx * bx + my * by) / (ml * bl))))) : 90;
             t.deg = Math.abs(ang - 90) < 2.5 ? 90 : Math.abs(ang - 45) < 2.5 ? 45 : (int) Math.round(ang);
-            String ms = m.size.trim(), bs = br.size.trim();
+            String ms = m.size.trim(), bs = brn.size.trim();
             t.size = ms.isEmpty() ? bs : bs.isEmpty() || bs.equals(ms) ? ms : ms + "\u00D7" + bs;
-            t.w = br.w;
-            t.mw = Math.max(rs[0].w, rs[1].w);
-            t.th = Math.max(m.th, br.th);
+            t.w = brn.w;
+            t.mw = mw;
+            t.th = Math.max(m.th, brn.th);
             t.cx = kx;
             t.cy = ky;
             t.r = Math.max(t.w, t.mw) * 1.3f;
-            t.a1 = bl > 0 ? (float) Math.toDegrees(Math.atan2(by, bx)) : 0;
-            t.sw = ml > 0 ? (float) Math.toDegrees(Math.atan2(my, mx)) : 0;
+            t.a1 = (float) Math.toDegrees(Math.atan2(by, bx));
+            t.sw = (float) Math.toDegrees(Math.atan2(my, mx));
             marks.add(pageIndex, t);
             return true;
         }
@@ -1728,9 +1758,16 @@ final class PageView extends View {
             br.pts[ji] = qx + ux * reach;
             br.pts[ji + 1] = qy + uy * reach;
         } else {
-            // the branch pipe starts right on the main's centre line
-            br.pts[ji] = qx;
-            br.pts[ji + 1] = qy;
+            // the branch pipe starts at the main's wall, inside the tee
+            float sin = (float) Math.max(0.2, Math.sin(Math.toRadians(ang)));
+            float wall = m.w / 2 / sin;
+            if (bl > wall * 1.5f) {
+                br.pts[ji] = qx + ux * wall;
+                br.pts[ji + 1] = qy + uy * wall;
+            } else {
+                br.pts[ji] = qx;
+                br.pts[ji + 1] = qy;
+            }
         }
         marks.add(pageIndex, f);
     }
@@ -2058,7 +2095,8 @@ final class PageView extends View {
 
     /** A normal-looking thickness at the current zoom. */
     float normalW(int kind) {
-        return Ui.dp(getContext(), kind == Marks.Run.DUCT ? 16 : 6f) / scale;
+        // same mm-to-drawing as ducts: a 400 mm duct is 16 dp, so a Ø50 pipe is 2 dp
+        return Ui.dp(getContext(), kind == Marks.Run.DUCT ? 16 : 2f) / scale;
     }
 
     /**
@@ -2068,7 +2106,7 @@ final class PageView extends View {
     void setRunWidths(java.util.List<Marks.Run> runs, float k) {
         for (Marks.Run r : runs) {
             float old = r.w;
-            float nw = k > 0 ? r.w * k : normalW(r.kind);
+            float nw = k > 0 ? r.w * k : normalW(r.kind) * sizeRatio(r.kind, r.size);
             nw = Math.max(0.05f, nw);
             r.w = nw;
             lastW[r.kind == Marks.Run.DUCT ? 1 : 0] = nw / sizeRatio(r.kind, r.size);
@@ -2133,7 +2171,7 @@ final class PageView extends View {
         float mm = Mep.sizeMm(size);
         if (mm <= 0) return 1f;
         return kind == Marks.Run.DUCT ? Math.max(0.25f, Math.min(4f, mm / 400f))
-                : Math.max(0.4f, Math.min(3f, mm / 50f));
+                : Math.max(0.3f, Math.min(6f, mm / 50f));
     }
 
     /** After its size changed: draw it to that size (when there's a scale or a sized neighbour). */
