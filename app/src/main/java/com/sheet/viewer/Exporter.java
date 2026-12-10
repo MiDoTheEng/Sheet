@@ -197,11 +197,6 @@ final class Exporter {
                 cs.stroke();
             }
             cs.setLineDashPattern(new float[0], 0);
-            cs.moveTo(e[0][0], e[0][1]);
-            cs.lineTo(e[1][0], e[1][1]);
-            cs.moveTo(e[0][r.n - 2], e[0][r.n - 1]);
-            cs.lineTo(e[1][r.n - 2], e[1][r.n - 1]);
-            cs.stroke();
         }
         cs.restoreGraphicsState();
         float[] lp = Mep.runLabelPos(r, num);
@@ -217,18 +212,23 @@ final class Exporter {
         if (f.type == Marks.Fit.TEE) {
             if (f.kind == Marks.Run.DUCT) return;
             float[] o = Mep.teeOutline(f);
+            float lw = Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f);
             cs.saveGraphicsState();
             cs.setNonStrokingColor(1f, 1f, 1f);
+            cs.setStrokingColor(1f, 1f, 1f);
+            cs.setLineWidth(lw * 1.6f);
             cs.moveTo(o[0], o[1]);
             for (int i = 2; i + 1 < o.length; i += 2) cs.lineTo(o[i], o[i + 1]);
             cs.closePath();
-            cs.fill();
+            cs.fillAndStroke();
             rgb(cs, color, true);
             cs.setLineJoinStyle(0);
-            cs.setLineWidth(Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f));
-            cs.moveTo(o[0], o[1]);
-            for (int i = 2; i + 1 < o.length; i += 2) cs.lineTo(o[i], o[i + 1]);
-            cs.closePath();
+            cs.setLineCapStyle(0);
+            cs.setLineWidth(lw * 2.6f);
+            for (float[] seg : Mep.teeWalls(o)) {
+                cs.moveTo(seg[0], seg[1]);
+                for (int i = 2; i + 1 < seg.length; i += 2) cs.lineTo(seg[i], seg[i + 1]);
+            }
             cs.stroke();
             cs.restoreGraphicsState();
             return;

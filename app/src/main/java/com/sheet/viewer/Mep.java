@@ -1423,9 +1423,6 @@ final class Mep {
                 c.drawPath(side, p);
             }
             p.setPathEffect(null);
-            // the two ends
-            c.drawLine(e[0][0], e[0][1], e[1][0], e[1][1], p);
-            c.drawLine(e[0][r.n - 2], e[0][r.n - 1], e[1][r.n - 2], e[1][r.n - 1], p);
         }
         float[] lp = runLabelPos(r, num);
         if (lp != null) {
@@ -1747,6 +1744,14 @@ final class Mep {
         return o;
     }
 
+    /** A tee's heavy wall lines, from its outline: the far wall, and the two L's beside the branch. */
+    static float[][] teeWalls(float[] o) {
+        return new float[][]{
+                {o[0], o[1], o[2], o[3]},                       // far wall
+                {o[4], o[5], o[6], o[7], o[8], o[9]},           // near wall (front) turning up the branch
+                {o[14], o[15], o[12], o[13], o[10], o[11]}};    // near wall (back) turning up the branch
+    }
+
     /** How far along (dx, dy) from (px, py) the line through (wx, wy) with normal (nx, ny) is. */
     private static float wallHit(float px, float py, float dx, float dy, float wx, float wy, float nx, float ny) {
         float den = dx * nx + dy * ny;
@@ -1807,7 +1812,10 @@ final class Mep {
         if (f.type == Marks.Fit.TEE) {
             if (f.kind == Marks.Run.DUCT) return; // a duct tee is the ducts meeting; it's listed, not drawn
             // a T: a short piece of the main with the branch's stub coming off it
+            // Like a hand-drawn tee: the inside cleared, then heavy lines on the fitting's walls
+            // (the far wall, and an L on each side of the branch), its mouths left open.
             float[] o = teeOutline(f);
+            float lw = Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f);
             Path t = new Path();
             t.moveTo(o[0], o[1]);
             for (int i = 2; i + 1 < o.length; i += 2) t.lineTo(o[i], o[i + 1]);
@@ -1815,14 +1823,21 @@ final class Mep {
             Paint wf = new Paint(Paint.ANTI_ALIAS_FLAG);
             wf.setColor(0xFFFFFFFF);
             c.drawPath(t, wf);
-            wf.setColor((color & 0x00FFFFFF) | 0x40000000);
+            wf.setStyle(Paint.Style.STROKE);
+            wf.setStrokeWidth(lw * 1.6f);
             c.drawPath(t, wf);
             Paint e = new Paint(Paint.ANTI_ALIAS_FLAG);
             e.setStyle(Paint.Style.STROKE);
             e.setStrokeJoin(Paint.Join.MITER);
+            e.setStrokeCap(Paint.Cap.BUTT);
             e.setColor(color);
-            e.setStrokeWidth(Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f));
-            c.drawPath(t, e);
+            e.setStrokeWidth(lw * 2.6f);
+            for (float[] seg : teeWalls(o)) {
+                Path p = new Path();
+                p.moveTo(seg[0], seg[1]);
+                for (int i = 2; i + 1 < seg.length; i += 2) p.lineTo(seg[i], seg[i + 1]);
+                c.drawPath(p, e);
+            }
             return;
         }
         if (f.type == Marks.Fit.TAKEOFF || f.type == Marks.Fit.REDUCER) {
