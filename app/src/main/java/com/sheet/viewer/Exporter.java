@@ -218,6 +218,18 @@ final class Exporter {
                 cs.closePath();
             }
             cs.fill();
+            cs.saveGraphicsState();
+            PDExtendedGraphicsState tg = new PDExtendedGraphicsState();
+            tg.setNonStrokingAlphaConstant(f.kind == Marks.Run.DUCT ? 0.2f : 0.15f);
+            cs.setGraphicsStateParameters(tg);
+            rgb(cs, color, false);
+            for (float[] q : Mep.fitClear(f)) {
+                cs.moveTo(q[0], q[1]);
+                for (int i = 2; i + 1 < q.length; i += 2) cs.lineTo(q[i], q[i + 1]);
+                cs.closePath();
+            }
+            cs.fill();
+            cs.restoreGraphicsState();
             rgb(cs, color, false);
             for (float[] q : Mep.fitBlocks(f)) {
                 cs.moveTo(q[0], q[1]);

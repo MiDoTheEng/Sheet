@@ -88,7 +88,7 @@ final class PageView extends View {
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
             G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13,
-            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18, G_POLY = 19, G_RUN_PLUS = 20, G_TIP = 21;
+            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18, G_POLY = 19, G_RUN_PLUS = 20, G_TIP = 21, G_FIT_BRANCH = 22;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -2755,6 +2755,54 @@ final class PageView extends View {
         return new float[]{offX + r.pts[i] * scale + dx / l * out, offY + r.pts[i + 1] * scale + dy / l * out};
     }
 
+    /** A branch being dragged out of a joint: where it starts and what it is like. */
+    private Marks.Fit branchFit;
+    private float branchX, branchY;
+
+    /**
+     * An elbow or tee under a screen point (its bend, corner, centre, or a pipe end that meets
+     * it): sets branchFit / branchX, branchY to where a branch would start; null if none.
+     */
+    private float[] jointAt(float x, float y) {
+        if (items == null) return null;
+        float px = (x - offX) / scale, py = (y - offY) / scale;
+        float grab = Ui.dp(getContext(), 18) / scale;
+        for (int k = items.size() - 1; k >= 0; k--) {
+            Marks.Item it = items.get(k);
+            if (!(it instanceof Marks.Fit)) continue;
+            Marks.Fit f = (Marks.Fit) it;
+            if (f.type == Marks.Fit.ELBOW) {
+                double a1 = Math.toRadians(f.a1), sw = Math.toRadians(f.sw), mid = a1 + sw / 2;
+                float ch = (float) Math.cos(sw / 2);
+                if (Math.abs(ch) < 0.05f) continue;
+                float d = f.r / ch;
+                float kx = f.cx + d * (float) Math.cos(mid), ky = f.cy + d * (float) Math.sin(mid);
+                float tol = Math.max(f.w * 0.6f, grab);
+                boolean hit = Math.hypot(px - kx, py - ky) <= tol || f.near(px, py, grab);
+                for (int e = 0; e < 2 && !hit; e++) {
+                    double an = e == 0 ? a1 : a1 + sw;
+                    float ex = f.cx + f.r * (float) Math.cos(an), ey = f.cy + f.r * (float) Math.sin(an);
+                    hit = Math.hypot(px - ex, py - ey) <= Math.max(f.w * 0.5f, grab * 0.8f);
+                }
+                if (hit) {
+                    branchFit = f;
+                    branchX = kx;
+                    branchY = ky;
+                    return new float[]{kx, ky};
+                }
+            } else if (f.type == Marks.Fit.TEE) {
+                float tol = Math.max(f.mw, f.w) * 0.7f + grab * 0.5f;
+                if (Math.hypot(px - f.cx, py - f.cy) <= tol) {
+                    branchFit = f;
+                    branchX = f.cx;
+                    branchY = f.cy;
+                    return new float[]{f.cx, f.cy};
+                }
+            }
+        }
+        return null;
+    }
+
     /** Which end's + the current drag started from. */
     private int runPlusEnd;
 
@@ -3059,6 +3107,12 @@ final class PageView extends View {
         }
         if (tool == SHAPE) return G_SHAPE;
         if (tool == POLY) return G_POLY;
+        if (tool == HAND && items != null) {
+            // Drag from an elbow (its bend, corner or where a pipe meets it) or from a tee:
+            // a branch out of that joint (elbow -> tee, tee -> cross).
+            float[] jp = jointAt(x, y);
+            if (jp != null) return G_FIT_BRANCH;
+        }
         if (tool == HAND && items != null) {
             // Drag from a pipe / duct's end: draw the next piece on from there.
             float er = Ui.dp(getContext(), 16);
@@ -3921,6 +3975,38 @@ final class PageView extends View {
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP && moved && host != null) {
                     host.onMarksChanged();
+                }
+                break;
+            case G_FIT_BRANCH:
+                // dragged out of an elbow / tee: a branch from the joint (tee / cross made on commit)
+                if (branchFit == null) break;
+                if (a == MotionEvent.ACTION_MOVE) {
+                    if (!lineDrag && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    lineDrag = true;
+                    lsx = branchX;
+                    lsy = branchY;
+                    float[] en = snapLine(x, y, true, lsx, lsy);
+                    lex = en[0];
+                    ley = en[1];
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP) {
+                    if (lineDrag && Math.hypot(lex - lsx, ley - lsy) > Ui.dp(getContext(), 6) / scale) {
+                        Marks.Fit f = branchFit;
+                        Marks.Run r = newDraft(f.kind, f.sys);
+                        r.w = f.type == Marks.Fit.TEE ? f.mw : f.w;
+                        r.th = f.th;
+                        String sz = f.size.trim();
+                        int cut = sz.indexOf('\u00D7');
+                        r.size = cut > 0 ? sz.substring(0, cut) : sz;
+                        r.add(lsx, lsy);
+                        r.add(lex, ley);
+                        commitRun(r, autoDim);
+                    } else if (!lineDrag && host != null) {
+                        host.onTapItem(branchFit); // a tap just opens the fitting
+                    }
+                    lineDrag = false;
+                    branchFit = null;
+                    invalidate();
                 }
                 break;
             case G_RUN_PLUS:

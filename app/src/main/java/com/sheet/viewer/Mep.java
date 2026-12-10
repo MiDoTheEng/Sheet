@@ -1930,6 +1930,9 @@ final class Mep {
             Paint wf = new Paint(Paint.ANTI_ALIAS_FLAG);
             wf.setColor(0xFFFFFFFF);
             for (float[] q : fitClear(f)) c.drawPath(poly(q), wf);
+            // then the same light tint the pipes / ducts have, so it reads as one with them
+            wf.setColor((color & 0x00FFFFFF) | (f.kind == Marks.Run.DUCT ? 0x33000000 : 0x26000000));
+            for (float[] q : fitClear(f)) c.drawPath(poly(q), wf);
             Paint e = new Paint(Paint.ANTI_ALIAS_FLAG);
             e.setColor(color);
             for (float[] q : fitBlocks(f)) c.drawPath(poly(q), e);
