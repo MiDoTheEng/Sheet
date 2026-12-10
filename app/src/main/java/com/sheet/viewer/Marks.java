@@ -259,7 +259,7 @@ final class Marks {
      * (cx, cy), starting at angle a1 (degrees) and turning sw degrees.
      */
     static final class Fit extends Item {
-        static final int ELBOW = 0, TEE = 1, TAKEOFF = 2, REDUCER = 3;
+        static final int ELBOW = 0, TEE = 1, TAKEOFF = 2, REDUCER = 3, CROSS = 4;
         /** ELBOW (a bend), TEE (pipe branch: tee at 90, lateral/wye at 45) or TAKEOFF (duct branch shoe). */
         int type;
         int kind, sys, deg;
@@ -283,6 +283,7 @@ final class Marks {
         String describe() {
             String sysName = kind == Run.DUCT ? Mep.DUCT_NAMES[clampSys()] + " duct"
                     : Mep.PIPE_NAMES[clampSys()];
+            if (type == CROSS) return "Cross \u2013 " + sysName;
             if (type == TEE) return (deg == 90 ? "Tee" : deg + "\u00B0 lateral (wye)") + " \u2013 " + sysName;
             if (type == REDUCER) return "Reducer \u2013 " + sysName;
             if (type == TAKEOFF) return (deg == 90 ? "Take-off (shoe)" : deg + "\u00B0 take-off") + " \u2013 " + sysName;
@@ -613,7 +614,7 @@ final class Marks {
         } else if (it instanceof Fit) {
             Fit f = (Fit) it;
             float e = f.type == Fit.TAKEOFF ? f.mw / 2 + f.w * 1.3f
-                    : f.type == Fit.REDUCER ? Math.max(f.r / 2, f.w / 2) : f.type == Fit.TEE ? f.r * 1.3f : f.r + f.w;
+                    : f.type == Fit.REDUCER ? Math.max(f.r / 2, f.w / 2) : f.type == Fit.TEE || f.type == Fit.CROSS ? f.r * 1.3f : f.r + f.w;
             r.set(f.cx - e, f.cy - e, f.cx + e, f.cy + e);
         } else if (it instanceof Stamp) {
             Stamp s = (Stamp) it;

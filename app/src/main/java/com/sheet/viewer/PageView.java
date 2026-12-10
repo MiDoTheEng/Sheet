@@ -1138,6 +1138,47 @@ final class PageView extends View {
     }
 
     /**
+     * A new pipe / duct leaving a tee on the side opposite its branch: the tee becomes a cross,
+     * the new pipe starting at the main's far wall. Returns whether it did.
+     */
+    private boolean teeToCross(Marks.Run br, boolean atStart) {
+        if (items == null || br.points() < 2) return false;
+        int ji = atStart ? 0 : br.n - 2, ni = atStart ? 2 : br.n - 4;
+        float jx = br.pts[ji], jy = br.pts[ji + 1];
+        float ux = br.pts[ni] - jx, uy = br.pts[ni + 1] - jy, ul = (float) Math.hypot(ux, uy);
+        if (ul == 0) return false;
+        ux /= ul;
+        uy /= ul;
+        for (int k = items.size() - 1; k >= 0; k--) {
+            Marks.Item it = items.get(k);
+            if (!(it instanceof Marks.Fit)) continue;
+            Marks.Fit f = (Marks.Fit) it;
+            if (f.type != Marks.Fit.TEE || f.kind != br.kind) continue;
+            float tol = Math.max(f.mw, f.w) * 0.9f + Ui.dp(getContext(), 8) / scale;
+            if (Math.hypot(jx - f.cx, jy - f.cy) > tol) continue;
+            double a = Math.toRadians(f.a1);
+            float bx = (float) Math.cos(a), by = (float) Math.sin(a);
+            if (ux * bx + uy * by > -0.7f) continue; // must leave the other way from the branch
+            double m = Math.toRadians(f.sw);
+            float sin = (float) Math.max(0.2, Math.abs(Math.sin(a - m)));
+            float wall = f.mw / 2 / sin;
+            if (ul > wall * 1.5f) {
+                br.pts[ji] = f.cx + ux * wall;
+                br.pts[ji + 1] = f.cy + uy * wall;
+            } else {
+                br.pts[ji] = f.cx;
+                br.pts[ji + 1] = f.cy;
+            }
+            f.type = Marks.Fit.CROSS;
+            String bs = br.size.trim();
+            if (!bs.isEmpty() && !f.size.contains(bs)) f.size = f.size.isEmpty() ? bs : f.size + "\u00D7" + bs;
+            invalidate();
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * A new pipe / duct starting (or ending) at an elbow's corner: the elbow becomes a tee — the
      * two pipes it joined run back to the corner, the new one starts there. Returns whether it did.
      */
@@ -1270,9 +1311,9 @@ final class PageView extends View {
             flexSystem(done);
             flexEnds(done);
         }
-        // Started / ended on an elbow's corner: that joint becomes a tee.
-        boolean teeStart = !done.flex && elbowToTee(done, true);
-        boolean teeEnd = !done.flex && elbowToTee(done, false);
+        // Started / ended on a tee, out of its open side: a cross. On an elbow's corner: a tee.
+        boolean teeStart = !done.flex && (teeToCross(done, true) || elbowToTee(done, true));
+        boolean teeEnd = !done.flex && (teeToCross(done, false) || elbowToTee(done, false));
         // Ortho, landing on another pipe's end: line the free start up so the pipe stays straight.
         if (ortho && !ortho45 && done.points() == 2) {
             float sx = done.pts[0], sy = done.pts[1], ex = done.pts[2], ey = done.pts[3];
@@ -1725,6 +1766,7 @@ final class PageView extends View {
      */
     private void addBranchFit(Marks.Run br, boolean atStart) {
         if (items == null || br.points() < 2) return;
+        if (teeToCross(br, atStart)) return;
         int ji = atStart ? 0 : br.n - 2, ni = atStart ? 2 : br.n - 4;
         float jx = br.pts[ji], jy = br.pts[ji + 1];
         float grab = Ui.dp(getContext(), 6) / scale;

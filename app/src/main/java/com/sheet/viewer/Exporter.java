@@ -209,27 +209,22 @@ final class Exporter {
     /** An elbow: a bend in the pipe, or a curved duct piece. */
     private static void fit(PDPageContentStream cs, Marks.Fit f) throws Exception {
         int color = f.color();
-        if (f.type == Marks.Fit.TEE) {
-            float[] o = Mep.teeOutline(f);
-            float lw = f.kind == Marks.Run.DUCT ? Math.max(Math.max(f.w, f.mw) * 0.05f, f.th * 0.08f)
-                    : Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f);
+        if (f.type == Marks.Fit.TEE || f.type == Marks.Fit.CROSS) {
             cs.saveGraphicsState();
             cs.setNonStrokingColor(1f, 1f, 1f);
-            cs.setStrokingColor(1f, 1f, 1f);
-            cs.setLineWidth(lw * 1.6f);
-            cs.moveTo(o[0], o[1]);
-            for (int i = 2; i + 1 < o.length; i += 2) cs.lineTo(o[i], o[i + 1]);
-            cs.closePath();
-            cs.fillAndStroke();
-            rgb(cs, color, true);
-            cs.setLineJoinStyle(0);
-            cs.setLineCapStyle(0);
-            cs.setLineWidth(lw * 2.6f);
-            for (float[] seg : Mep.teeWalls(o)) {
-                cs.moveTo(seg[0], seg[1]);
-                for (int i = 2; i + 1 < seg.length; i += 2) cs.lineTo(seg[i], seg[i + 1]);
+            for (float[] q : Mep.fitClear(f)) {
+                cs.moveTo(q[0], q[1]);
+                for (int i = 2; i + 1 < q.length; i += 2) cs.lineTo(q[i], q[i + 1]);
+                cs.closePath();
             }
-            cs.stroke();
+            cs.fill();
+            rgb(cs, color, false);
+            for (float[] q : Mep.fitBlocks(f)) {
+                cs.moveTo(q[0], q[1]);
+                for (int i = 2; i + 1 < q.length; i += 2) cs.lineTo(q[i], q[i + 1]);
+                cs.closePath();
+            }
+            cs.fill();
             cs.restoreGraphicsState();
             return;
         }

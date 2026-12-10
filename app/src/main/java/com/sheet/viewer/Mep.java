@@ -1764,6 +1764,101 @@ final class Mep {
         return o;
     }
 
+    private static Path poly(float[] q) {
+        Path p = new Path();
+        p.moveTo(q[0], q[1]);
+        for (int i = 2; i + 1 < q.length; i += 2) p.lineTo(q[i], q[i + 1]);
+        p.close();
+        return p;
+    }
+
+    /** Where two lines (point p, direction d) cross: {x, y}. */
+    private static float[] cross2(float p1x, float p1y, float d1x, float d1y, float p2x, float p2y, float d2x, float d2y) {
+        float den = d1x * d2y - d1y * d2x;
+        if (Math.abs(den) < 1e-5f) return new float[]{p1x, p1y};
+        float t = ((p2x - p1x) * d2y - (p2y - p1y) * d2x) / den;
+        return new float[]{p1x + d1x * t, p1y + d1y * t};
+    }
+
+    /** Tee / cross frame: {bx, by, mx, my, nx, ny, pbx, pby, hm, hb, sin, bt, leg} (n: main's side the branch is on). */
+    private static float[] fitFrame(Marks.Fit f) {
+        double b = Math.toRadians(f.a1), m = Math.toRadians(f.sw);
+        float bx = (float) Math.cos(b), by = (float) Math.sin(b);
+        float mx = (float) Math.cos(m), my = (float) Math.sin(m);
+        float nx = -my, ny = mx;
+        if (nx * bx + ny * by < 0) {
+            nx = -nx;
+            ny = -ny;
+        }
+        float hm = (f.mw > 0 ? f.mw : f.w) / 2, hb = f.w / 2;
+        float sin = Math.max(0.2f, Math.abs(nx * bx + ny * by));
+        boolean duct = f.kind == Marks.Run.DUCT;
+        float big = Math.max(hm, hb) * 2;
+        float bt = duct ? big * 0.1f : big * 0.32f;   // socket block thickness
+        float leg = duct ? big * 0.3f : big * 0.75f;   // how far each block runs along the pipe
+        return new float[]{bx, by, mx, my, nx, ny, -by, bx, hm, hb, sin, bt, leg};
+    }
+
+    /** One L block at the corner where main wall sm (+1 branch side) meets branch wall sb. */
+    private static float[] lBlock(Marks.Fit f, float[] F, int sm, int sb) {
+        float bx = F[0], by = F[1], mx = F[2], my = F[3], nx = F[4], ny = F[5], px = F[6], py = F[7];
+        float hm = F[8], hb = F[9], bt = F[11], leg = F[12];
+        // this corner's branch runs off this main wall: its direction from the main
+        float bdx = sm * bx, bdy = sm * by;
+        if ((bdx * nx + bdy * ny) * sm < 0) {
+            bdx = -bdx;
+            bdy = -bdy;
+        }
+        float wx = f.cx + sm * nx * hm, wy = f.cy + sm * ny * hm;          // on the main wall
+        float ex = f.cx + sb * px * hb, ey = f.cy + sb * py * hb;          // on the branch wall
+        float[] k = cross2(wx, wy, mx, my, ex, ey, bx, by);
+        // along the main, away from the branch
+        float s = Math.signum((sb * px) * mx + (sb * py) * my);
+        if (s == 0) s = 1;
+        float omx = sm * nx * bt, omy = sm * ny * bt, obx = sb * px * bt, oby = sb * py * bt;
+        float[] ko = cross2(k[0] + omx, k[1] + omy, mx, my, k[0] + obx, k[1] + oby, bx, by);
+        float ax = k[0] + mx * s * leg, ay = k[1] + my * s * leg;
+        float cx2 = k[0] + bdx * leg, cy2 = k[1] + bdy * leg;
+        return new float[]{k[0], k[1], ax, ay, ax + omx, ay + omy, ko[0], ko[1], cx2 + obx, cy2 + oby, cx2, cy2};
+    }
+
+    /** The solid blocks of a tee (far bar + 2 L's) or a cross (4 L's). */
+    static java.util.List<float[]> fitBlocks(Marks.Fit f) {
+        float[] F = fitFrame(f);
+        java.util.ArrayList<float[]> out = new java.util.ArrayList<>();
+        out.add(lBlock(f, F, 1, 1));
+        out.add(lBlock(f, F, 1, -1));
+        if (f.type == Marks.Fit.CROSS) {
+            out.add(lBlock(f, F, -1, 1));
+            out.add(lBlock(f, F, -1, -1));
+        } else {
+            float mx = F[2], my = F[3], nx = F[4], ny = F[5], hm = F[8], hb = F[9], sin = F[10], bt = F[11], leg = F[12];
+            float hl = hb / sin + leg;
+            float wx = f.cx - nx * hm, wy = f.cy - ny * hm;
+            out.add(new float[]{wx - mx * hl, wy - my * hl, wx + mx * hl, wy + my * hl,
+                    wx + mx * hl - nx * bt, wy + my * hl - ny * bt, wx - mx * hl - nx * bt, wy - my * hl - ny * bt});
+        }
+        return out;
+    }
+
+    /** What a tee / cross clears inside it (so the pipes' lines don't cross the joint). */
+    static java.util.List<float[]> fitClear(Marks.Fit f) {
+        float[] F = fitFrame(f);
+        float bx = F[0], by = F[1], mx = F[2], my = F[3], nx = F[4], ny = F[5], px = F[6], py = F[7];
+        float hm = F[8], hb = F[9], sin = F[10], bt = F[11], leg = F[12];
+        float g = bt * 0.45f; // a little past the walls, under the blocks
+        float hl = hb / sin + leg, reach = hm / sin + leg;
+        float back = f.type == Marks.Fit.CROSS ? reach : 0;
+        java.util.ArrayList<float[]> out = new java.util.ArrayList<>();
+        float am = hm + g, ab = hb + g;
+        out.add(new float[]{f.cx - mx * hl - nx * am, f.cy - my * hl - ny * am, f.cx + mx * hl - nx * am, f.cy + my * hl - ny * am,
+                f.cx + mx * hl + nx * am, f.cy + my * hl + ny * am, f.cx - mx * hl + nx * am, f.cy - my * hl + ny * am});
+        float sx = f.cx - bx * back, sy = f.cy - by * back, tx = f.cx + bx * reach, ty = f.cy + by * reach;
+        out.add(new float[]{sx - px * ab, sy - py * ab, tx - px * ab, ty - py * ab,
+                tx + px * ab, ty + py * ab, sx + px * ab, sy + py * ab});
+        return out;
+    }
+
     /** A tee's heavy wall lines, from its outline: the far wall, and the two L's beside the branch. */
     static float[][] teeWalls(float[] o) {
         return new float[][]{
@@ -1829,35 +1924,15 @@ final class Mep {
 
     static void drawFit(Canvas c, Marks.Fit f) {
         int color = f.color();
-        if (f.type == Marks.Fit.TEE) {
-            // a T: a short piece of the main with the branch's stub coming off it
-            // Like a hand-drawn tee: the inside cleared, then heavy lines on the fitting's walls
-            // (the far wall, and an L on each side of the branch), its mouths left open.
-            float[] o = teeOutline(f);
-            float lw = f.kind == Marks.Run.DUCT ? Math.max(Math.max(f.w, f.mw) * 0.05f, f.th * 0.08f)
-                    : Math.max(Math.max(f.w, f.mw) * 0.14f, f.th * 0.06f);
-            Path t = new Path();
-            t.moveTo(o[0], o[1]);
-            for (int i = 2; i + 1 < o.length; i += 2) t.lineTo(o[i], o[i + 1]);
-            t.close();
+        if (f.type == Marks.Fit.TEE || f.type == Marks.Fit.CROSS) {
+            // Like the hand sketch: the inside cleared, then solid socket blocks on the walls —
+            // a tee: a bar on the far wall and an L each side of the branch; a cross: four L's.
             Paint wf = new Paint(Paint.ANTI_ALIAS_FLAG);
             wf.setColor(0xFFFFFFFF);
-            c.drawPath(t, wf);
-            wf.setStyle(Paint.Style.STROKE);
-            wf.setStrokeWidth(lw * 1.6f);
-            c.drawPath(t, wf);
+            for (float[] q : fitClear(f)) c.drawPath(poly(q), wf);
             Paint e = new Paint(Paint.ANTI_ALIAS_FLAG);
-            e.setStyle(Paint.Style.STROKE);
-            e.setStrokeJoin(Paint.Join.MITER);
-            e.setStrokeCap(Paint.Cap.BUTT);
             e.setColor(color);
-            e.setStrokeWidth(lw * 2.6f);
-            for (float[] seg : teeWalls(o)) {
-                Path p = new Path();
-                p.moveTo(seg[0], seg[1]);
-                for (int i = 2; i + 1 < seg.length; i += 2) p.lineTo(seg[i], seg[i + 1]);
-                c.drawPath(p, e);
-            }
+            for (float[] q : fitBlocks(f)) c.drawPath(poly(q), e);
             return;
         }
         if (f.type == Marks.Fit.TAKEOFF || f.type == Marks.Fit.REDUCER) {
