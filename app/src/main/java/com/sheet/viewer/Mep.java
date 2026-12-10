@@ -1755,6 +1755,7 @@ final class Mep {
     static void drawFit(Canvas c, Marks.Fit f) {
         int color = f.color();
         if (f.type == Marks.Fit.TEE) {
+            if (f.kind == Marks.Run.DUCT) return; // a duct tee is the ducts meeting; it's listed, not drawn
             // a solid joint dot with a white ring, so branches stand out on the main
             Paint d = new Paint(Paint.ANTI_ALIAS_FLAG);
             d.setColor(0xFFFFFFFF);

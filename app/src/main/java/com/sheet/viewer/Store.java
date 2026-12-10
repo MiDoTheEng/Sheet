@@ -183,6 +183,14 @@ final class Store {
         return p(c).getBoolean("ortho", false);
     }
 
+    static boolean ortho45(Context c) {
+        return p(c).getBoolean("ortho45", false);
+    }
+
+    static void setOrtho45(Context c, boolean v) {
+        p(c).edit().putBoolean("ortho45", v).apply();
+    }
+
     static void setOrtho(Context c, boolean v) {
         p(c).edit().putBoolean("ortho", v).apply();
     }

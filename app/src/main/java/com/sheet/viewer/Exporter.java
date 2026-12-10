@@ -215,6 +215,7 @@ final class Exporter {
     private static void fit(PDPageContentStream cs, Marks.Fit f) throws Exception {
         int color = f.color();
         if (f.type == Marks.Fit.TEE) {
+            if (f.kind == Marks.Run.DUCT) return;
             circle(cs, f.cx, f.cy, f.r * 1.25f);
             cs.setNonStrokingColor(1f, 1f, 1f);
             cs.fill();

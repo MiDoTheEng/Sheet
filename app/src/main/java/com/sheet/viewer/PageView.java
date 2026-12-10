@@ -218,8 +218,9 @@ final class PageView extends View {
         if (!snapped && fromStart) {
             float lx = polySX, ly = polySY;
             if (ortho) {
-                if (Math.abs(px - lx) >= Math.abs(py - ly)) py = ly;
-                else px = lx;
+                float[] o = orthoPt(lx, ly, px, py);
+                px = o[0];
+                py = o[1];
             } else {
                 float dx = px - lx, dy = py - ly, len = (float) Math.hypot(dx, dy);
                 if (len > 0) {
@@ -1079,8 +1080,9 @@ final class PageView extends View {
             }
         }
         if (ortho && fromStart) {
-            if (Math.abs(px - sx) >= Math.abs(py - sy)) py = sy;
-            else px = sx;
+            float[] o = orthoPt(sx, sy, px, py);
+            px = o[0];
+            py = o[1];
         }
         return new float[]{px, py};
     }
@@ -1130,6 +1132,83 @@ final class PageView extends View {
         return Math.abs(r.pts[r.n - 2] - px) < 0.02f && Math.abs(r.pts[r.n - 1] - py) < 0.02f;
     }
 
+    /**
+     * A new pipe / duct starting (or ending) at an elbow's corner: the elbow becomes a tee — the
+     * two pipes it joined run back to the corner, the new one starts there. Returns whether it did.
+     */
+    private boolean elbowToTee(Marks.Run br, boolean atStart) {
+        if (items == null || br.points() < 2) return false;
+        int ji = atStart ? 0 : br.n - 2, ni = atStart ? 2 : br.n - 4;
+        float jx = br.pts[ji], jy = br.pts[ji + 1];
+        for (int k = items.size() - 1; k >= 0; k--) {
+            Marks.Item it = items.get(k);
+            if (!(it instanceof Marks.Fit)) continue;
+            Marks.Fit f = (Marks.Fit) it;
+            if (f.type != Marks.Fit.ELBOW || f.kind != br.kind) continue;
+            double a1 = Math.toRadians(f.a1), sw = Math.toRadians(f.sw), mid = a1 + sw / 2;
+            float ch = (float) Math.cos(sw / 2);
+            if (Math.abs(ch) < 0.05f) continue;
+            float d = f.r / ch;
+            float kx = f.cx + d * (float) Math.cos(mid), ky = f.cy + d * (float) Math.sin(mid);
+            float ax = f.cx + f.r * (float) Math.cos(mid), ay = f.cy + f.r * (float) Math.sin(mid);
+            float tol = Math.max(f.w * 0.8f, Ui.dp(getContext(), 16) / scale);
+            if (Math.hypot(jx - kx, jy - ky) > tol && Math.hypot(jx - ax, jy - ay) > tol) continue;
+            // the pipes the elbow joined: their ends at the arc's two ends
+            float[][] ends = {
+                    {f.cx + f.r * (float) Math.cos(a1), f.cy + f.r * (float) Math.sin(a1)},
+                    {f.cx + f.r * (float) Math.cos(a1 + sw), f.cy + f.r * (float) Math.sin(a1 + sw)}};
+            float et = Math.max(f.w * 0.5f, Ui.dp(getContext(), 2) / scale);
+            Marks.Run[] rs = new Marks.Run[2];
+            int[] ri = new int[2];
+            for (int e = 0; e < 2; e++) {
+                for (Marks.Item o : items) {
+                    if (!(o instanceof Marks.Run) || o == br || ((Marks.Run) o).kind != br.kind) continue;
+                    Marks.Run r = (Marks.Run) o;
+                    if (r.points() < 2) continue;
+                    if (Math.hypot(r.pts[0] - ends[e][0], r.pts[1] - ends[e][1]) < et) {
+                        rs[e] = r;
+                        ri[e] = 0;
+                    } else if (Math.hypot(r.pts[r.n - 2] - ends[e][0], r.pts[r.n - 1] - ends[e][1]) < et) {
+                        rs[e] = r;
+                        ri[e] = r.n - 2;
+                    }
+                    if (rs[e] != null) break;
+                }
+            }
+            if (rs[0] == null || rs[1] == null) continue;
+            for (int e = 0; e < 2; e++) {
+                rs[e].pts[ri[e]] = kx;
+                rs[e].pts[ri[e] + 1] = ky;
+            }
+            marks.remove(pageIndex, f);
+            br.pts[ji] = kx;
+            br.pts[ji + 1] = ky;
+            Marks.Run m = rs[0];
+            int mp = ri[0] == 0 ? 2 : m.n - 4;
+            float mx = m.pts[mp] - kx, my = m.pts[mp + 1] - ky, ml = (float) Math.hypot(mx, my);
+            float bx = br.pts[ni] - kx, by = br.pts[ni + 1] - ky, bl = (float) Math.hypot(bx, by);
+            Marks.Fit t = new Marks.Fit();
+            t.type = Marks.Fit.TEE;
+            t.kind = br.kind;
+            t.sys = m.sys;
+            double ang = ml > 0 && bl > 0 ? Math.toDegrees(Math.acos(Math.min(1, Math.abs((mx * bx + my * by) / (ml * bl))))) : 90;
+            t.deg = Math.abs(ang - 90) < 2.5 ? 90 : Math.abs(ang - 45) < 2.5 ? 45 : (int) Math.round(ang);
+            String ms = m.size.trim(), bs = br.size.trim();
+            t.size = ms.isEmpty() ? bs : bs.isEmpty() || bs.equals(ms) ? ms : ms + "\u00D7" + bs;
+            t.w = br.w;
+            t.mw = Math.max(rs[0].w, rs[1].w);
+            t.th = Math.max(m.th, br.th);
+            t.cx = kx;
+            t.cy = ky;
+            t.r = Math.max(t.w, t.mw) * 1.3f;
+            t.a1 = bl > 0 ? (float) Math.toDegrees(Math.atan2(by, bx)) : 0;
+            t.sw = ml > 0 ? (float) Math.toDegrees(Math.atan2(my, mx)) : 0;
+            marks.add(pageIndex, t);
+            return true;
+        }
+        return false;
+    }
+
     /** Is (px, py) on another pipe / duct of this kind: an end or its side? */
     private boolean onRun(float px, float py, int kind, Marks.Run not) {
         if (items == null) return false;
@@ -1151,8 +1230,11 @@ final class PageView extends View {
             flexSystem(done);
             flexEnds(done);
         }
+        // Started / ended on an elbow's corner: that joint becomes a tee.
+        boolean teeStart = !done.flex && elbowToTee(done, true);
+        boolean teeEnd = !done.flex && elbowToTee(done, false);
         // Ortho, landing on another pipe's end: line the free start up so the pipe stays straight.
-        if (ortho && done.points() == 2) {
+        if (ortho && !ortho45 && done.points() == 2) {
             float sx = done.pts[0], sy = done.pts[1], ex = done.pts[2], ey = done.pts[3];
             float dx = Math.abs(ex - sx), dy = Math.abs(ey - sy);
             boolean skew = dx > 0.01f && dy > 0.01f && Math.min(dx, dy) < Math.max(dx, dy) * 0.25f;
@@ -1163,8 +1245,8 @@ final class PageView extends View {
         }
         float sx = done.pts[0], sy = done.pts[1];
         float ex = done.pts[done.n - 2], ey = done.pts[done.n - 1];
-        Marks.Run inRun = runEndAt(sx, sy, done.kind);
-        Marks.Run outRun = runEndAt(ex, ey, done.kind);
+        Marks.Run inRun = teeStart ? null : runEndAt(sx, sy, done.kind);
+        Marks.Run outRun = teeEnd ? null : runEndAt(ex, ey, done.kind);
         if (outRun == inRun) outRun = null;
         ArrayList<Marks.Item> absorbed = new ArrayList<>();
         Marks.Run cur = done;
@@ -1189,8 +1271,8 @@ final class PageView extends View {
             }
         }
         // Started / ended on the side of another: tee, lateral or take-off.
-        if (inRun == null && !mergedStart) addBranchFit(cur, true);
-        if (outRun == null) addBranchFit(cur, false);
+        if (inRun == null && !mergedStart && !teeStart) addBranchFit(cur, true);
+        if (outRun == null && !teeEnd) addBranchFit(cur, false);
         // dimensions of pipes merged away go; the merged pipe gets one
         boolean hadDim = false;
         for (Marks.Item a : absorbed) {
@@ -1763,6 +1845,20 @@ final class PageView extends View {
     /** Adds a dimension along a pipe (its longest straight part), shifted off to one side. */
     /** Ortho: pipes, ducts and dimensions only horizontal or vertical. */
     boolean ortho;
+    /** With ortho: 45-degree steps too (0, 45, 90 ...), not just across / up-down. */
+    boolean ortho45;
+
+    /** Ortho from (lx, ly) towards (px, py): across / up-down, or with ortho45 the nearest 45 degrees. */
+    private float[] orthoPt(float lx, float ly, float px, float py) {
+        if (ortho45) {
+            float dx = px - lx, dy = py - ly, len = (float) Math.hypot(dx, dy);
+            if (len == 0) return new float[]{px, py};
+            double a = Math.atan2(dy, dx), sa = Math.round(a / (Math.PI / 4)) * (Math.PI / 4);
+            return new float[]{lx + (float) (Math.cos(sa) * len), ly + (float) (Math.sin(sa) * len)};
+        }
+        if (Math.abs(px - lx) >= Math.abs(py - ly)) return new float[]{px, ly};
+        return new float[]{lx, py};
+    }
 
     /** Draw a dimension with every new pipe/duct (switch in the pipe bar). */
     boolean autoDim;
@@ -2210,8 +2306,9 @@ final class PageView extends View {
             // Ortho: only straight across or straight up/down from the start
             // (but landing on another pipe's end always wins; the start lines up on lift).
             float lx = draft.pts[draft.n - 2], ly = draft.pts[draft.n - 1];
-            if (Math.abs(px - lx) >= Math.abs(py - ly)) py = ly;
-            else px = lx;
+            float[] o = orthoPt(lx, ly, px, py);
+            px = o[0];
+            py = o[1];
         }
         return new float[]{px, py};
     }

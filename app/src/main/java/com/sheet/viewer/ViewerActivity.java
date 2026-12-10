@@ -58,6 +58,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }
         orthoBtn.setBackground(g);
         orthoBtn.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+        orthoBtn.setText(on && Store.ortho45(this) ? "Ortho 45\u00B0" : "Ortho");
     }
     private DxfDoc cad; // set when the file is a CAD drawing
     private LinearLayout runBar;
@@ -124,12 +125,25 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         // Ortho on its own: straight horizontal / vertical lines only.
         orthoBtn = Ui.barButton(this, "Ortho");
         orthoBtn.setTextSize(13);
+        // Off -> Ortho (across / up-down) -> Ortho 45 (also 45-degree runs, for 45 elbows) -> Off
         orthoBtn.setOnClickListener(v -> {
-            boolean on = !Store.ortho(this);
+            boolean on = Store.ortho(this), o45 = Store.ortho45(this);
+            if (!on) {
+                on = true;
+                o45 = false;
+            } else if (!o45) {
+                o45 = true;
+            } else {
+                on = false;
+                o45 = false;
+            }
             Store.setOrtho(this, on);
+            Store.setOrtho45(this, o45);
             page.ortho = on;
+            page.ortho45 = o45;
             styleOrtho();
-            Ui.toast(this, on ? "Ortho on: lines go only across or up/down" : "Ortho off");
+            Ui.toast(this, !on ? "Ortho off" : o45 ? "Ortho 45\u00B0: across, up/down or at 45\u00B0 (45\u00B0 elbows)"
+                    : "Ortho on: lines go only across or up/down");
         });
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 32));
@@ -290,6 +304,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         page.dimHead = Store.dimHead(this);
         page.penSeen = Store.penSeen(this);
         page.ortho = Store.ortho(this);
+        page.ortho45 = Store.ortho45(this);
         styleOrtho();
         page.autoDim = Store.autoDim(this);
         styleAutoDim();
