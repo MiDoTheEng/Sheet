@@ -2225,29 +2225,77 @@ final class PageView extends View {
             nw = Math.max(0.05f, nw);
             r.w = nw;
             lastW[r.kind == Marks.Run.DUCT ? 1 : 0] = nw / sizeRatio(r.kind, r.size);
-            if (items == null) continue;
-            float tol = Math.max(old, nw) * 0.6f + Ui.dp(getContext(), 2) / scale;
-            for (Marks.Item it : items) {
-                if (!(it instanceof Marks.Fit)) continue;
-                Marks.Fit f = (Marks.Fit) it;
-                if (f.kind != r.kind) continue;
-                if (f.type == Marks.Fit.ELBOW) {
-                    double a1 = Math.toRadians(f.a1), a2 = Math.toRadians(f.a1 + f.sw);
-                    float p1x = f.cx + f.r * (float) Math.cos(a1), p1y = f.cy + f.r * (float) Math.sin(a1);
-                    float p2x = f.cx + f.r * (float) Math.cos(a2), p2y = f.cy + f.r * (float) Math.sin(a2);
-                    if (r.near(p1x, p1y, tol) || r.near(p2x, p2y, tol)) f.w = nw;
-                } else if (r.near(f.cx, f.cy, tol)) {
-                    boolean branch = r.points() >= 2
-                            && (Math.hypot(r.pts[0] - f.cx, r.pts[1] - f.cy) < tol
-                            || Math.hypot(r.pts[r.n - 2] - f.cx, r.pts[r.n - 1] - f.cy) < tol);
-                    if (branch) f.w = nw;
-                    else f.mw = nw;
-                    if (f.type == Marks.Fit.TEE) f.r = Math.max(f.w, f.mw) * 1.3f;
-                }
-            }
+            refitFittings(r, old);
         }
         invalidate();
         if (host != null) host.onMarksChanged();
+    }
+
+    /**
+     * After a pipe / duct's width changed (from old): the fittings on it follow — elbows, tees,
+     * crosses, and take-off shoes (as wide as the branch, sized to the main), with a branch
+     * duct's start moved to the shoe's new end.
+     */
+    void refitFittings(Marks.Run r, float old) {
+        if (items == null || r.points() < 2) return;
+        float nw = r.w;
+        float tol = Math.max(old, nw) * 0.6f + Ui.dp(getContext(), 2) / scale;
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Fit)) continue;
+            Marks.Fit f = (Marks.Fit) it;
+            if (f.kind != r.kind) continue;
+            if (f.type == Marks.Fit.ELBOW) {
+                double a1 = Math.toRadians(f.a1), a2 = Math.toRadians(f.a1 + f.sw);
+                float p1x = f.cx + f.r * (float) Math.cos(a1), p1y = f.cy + f.r * (float) Math.sin(a1);
+                float p2x = f.cx + f.r * (float) Math.cos(a2), p2y = f.cy + f.r * (float) Math.sin(a2);
+                if (r.near(p1x, p1y, tol) || r.near(p2x, p2y, tol)) f.w = nw;
+            } else if (f.type == Marks.Fit.TAKEOFF) {
+                double a = Math.toRadians(f.a1);
+                float bx = (float) Math.cos(a), by = (float) Math.sin(a);
+                float reach0 = Mep.shoeReach(f);
+                float ex = f.cx + bx * reach0, ey = f.cy + by * reach0;
+                // which end of r is at the shoe's outer end (r is the branch), if any
+                int bi = Math.hypot(r.pts[0] - ex, r.pts[1] - ey) < tol ? 0
+                        : Math.hypot(r.pts[r.n - 2] - ex, r.pts[r.n - 1] - ey) < tol ? r.n - 2 : -1;
+                Marks.Run branch = null;
+                int brI = -1;
+                if (bi >= 0) {
+                    f.w = nw;
+                    branch = r;
+                    brI = bi;
+                } else if (r.near(f.cx, f.cy, tol)) {
+                    f.mw = nw; // r is the main
+                    for (Marks.Item o : items) {
+                        if (!(o instanceof Marks.Run) || o == r || ((Marks.Run) o).kind != r.kind) continue;
+                        Marks.Run q = (Marks.Run) o;
+                        if (q.points() < 2) continue;
+                        float qt = q.w * 0.6f + Ui.dp(getContext(), 2) / scale;
+                        if (Math.hypot(q.pts[0] - ex, q.pts[1] - ey) < qt) { branch = q; brI = 0; break; }
+                        if (Math.hypot(q.pts[q.n - 2] - ex, q.pts[q.n - 1] - ey) < qt) { branch = q; brI = q.n - 2; break; }
+                    }
+                } else continue;
+                // the branch now starts where the resized shoe ends
+                if (branch != null) {
+                    float reach1 = Mep.shoeReach(f);
+                    branch.pts[brI] = f.cx + bx * reach1;
+                    branch.pts[brI + 1] = f.cy + by * reach1;
+                }
+            } else if (r.near(f.cx, f.cy, tol + f.mw / 2)) {
+                // tee / cross: the main runs through its centre, a branch starts at its wall
+                boolean branch = false;
+                double a = Math.toRadians(f.a1);
+                float bx = (float) Math.cos(a), by = (float) Math.sin(a);
+                for (int e = 0; e < 2; e++) {
+                    int i = e == 0 ? 0 : r.n - 2;
+                    float dx = r.pts[i] - f.cx, dy = r.pts[i + 1] - f.cy;
+                    float d = (float) Math.hypot(dx, dy);
+                    if (d < f.mw + tol && d > 1e-4f && Math.abs((dx * bx + dy * by) / d) > 0.7f) branch = true;
+                }
+                if (branch) f.w = nw;
+                else f.mw = nw;
+                if (f.type == Marks.Fit.TEE || f.type == Marks.Fit.CROSS) f.r = Math.max(f.w, f.mw) * 1.3f;
+            }
+        }
     }
 
     /** New ducts are flexible (set when a flexible duct is picked in the MEP panel). */
@@ -2305,7 +2353,9 @@ final class PageView extends View {
             }
         }
         ArrayList<Marks.Dim> wd = widthDimsOf(r);
+        float oldW = r.w;
         r.w = widthForSize(r.kind, r.size, ref, r.w);
+        refitFittings(r, oldW); // shoes, tees, elbows on it follow the new size
         for (Marks.Dim d : wd) {
             float mx = (d.x1 + d.x2) / 2, my = (d.y1 + d.y2) / 2;
             float dx = d.x2 - d.x1, dy = d.y2 - d.y1, l = (float) Math.hypot(dx, dy);
