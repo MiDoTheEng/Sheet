@@ -1597,7 +1597,7 @@ final class PageView extends View {
     }
 
     /** Fittings that sit on this pipe / duct's ends or along it. */
-    private ArrayList<Marks.Item> fitsOf(Marks.Run r) {
+    ArrayList<Marks.Item> fitsOf(Marks.Run r) {
         ArrayList<Marks.Item> out = new ArrayList<>();
         if (items == null) return out;
         float tol = r.w * 0.6f + Ui.dp(getContext(), 2) / scale;
@@ -2730,6 +2730,51 @@ final class PageView extends View {
     /** Move tool: the item under the finger, dragged straight away without selecting it first. */
     private Marks.Item dragItem;
 
+    /** Flexible ducts whose end is plugged into the item being moved: that end follows it. */
+    private final ArrayList<Marks.Run> flexFollow = new ArrayList<>();
+    private final ArrayList<Integer> flexFollowI = new ArrayList<>();
+
+    private void grabFlexFollowers(Marks.Stamp s) {
+        flexFollow.clear();
+        flexFollowI.clear();
+        if (items == null || s.kind != Marks.Stamp.SYM) return;
+        float cx = s.rect.centerX(), cy = s.rect.centerY();
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Run) || !((Marks.Run) it).flex) continue;
+            Marks.Run r = (Marks.Run) it;
+            if (r.points() < 2) continue;
+            float tol = Math.max(Math.min(s.rect.width(), s.rect.height()) / 2, r.w);
+            for (int e = 0; e < 2; e++) {
+                int i = e == 0 ? 0 : r.n - 2;
+                if (Math.hypot(r.pts[i] - cx, r.pts[i + 1] - cy) <= tol) {
+                    flexFollow.add(r);
+                    flexFollowI.add(i);
+                }
+            }
+        }
+    }
+
+    private void moveFlexFollowers(float dx, float dy) {
+        for (int k = 0; k < flexFollow.size(); k++) {
+            Marks.Run r = flexFollow.get(k);
+            int i = flexFollowI.get(k);
+            r.pts[i] += dx;
+            r.pts[i + 1] += dy;
+        }
+    }
+
+    /** After the drop (and any snapping): the flexibles end right in the item's centre. */
+    private void syncFlexFollowers(Marks.Stamp s) {
+        for (int k = 0; k < flexFollow.size(); k++) {
+            Marks.Run r = flexFollow.get(k);
+            int i = flexFollowI.get(k);
+            r.pts[i] = s.rect.centerX();
+            r.pts[i + 1] = s.rect.centerY();
+        }
+        flexFollow.clear();
+        flexFollowI.clear();
+    }
+
     /** A dragged item was put down: snap fixtures onto pipes, one undo step for the move. */
     private void finishItemDrag() {
         if (dragItem == null) return;
@@ -2737,7 +2782,10 @@ final class PageView extends View {
         all.add(dragItem);
         all.addAll(riders);
         marks.moved(pageIndex, all, groupDx, groupDy);
-        if (dragItem instanceof Marks.Stamp) attachSym((Marks.Stamp) dragItem);
+        if (dragItem instanceof Marks.Stamp) {
+            attachSym((Marks.Stamp) dragItem);
+            syncFlexFollowers((Marks.Stamp) dragItem);
+        }
         dragItem = null;
         riders.clear();
         moved = false;
@@ -3513,6 +3561,7 @@ final class PageView extends View {
                             riders.addAll(ridersOf((Marks.Run) dragItem));
                             riders.addAll(dimsOf((Marks.Run) dragItem)); // its dimension stays with it
                         }
+                        if (dragItem instanceof Marks.Stamp) grabFlexFollowers((Marks.Stamp) dragItem);
                         selected = dragItem instanceof Marks.Stamp ? (Marks.Stamp) dragItem : null;
                         selRun = dragItem instanceof Marks.Run ? (Marks.Run) dragItem : null;
                         selDim = dragItem instanceof Marks.Dim ? (Marks.Dim) dragItem : null;
@@ -3525,6 +3574,7 @@ final class PageView extends View {
                         Marks.offset(dragItem, dx, dy);
                     }
                     for (Marks.Item r : riders) Marks.offset(r, dx, dy);
+                    moveFlexFollowers(dx, dy);
                     groupDx += dx;
                     groupDy += dy;
                     lastX = x;
@@ -3818,11 +3868,13 @@ final class PageView extends View {
             case G_MOVE:
                 if (a == MotionEvent.ACTION_MOVE && selected != null) {
                     if (!moved && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    if (!moved) grabFlexFollowers(selected);
                     RectF r = selected.rect;
                     float dx = (x - lastX) / scale, dy = (y - lastY) / scale;
                     if (r.width() < pageW) dx = Math.max(-r.left, Math.min(pageW - r.right, dx));
                     if (r.height() < pageH) dy = Math.max(-r.top, Math.min(pageH - r.bottom, dy));
                     r.offset(dx, dy);
+                    moveFlexFollowers(dx, dy);
                     lastX = x;
                     lastY = y;
                     moved = true;
@@ -3830,6 +3882,7 @@ final class PageView extends View {
                 } else if (a == MotionEvent.ACTION_UP && host != null) {
                     if (moved) {
                         if (selected != null && attachSym(selected)) invalidate();
+                        if (selected != null) syncFlexFollowers(selected);
                         host.onMarksChanged();
                     } else if (selected != null) host.onTapItem(selected);
                 }

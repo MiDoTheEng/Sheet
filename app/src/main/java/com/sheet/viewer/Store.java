@@ -183,6 +183,15 @@ final class Store {
         return p(c).getBoolean("ortho", false);
     }
 
+    /** A system's chosen colour (kind 0 pipe, 1 duct); 0 = default. */
+    static int sysColor(Context c, int kind, int sys) {
+        return p(c).getInt("syscol_" + kind + "_" + sys, 0);
+    }
+
+    static void setSysColor(Context c, int kind, int sys, int color) {
+        p(c).edit().putInt("syscol_" + kind + "_" + sys, color).apply();
+    }
+
     static boolean ortho45(Context c) {
         return p(c).getBoolean("ortho45", false);
     }

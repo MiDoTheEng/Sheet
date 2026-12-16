@@ -303,6 +303,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         page.penColor = Store.stampColor(this);
         page.dimHead = Store.dimHead(this);
         page.penSeen = Store.penSeen(this);
+        Mep.loadColors(this); // the system colours the user picked
         page.ortho = Store.ortho(this);
         page.ortho45 = Store.ortho45(this);
         styleOrtho();
@@ -2434,6 +2435,36 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 fillSizeChips(sizeChips, sizeField[0], Mep.sizesFor(r.kind, r.sys));
             })));
             thicknessRow(box, java.util.Collections.singletonList(r));
+            // colour: this one only, or the whole system
+            box.addView(dialogCaption("Colour of this one"));
+            box.addView(colorRow(r.color(), c -> {
+                r.col = c;
+                for (Marks.Item fi : page.fitsOf(r)) ((Marks.Fit) fi).col = c;
+                changed(r);
+            }, false));
+            final boolean ductK = r.kind == Marks.Run.DUCT;
+            final int sysK = r.clampSys();
+            String sysName = ductK ? Mep.DUCT_NAMES[sysK] + " ducts" : Mep.PIPE_NAMES[sysK] + " pipes";
+            box.addView(dialogCaption("Colour of all " + sysName));
+            box.addView(colorRow((ductK ? Mep.DUCT_COLOR : Mep.PIPE_COLOR)[sysK], c -> {
+                Store.setSysColor(this, ductK ? 1 : 0, sysK, c);
+                Mep.loadColors(this);
+                r.col = 0;
+                for (Marks.Item fi : page.fitsOf(r)) ((Marks.Fit) fi).col = 0;
+                page.refresh();
+                if (palette != null) palette.invalidate();
+                changed(r);
+            }, false));
+            LinearLayout rs = flowRow();
+            miniChip(rs, "\u21BA Default colours", Ui.TEXT, v -> {
+                Store.setSysColor(this, ductK ? 1 : 0, sysK, 0);
+                Mep.loadColors(this);
+                r.col = 0;
+                for (Marks.Item fi : page.fitsOf(r)) ((Marks.Fit) fi).col = 0;
+                page.refresh();
+                changed(r);
+            });
+            box.addView(rs);
             box.addView(dialogCaption("Change it to"));
             int curType = r.kind == Marks.Run.PIPE ? 1 : r.flex ? 3 : 2;
             box.addView(chipRow(new String[]{"Polyline", "Pipe", "Duct", "\u223F Flexible duct"}, curType, v -> {

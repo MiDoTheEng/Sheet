@@ -135,7 +135,11 @@ final class Marks {
             return l;
         }
 
+        /** A colour chosen for just this one (0 = its system's colour). */
+        int col;
+
         int color() {
+            if (col != 0) return col;
             return kind == DUCT ? Mep.DUCT_COLOR[clampSys()] : Mep.PIPE_COLOR[clampSys()];
         }
 
@@ -271,7 +275,11 @@ final class Marks {
          */
         float w, th, cx, cy, r, a1, sw, mw;
 
+        /** A colour chosen for just this one (0 = its system's colour). */
+        int col;
+
         int color() {
+            if (col != 0) return col;
             return kind == Run.DUCT ? Mep.DUCT_COLOR[clampSys()] : Mep.PIPE_COLOR[clampSys()];
         }
 
@@ -809,6 +817,7 @@ final class Marks {
                     o.put("w", r.w);
                     o.put("th", r.th);
                     if (r.flex) o.put("fx", true);
+                    if (r.col != 0) o.put("co", r.col);
                     if (!Float.isNaN(r.t0)) o.put("a0", r.t0);
                     if (!Float.isNaN(r.t1)) o.put("a1", r.t1);
                     JSONArray p = new JSONArray();
@@ -818,6 +827,7 @@ final class Marks {
                     Fit f = (Fit) it;
                     o.put("k", "fit");
                     o.put("ft", f.type);
+                    if (f.col != 0) o.put("co", f.col);
                     o.put("mw", f.mw);
                     o.put("fk", f.kind);
                     o.put("sys", f.sys);
@@ -911,6 +921,7 @@ final class Marks {
                 } else if (k.equals("fit")) {
                     Fit f = new Fit();
                     f.type = o.optInt("ft", Fit.ELBOW);
+                    f.col = o.optInt("co", 0);
                     f.mw = (float) o.optDouble("mw", 0);
                     f.kind = o.optInt("fk", Run.PIPE);
                     f.sys = o.optInt("sys", 0);
@@ -949,6 +960,7 @@ final class Marks {
                     r.w = (float) o.optDouble("w", 2);
                     r.th = (float) o.optDouble("th", 8);
                     r.flex = o.optBoolean("fx", false);
+                    r.col = o.optInt("co", 0);
                     if (o.has("a0")) r.t0 = (float) o.optDouble("a0", 0);
                     if (o.has("a1")) r.t1 = (float) o.optDouble("a1", 0);
                     JSONArray p = o.getJSONArray("p");

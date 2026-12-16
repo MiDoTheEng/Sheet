@@ -57,6 +57,20 @@ final class Mep {
     static final String[] DUCT_NAMES = {"Supply air", "Return air", "Fresh air", "Exhaust air"};
     static final String[] DUCT_ABBR = {"SA", "RA", "FA", "EA"};
     static final int[] DUCT_COLOR = {0xFF1E88E5, 0xFFFB8C00, 0xFF43A047, 0xFF8E24AA};
+    /** The original system colours, for "reset". */
+    static final int[] PIPE_COLOR_DEF = PIPE_COLOR.clone(), DUCT_COLOR_DEF = DUCT_COLOR.clone();
+
+    /** Puts the user's saved system colours in place (0 = default). */
+    static void loadColors(android.content.Context c) {
+        for (int i = 0; i < PIPE_COLOR.length; i++) {
+            int v = Store.sysColor(c, 0, i);
+            PIPE_COLOR[i] = v != 0 ? v : PIPE_COLOR_DEF[i];
+        }
+        for (int i = 0; i < DUCT_COLOR.length; i++) {
+            int v = Store.sysColor(c, 1, i);
+            DUCT_COLOR[i] = v != 0 ? v : DUCT_COLOR_DEF[i];
+        }
+    }
     static final String[] DUCT_SIZES = {"300x200", "400x250", "500x300", "600x400", "800x400",
             "1000x500", "Ø200", "Ø250"};
 
