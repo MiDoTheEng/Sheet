@@ -18,7 +18,7 @@ import java.util.ArrayList;
 public final class MainActivity extends Activity {
     private static final int REQ_OPEN = 1;
     private LinearLayout list, files;
-    private LinearLayout drawCard, designCard;
+    private LinearLayout drawCard, designCard, reviewCard;
     private TextView openBtn;
     /** 0 draw, 1 design, -1 not chosen yet (asked every time the app opens). */
     private int mode = -1;
@@ -57,8 +57,14 @@ public final class MainActivity extends Activity {
         cr.leftMargin = Ui.dp(this, 6);
         cards.addView(designCard, cr);
         root.addView(cards);
+        reviewCard = card("\u2611  Review", "Contractor's drawing against the consultant's: differences in colour, changed sizes, load check, comment sheet");
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rl.topMargin = Ui.dp(this, 12);
+        root.addView(reviewCard, rl);
         drawCard.setOnClickListener(v -> choose(0));
         designCard.setOnClickListener(v -> choose(1));
+        reviewCard.setOnClickListener(v -> choose(2));
 
         files = new LinearLayout(this);
         files.setOrientation(LinearLayout.VERTICAL);
@@ -125,8 +131,11 @@ public final class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable d = Ui.round(mode == 1 ? 0x33FFB020 : Ui.CARD, Ui.dp(this, 14));
         if (mode == 1) d.setStroke(Ui.dp(this, 2), Ui.ACCENT);
         designCard.setBackground(d);
+        android.graphics.drawable.GradientDrawable r = Ui.round(mode == 2 ? 0x33FFB020 : Ui.CARD, Ui.dp(this, 14));
+        if (mode == 2) r.setStroke(Ui.dp(this, 2), Ui.ACCENT);
+        reviewCard.setBackground(r);
         files.setVisibility(mode < 0 ? View.GONE : View.VISIBLE);
-        openBtn.setText(mode == 1 ? "Open a plan to design on" : "Open drawing");
+        openBtn.setText(mode == 1 ? "Open a plan to design on" : mode == 2 ? "Open the contractor's drawing" : "Open drawing");
     }
 
     @Override
@@ -204,7 +213,7 @@ public final class MainActivity extends Activity {
     private void view(Uri u) {
         Intent i = new Intent(this, ViewerActivity.class);
         i.setData(u);
-        i.putExtra("design", mode == 1);
+        i.putExtra("mode", mode);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         startActivity(i);
     }

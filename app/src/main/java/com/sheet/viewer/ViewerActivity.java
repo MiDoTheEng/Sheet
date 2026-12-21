@@ -72,6 +72,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private ToolButton bSelect, bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim, bScale, bRooms;
     /** Opened for Design (rooms, loads, routes) rather than markup. */
     private boolean design;
+    /** 0 draw, 1 design, 2 review. */
+    private int mode;
+    private boolean review;
     private FrameLayout busy;
     private int barPos;
     private boolean barVertical;
@@ -86,7 +89,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }
         name = Ui.displayName(this, uri);
         fileKey = Ui.key(uri);
-        design = getIntent().getBooleanExtra("design", false);
+        mode = getIntent().getIntExtra("mode", getIntent().getBooleanExtra("design", false) ? 1 : 0);
+        design = mode == 1;
+        review = mode == 2;
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -153,7 +158,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         olp.setMargins(Ui.dp(this, 2), 0, Ui.dp(this, 2), 0);
         top.addView(orthoBtn, olp);
 
-        TextView modeBtn = Ui.barButton(this, design ? "\u270E Draw" : "\u25A6 Design");
+        TextView modeBtn = Ui.barButton(this, MODE_NAMES[mode] + " \u25BE");
         modeBtn.setTextSize(13);
         modeBtn.setTextColor(Ui.ACCENT);
         modeBtn.setOnClickListener(v -> switchMode());
@@ -249,6 +254,25 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         });
         // Design keeps the markup tools out of the bar (they're one tap away with "Draw").
         LinearLayout mk = bar;
+        if (review) {
+            mk = new LinearLayout(this);
+            tool(bar, ToolButton.COMPARE, "Compare", v -> {
+                if ("compare".equals(curPanel)) hideToolPanel();
+                else comparePanel();
+            });
+            tool(bar, ToolButton.CHANGES, "Sizes", v -> {
+                if ("sizes".equals(curPanel)) hideToolPanel();
+                else sizesPanel();
+            });
+            tool(bar, ToolButton.CHECK, "Check", v -> {
+                if ("check".equals(curPanel)) hideToolPanel();
+                else checkPanel();
+            });
+            tool(bar, ToolButton.COMMENT, "Comments", v -> {
+                if ("comments".equals(curPanel)) hideToolPanel();
+                else commentsPanel();
+            });
+        }
         if (design) {
             mk = new LinearLayout(this);
             bRooms = tool(bar, ToolButton.ROOM, "Rooms", v -> {
@@ -524,7 +548,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private java.util.List<Qs.Row> qsRows;
     private float qsMm;
-    private static final int REQ_QS_PDF = 7, REQ_QS_XLSX = 8, REQ_DS_PDF = 9, REQ_DS_XLSX = 10;
+    private static final int REQ_QS_PDF = 7, REQ_QS_XLSX = 8, REQ_DS_PDF = 9, REQ_DS_XLSX = 10,
+            REQ_REF = 11, REQ_RC_PDF = 12, REQ_RC_XLSX = 13;
 
     private void qsPanel(java.util.List<Marks.Item> its) {
         qsRows = Qs.build(new java.util.ArrayList<>(its));
@@ -2323,7 +2348,15 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 }
                 case Marks.Stamp.RECT:
                 case Marks.Stamp.OVAL:
-                    title = s.kind == Marks.Stamp.RECT ? "Rectangle" : "Oval";
+                    title = Review.isComment(s) ? "Comment " + s.tag : s.cloud ? "Cloud" : s.kind == Marks.Stamp.RECT ? "Rectangle" : "Oval";
+                    if (s.cloud) {
+                        box.addView(dialogCaption("Comment (goes on the comment sheet)"));
+                        liveField(box, s.note, "What's wrong / what to do", true, t -> {
+                            s.note = t;
+                            if (!t.trim().isEmpty() && (s.tag == null || !s.tag.startsWith(Review.TAG))) s.tag = Review.TAG + nextComment();
+                            changed(s);
+                        });
+                    }
                     box.addView(dialogCaption("Color"));
                     box.addView(colorRow(s.color, c -> {
                         s.color = c;
@@ -3271,6 +3304,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             qsWrite(data.getData(), req == REQ_QS_XLSX);
         } else if (req == REQ_DS_PDF || req == REQ_DS_XLSX) {
             loadsWrite(data.getData(), req == REQ_DS_XLSX);
+        } else if (req == REQ_REF) {
+            pickedRef(data.getData());
+        } else if (req == REQ_RC_PDF || req == REQ_RC_XLSX) {
+            commentsWrite(data.getData(), req == REQ_RC_XLSX);
         } else if (req == REQ_SAVE_COPY) {
             doSave(data.getData());
         } else if (req == REQ_SIG) {
@@ -3353,12 +3390,24 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     // ---- Design: rooms, loads, routes ----
 
-    /** Reopens this drawing in the other mode (markup <-> design). */
+    private static final String[] MODE_NAMES = {"\u270E Draw", "\u25A6 Design", "\u2611 Review"};
+
+    /** Reopens this drawing in another mode (markup, design, review). */
     private void switchMode() {
+        new AlertDialog.Builder(this)
+                .setTitle("Open this drawing in")
+                .setItems(new String[]{"\u270E  Draw \u2014 markup", "\u25A6  Design \u2014 rooms, loads, routes",
+                        "\u2611  Review \u2014 compare with the consultant, comments"}, (d, w) -> {
+                    if (w != mode) reopen(w);
+                })
+                .show();
+    }
+
+    private void reopen(int to) {
         saveMarks();
         Intent i = new Intent(this, ViewerActivity.class);
         i.setData(uri);
-        i.putExtra("design", !design);
+        i.putExtra("mode", to);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         startActivity(i);
         finish();
@@ -3760,5 +3809,533 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         saveMarks();
         Ui.toast(this, tg.size() + " branches laid" + (placed > 0 ? ", " + placed + " indoor units placed" : "")
                 + ". Undo removes the whole route.");
+    }
+
+    // ---- Review: against the consultant's drawing, all on the device ----
+
+    private java.io.File conFile, refFile;
+    private String refUri;
+    private int refPage, refPages;
+    private float refW, refH;
+    private android.graphics.Matrix refT;
+    private Review.Diff diff;
+    private int diffPage = -1;
+    /** 0 differences, 1 consultant's drawing in blue, 2 nothing laid over. */
+    private int showMode;
+    private java.util.List<Review.Finding> sizeFound, checkFound;
+    private boolean reviewBusy;
+
+    private boolean loadRef() {
+        if (refFile != null) return true;
+        String[] r = Store.reviewRef(this, fileKey);
+        if (r == null) return false;
+        try {
+            Uri u = Uri.parse(r[0]);
+            refFile = Review.copy(this, u, "review_ref.pdf");
+            refUri = r[0];
+            refPage = Integer.parseInt(r[1]);
+            float[] in = Review.info(refFile, refPage);
+            refPages = (int) in[0];
+            refW = in[1];
+            refH = in[2];
+            refT = null;
+            if (!r[2].isEmpty()) {
+                String[] v = r[2].split(",");
+                if (v.length == 9) {
+                    float[] f = new float[9];
+                    for (int i = 0; i < 9; i++) f[i] = Float.parseFloat(v[i]);
+                    refT = new android.graphics.Matrix();
+                    refT.setValues(f);
+                }
+            }
+            if (refT == null) refT = Review.fit(refW, refH, page.pageWidth(), page.pageHeight());
+            return true;
+        } catch (Exception e) {
+            refFile = null;
+            return false;
+        }
+    }
+
+    private void saveRef() {
+        float[] f = new float[9];
+        refT.getValues(f);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 9; i++) b.append(i > 0 ? "," : "").append(f[i]);
+        Store.setReviewRef(this, fileKey, refUri, refPage, b.toString());
+    }
+
+    private java.io.File conFile() throws Exception {
+        if (conFile == null) conFile = Review.copy(this, uri, "review_con.pdf");
+        return conFile;
+    }
+
+    private void pickRef() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/pdf");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(i, REQ_REF);
+        } catch (Exception e) {
+            Ui.toast(this, "No file picker found on this device");
+        }
+    }
+
+    private void pickedRef(Uri u) {
+        try {
+            getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {
+        }
+        Store.setReviewRef(this, fileKey, u.toString(), Math.min(pageIndex, 999), "");
+        refFile = null;
+        dropDiff();
+        if (!loadRef()) {
+            Ui.toast(this, "Couldn't open that PDF");
+            return;
+        }
+        if (refPage >= refPages) {
+            refPage = 0;
+            saveRef();
+        }
+        showMode = 1;
+        runDiff();
+        comparePanel();
+    }
+
+    private void dropDiff() {
+        if (diff != null) {
+            page.overlay = null;
+            if (diff.overlay != null) diff.overlay.recycle();
+            if (diff.ghost != null) diff.ghost.recycle();
+        }
+        diff = null;
+        diffPage = -1;
+        sizeFound = null;
+        page.invalidate();
+    }
+
+    private void applyOverlay() {
+        if (diff == null || showMode == 2) {
+            page.overlay = null;
+        } else {
+            page.overlay = showMode == 1 ? diff.ghost : diff.overlay;
+            page.overlayM.setScale(1 / diff.k, 1 / diff.k);
+            page.overlayPage = diffPage;
+        }
+        page.invalidate();
+    }
+
+    /** Lays the two over each other (on its own thread) and shows the result. */
+    private void runDiff() {
+        if (cad != null) {
+            Ui.toast(this, "Compare works on PDF drawings (this one is a DXF)");
+            return;
+        }
+        if (!loadRef() || reviewBusy) return;
+        reviewBusy = true;
+        busy.setVisibility(View.VISIBLE);
+        final int pg = pageIndex, rp = refPage;
+        final float cw = page.pageWidth(), ch = page.pageHeight();
+        final android.graphics.Matrix t = new android.graphics.Matrix(refT);
+        new Thread(() -> {
+            Review.Diff d = null;
+            String err = null;
+            try {
+                d = Review.diff(conFile(), pg, cw, ch, refFile, rp, t, 2600);
+            } catch (Throwable e) {
+                err = e.getMessage();
+            }
+            final Review.Diff fd = d;
+            final String fe = err;
+            runOnUiThread(() -> {
+                reviewBusy = false;
+                busy.setVisibility(View.GONE);
+                if (fd == null) {
+                    Ui.toast(this, "Couldn't compare: " + fe);
+                    return;
+                }
+                dropDiff();
+                diff = fd;
+                diffPage = pg;
+                applyOverlay();
+                if ("compare".equals(curPanel)) comparePanel();
+            });
+        }, "sheet-diff").start();
+    }
+
+    private void comparePanel() {
+        LinearLayout box = panelBox();
+        if (cad != null) {
+            box.addView(dialogCaption("Compare works on PDF drawings; this one is a DXF. Open the contractor's PDF."));
+            showToolPanel("compare", "Compare", box);
+            return;
+        }
+        boolean has = loadRef();
+        if (!has) {
+            box.addView(dialogCaption("This is the contractor's drawing. Pick the consultant's PDF of the same floor and system: "
+                    + "lines only the contractor has turn red, lines only the consultant has show in blue."));
+            panelRow(box, "\uD83D\uDCC4  Pick the consultant's PDF\u2026", Ui.ACCENT, v -> pickRef());
+            showToolPanel("compare", "Compare", box);
+            return;
+        }
+        LinearLayout acts = flowRow();
+        miniChip(acts, "\u21BB Compare page " + (pageIndex + 1), Ui.ACCENT, v -> runDiff());
+        miniChip(acts, "\u2316 Line them up", Ui.TEXT, v -> startAlign());
+        miniChip(acts, "\uD83D\uDCC4 Other PDF", Ui.TEXT, v -> pickRef());
+        box.addView(acts);
+        if (refPages > 1) {
+            box.addView(dialogCaption("Consultant's page (of " + refPages + ")"));
+            String[] pn = new String[refPages];
+            for (int i = 0; i < refPages; i++) pn[i] = String.valueOf(i + 1);
+            box.addView(scrollRow(chipRow(pn, refPage, v -> {
+                refPage = v;
+                try {
+                    float[] in = Review.info(refFile, v);
+                    refW = in[1];
+                    refH = in[2];
+                } catch (Exception ignored) {
+                }
+                saveRef();
+                runDiff();
+            })));
+        }
+        box.addView(dialogCaption("Show"));
+        box.addView(chipRow(new String[]{"Differences", "Consultant in blue", "Off"}, showMode, v -> {
+            showMode = v;
+            applyOverlay();
+        }));
+        box.addView(dialogCaption("\uD83D\uDD34 only the contractor's   \uD83D\uDD35 only the consultant's   (the same: as drawn)"));
+        if (diff == null || diffPage != pageIndex) {
+            box.addView(dialogCaption("Tap \u201cCompare page " + (pageIndex + 1) + "\u201d. If the two don't sit on each other, "
+                    + "\u201cLine them up\u201d with two points (e.g. two grid crossings)."));
+        } else if (diff.areas.isEmpty()) {
+            box.addView(dialogCaption("No differences found on this page."));
+        } else {
+            box.addView(dialogCaption("AREAS THAT DIFFER (" + diff.areas.size() + ") \u2014 tap to go there"));
+            LinearLayout all = flowRow();
+            miniChip(all, "\u2601 Comment on all", Ui.ACCENT, v -> {
+                int mark = marks.undoMark();
+                for (Review.Area a : diff.areas) addComment(a.r, a.what() + " \u2014 check against the consultant's drawing");
+                marks.squash(mark);
+                Ui.toast(this, diff.areas.size() + " comments added");
+            });
+            box.addView(all);
+            int i = 0;
+            for (final Review.Area a : diff.areas) {
+                i++;
+                findingRow(box, i + ".  " + a.what(), a.r, a.what() + " \u2014 check against the consultant's drawing");
+            }
+        }
+        showToolPanel("compare", "Compare", box);
+    }
+
+    private void findingRow(LinearLayout box, String label, final RectF r, final String comment) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = Ui.label(this, label, 12, Ui.TEXT);
+        t.setPadding(0, Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6));
+        t.setOnClickListener(v -> page.showRect(r));
+        line.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView add = Ui.label(this, "\u2601 +", 13, Ui.ACCENT);
+        add.setTypeface(Typeface.DEFAULT_BOLD);
+        add.setGravity(Gravity.CENTER);
+        add.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6));
+        add.setBackground(Ui.round(0x33FFB020, Ui.dp(this, 10)));
+        add.setOnClickListener(v -> {
+            Marks.Stamp c = addComment(r, comment);
+            add.setText("\u2713 " + c.tag);
+            add.setEnabled(false);
+        });
+        line.addView(add);
+        box.addView(line);
+    }
+
+    private int nextComment() {
+        int max = 0;
+        for (int p = 0; p < Math.max(pageCount, 1); p++) {
+            for (Marks.Item it : marks.list(p)) {
+                if (!Review.isComment(it)) continue;
+                try {
+                    max = Math.max(max, Integer.parseInt(((Marks.Stamp) it).tag.substring(Review.TAG.length())));
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return max + 1;
+    }
+
+    private Marks.Stamp addComment(RectF r, String text) {
+        float min = Math.max(page.pageWidth(), page.pageHeight()) * 0.025f;
+        Marks.Stamp c = Review.cloud(r, text, nextComment(), min);
+        marks.add(pageIndex, c);
+        page.refresh();
+        marksChangedUi();
+        saveMarks();
+        return c;
+    }
+
+    // lining up: a point on the contractor's, the same on the blue one; twice
+    private final float[][] alignA = new float[2][], alignG = new float[2][];
+
+    private void startAlign() {
+        if (diff == null || diffPage != pageIndex) {
+            Ui.toast(this, "Compare the page first, then line them up");
+            return;
+        }
+        showMode = 1;
+        applyOverlay();
+        hideToolPanel();
+        alignStep(0);
+    }
+
+    private void alignStep(final int step) {
+        setTool(PageView.HAND);
+        String[] say = {"1 of 4: tap a point on the contractor's drawing (black), e.g. a grid crossing",
+                "2 of 4: now tap the SAME point on the blue drawing",
+                "3 of 4: tap a second point on the black drawing, far from the first",
+                "4 of 4: and the same point on the blue drawing"};
+        Ui.toast(this, say[step]);
+        page.pointPick = (px, py) -> {
+            float[] pt = {px, py};
+            if (step % 2 == 0) alignA[step / 2] = pt;
+            else alignG[step / 2] = pt;
+            if (step < 3) {
+                alignStep(step + 1);
+                return;
+            }
+            // the blue points back onto the consultant's page, then the fit that takes them onto the black
+            android.graphics.Matrix inv = new android.graphics.Matrix();
+            if (!refT.invert(inv)) return;
+            float[] b1 = alignG[0].clone(), b2 = alignG[1].clone();
+            inv.mapPoints(b1);
+            inv.mapPoints(b2);
+            android.graphics.Matrix m = Review.twoPoints(alignA[0], alignA[1], b1, b2);
+            if (m == null) {
+                Ui.toast(this, "The two points are too close together \u2014 try again");
+                return;
+            }
+            refT = m;
+            saveRef();
+            showMode = 0;
+            Ui.toast(this, "Lined up \u2014 comparing again");
+            runDiff();
+            comparePanel();
+        };
+    }
+
+    /** Sizes, capacities and tags that changed between the two. */
+    private void sizesPanel() {
+        LinearLayout box = panelBox();
+        if (cad != null || !loadRef()) {
+            box.addView(dialogCaption(cad != null ? "Works on PDF drawings." : "Pick the consultant's PDF first (Compare)."));
+            if (cad == null) panelRow(box, "\uD83D\uDCC4  Pick the consultant's PDF\u2026", Ui.ACCENT, v -> pickRef());
+            showToolPanel("sizes", "Sizes & tags", box);
+            return;
+        }
+        LinearLayout acts = flowRow();
+        miniChip(acts, "\u21BB Read both drawings", Ui.ACCENT, v -> runSizes());
+        box.addView(acts);
+        box.addView(dialogCaption("Reads the writing on both PDFs (made from CAD, not scanned) and lists every size, capacity and tag "
+                + "that changed, went or was added. Line the drawings up first (Compare) so the places match."));
+        if (sizeFound != null) {
+            if (sizeFound.isEmpty()) box.addView(dialogCaption("No differences in sizes, capacities or tags."));
+            else {
+                box.addView(dialogCaption("FOUND (" + sizeFound.size() + ") \u2014 tap to go there, \u2601+ to comment"));
+                for (Review.Finding f : sizeFound) findingRow(box, f.text, f.r, f.text);
+            }
+        }
+        showToolPanel("sizes", "Sizes & tags", box);
+    }
+
+    private void runSizes() {
+        if (reviewBusy) return;
+        reviewBusy = true;
+        busy.setVisibility(View.VISIBLE);
+        final int pg = pageIndex, rp = refPage;
+        final android.graphics.Matrix t = new android.graphics.Matrix(refT);
+        final float rad = Math.max(page.pageWidth(), page.pageHeight()) * 0.012f;
+        new Thread(() -> {
+            java.util.List<Review.Finding> out = null;
+            String err = null;
+            int nc = 0, nr = 0;
+            try {
+                java.util.List<Review.Tok> con = Review.words(this, conFile(), pg);
+                java.util.List<Review.Tok> ref = Review.words(this, refFile, rp);
+                nc = con.size();
+                nr = ref.size();
+                out = Review.compareText(con, ref, t, rad);
+            } catch (Throwable e) {
+                err = e.getMessage();
+            }
+            final java.util.List<Review.Finding> fo = out;
+            final String fe = err;
+            final boolean none = nc == 0 || nr == 0;
+            runOnUiThread(() -> {
+                reviewBusy = false;
+                busy.setVisibility(View.GONE);
+                if (fo == null) {
+                    Ui.toast(this, "Couldn't read the drawings: " + fe);
+                    return;
+                }
+                if (none) Ui.toast(this, "One of the PDFs has no text in it (scanned?) \u2014 sizes can't be read from a picture");
+                sizeFound = fo;
+                if ("sizes".equals(curPanel)) sizesPanel();
+            });
+        }, "sheet-sizes").start();
+    }
+
+    /** The contractor's capacities and drains against the loads of the Design rooms. */
+    private void checkPanel() {
+        LinearLayout box = panelBox();
+        java.util.List<Marks.Stamp> rooms = roomsOnPage();
+        if (rooms.isEmpty() || marks.scaleOf(pageIndex) <= 0) {
+            box.addView(dialogCaption("Checks the units and drains the contractor shows against the loads. It needs the scale "
+                    + "and the rooms on this drawing: open it in Design, set the scale and draw the rooms, then come back."));
+            panelRow(box, "\u25A6  Open in Design", Ui.ACCENT, v -> reopen(1));
+            showToolPanel("check", "Check", box);
+            return;
+        }
+        LinearLayout acts = flowRow();
+        miniChip(acts, "\u21BB Check " + rooms.size() + " rooms", Ui.ACCENT, v -> runCheck());
+        box.addView(acts);
+        box.addView(dialogCaption("Adds up the unit capacities written in each room (kW, BTU/h, TR, HP) against its load, "
+                + "and looks for drains under \u00D8100 in rooms with a WC. Needs a PDF made from CAD."));
+        if (checkFound != null) {
+            if (checkFound.isEmpty()) box.addView(dialogCaption("Every room checks out."));
+            else {
+                box.addView(dialogCaption("FOUND (" + checkFound.size() + ")"));
+                for (Review.Finding f : checkFound) findingRow(box, f.text, f.r, f.text);
+            }
+        }
+        showToolPanel("check", "Check", box);
+    }
+
+    private void runCheck() {
+        if (cad != null) {
+            Ui.toast(this, "Works on PDF drawings");
+            return;
+        }
+        if (reviewBusy) return;
+        reviewBusy = true;
+        busy.setVisibility(View.VISIBLE);
+        final int pg = pageIndex;
+        final java.util.List<Marks.Stamp> rooms = roomsOnPage();
+        final float mm = marks.scaleOf(pageIndex);
+        final boolean pub = Store.designPublic(this);
+        new Thread(() -> {
+            java.util.List<Review.Finding> out = null;
+            String err = null;
+            try {
+                out = Review.check(rooms, Review.words(this, conFile(), pg), mm, pub);
+            } catch (Throwable e) {
+                err = e.getMessage();
+            }
+            final java.util.List<Review.Finding> fo = out;
+            final String fe = err;
+            runOnUiThread(() -> {
+                reviewBusy = false;
+                busy.setVisibility(View.GONE);
+                if (fo == null) {
+                    Ui.toast(this, "Couldn't read the drawing: " + fe);
+                    return;
+                }
+                checkFound = fo;
+                if ("check".equals(curPanel)) checkPanel();
+            });
+        }, "sheet-check").start();
+    }
+
+    private java.util.List<Review.Entry> comments() {
+        java.util.ArrayList<Review.Entry> out = new java.util.ArrayList<>();
+        for (int p = 0; p < Math.max(pageCount, 1); p++) {
+            for (Marks.Item it : marks.list(p)) {
+                if (!Review.isComment(it)) continue;
+                Review.Entry e = new Review.Entry();
+                e.s = (Marks.Stamp) it;
+                e.page = p;
+                out.add(e);
+            }
+        }
+        java.util.Collections.sort(out, (a, b) -> Integer.compare(num(a.s.tag), num(b.s.tag)));
+        return out;
+    }
+
+    private static int num(String tag) {
+        try {
+            return Integer.parseInt(tag.substring(Review.TAG.length()));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** All the review comments, adding one, and the comment sheet. */
+    private void commentsPanel() {
+        LinearLayout box = panelBox();
+        LinearLayout acts = flowRow();
+        miniChip(acts, "\u2601 + Comment here", Ui.ACCENT, v -> {
+            setTool(PageView.HAND);
+            Ui.toast(this, "Tap the place on the drawing");
+            page.pointPick = (px, py) -> {
+                float s = Math.max(page.pageWidth(), page.pageHeight()) * 0.03f;
+                Marks.Stamp c = addComment(new RectF(px - s, py - s, px + s, py + s), "");
+                editPanel(c);
+            };
+        });
+        miniChip(acts, "\u2B07 PDF", Ui.ACCENT, v -> commentsSave(false));
+        miniChip(acts, "\u2B07 Excel", Ui.ACCENT, v -> commentsSave(true));
+        box.addView(acts);
+        java.util.List<Review.Entry> es = comments();
+        if (es.isEmpty()) {
+            box.addView(dialogCaption("No comments yet. Add them from Compare, Sizes and Check (\u2601+), or tap a place with \u201cComment here\u201d. "
+                    + "Each is a red cloud with a number; tap it to write or change its comment."));
+        } else {
+            box.addView(dialogCaption("COMMENTS (" + es.size() + ") \u2014 tap to go there and edit"));
+            for (final Review.Entry e : es) {
+                String t = e.s.tag + "  \u00B7  p." + (e.page + 1) + "\n" + (e.s.note == null || e.s.note.trim().isEmpty() ? "(no comment written yet)" : e.s.note);
+                TextView row = panelRow(box, t, Ui.TEXT, v -> {
+                    if (e.page != pageIndex) {
+                        Ui.toast(this, "It's on page " + (e.page + 1));
+                        return;
+                    }
+                    page.showRect(e.s.rect);
+                    editPanel(e.s);
+                });
+                row.setTextSize(12);
+                row.setTypeface(Typeface.DEFAULT);
+            }
+        }
+        box.addView(dialogCaption("The sheet has each comment with a picture of the place from the drawing and a space for the contractor's reply."));
+        showToolPanel("comments", "Comments", box);
+    }
+
+    private void commentsSave(boolean excel) {
+        String low = name.toLowerCase(Locale.ROOT);
+        String base = low.endsWith(".pdf") || low.endsWith(".dxf") ? name.substring(0, name.length() - 4) : name;
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(excel ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf");
+        i.putExtra(Intent.EXTRA_TITLE, base + " - comments" + (excel ? ".xlsx" : ".pdf"));
+        try {
+            startActivityForResult(i, excel ? REQ_RC_XLSX : REQ_RC_PDF);
+        } catch (Exception e) {
+            Ui.toast(this, "No file picker found on this device");
+        }
+    }
+
+    private void commentsWrite(Uri out, boolean excel) {
+        final java.util.List<Review.Entry> es = comments();
+        new Thread(() -> {
+            String msg;
+            try (java.io.OutputStream os = getContentResolver().openOutputStream(out)) {
+                java.io.File pdf = cad == null ? conFile() : null;
+                Review.writeSheet(os, es, name, pdf, excel);
+                msg = "Comment sheet saved (" + es.size() + ")";
+            } catch (Exception e) {
+                msg = "Couldn't save: " + e.getMessage();
+            }
+            final String m = msg;
+            runOnUiThread(() -> Ui.toast(this, m));
+        }, "sheet-comments").start();
     }
 }

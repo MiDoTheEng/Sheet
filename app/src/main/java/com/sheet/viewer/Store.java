@@ -227,6 +227,18 @@ final class Store {
         p(c).edit().putInt("home_mode", v).apply();
     }
 
+    /** Review: the consultant's drawing paired with this file, its page and how it's laid over. */
+    static String[] reviewRef(Context c, String fileKey) {
+        String u = p(c).getString("ref_" + fileKey, null);
+        if (u == null) return null;
+        return new String[]{u, String.valueOf(p(c).getInt("refp_" + fileKey, 0)), p(c).getString("refm_" + fileKey, "")};
+    }
+
+    static void setReviewRef(Context c, String fileKey, String uri, int page, String matrix) {
+        p(c).edit().putString("ref_" + fileKey, uri).putInt("refp_" + fileKey, page)
+                .putString("refm_" + fileKey, matrix == null ? "" : matrix).apply();
+    }
+
     static boolean ortho45(Context c) {
         return p(c).getBoolean("ortho45", false);
     }

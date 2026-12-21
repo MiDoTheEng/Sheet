@@ -297,6 +297,34 @@ final class PageView extends View {
 
     /** The next tap gives a point on the page (e.g. where a route starts) instead of its usual job. */
     PointPick pointPick;
+
+    /** Review: a picture laid over the page (the comparison), its pixels to page units; a place to flash. */
+    Bitmap overlay;
+    int overlayPage = -1;
+    final Matrix overlayM = new Matrix();
+    private final Paint overlayPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    RectF flash;
+
+    float pageWidth() {
+        return pageW;
+    }
+
+    float pageHeight() {
+        return pageH;
+    }
+
+    /** Zooms so this part of the page fills the screen, with some room around it. */
+    void showRect(RectF r) {
+        if (!hasPage || r == null) return;
+        int vw = getWidth(), vh = getHeight();
+        float w = Math.max(r.width(), 20), h = Math.max(r.height(), 20);
+        float s = Math.min(vw / (w * 2.2f), vh / (h * 2.2f));
+        scale = Math.max(fitScale, Math.min(maxScale(), s));
+        offX = vw / 2f - r.centerX() * scale;
+        offY = vh / 2f - r.centerY() * scale;
+        flash = new RectF(r);
+        viewChanged();
+    }
     int shapeColor = 0xFFE53935;
     float shapeLw;
     /** The shape being dragged out (screen pixels). */
@@ -555,6 +583,7 @@ final class PageView extends View {
         scroller.forceFinished(true);
         if (anim != null) anim.cancel();
         pageIndex = index;
+        flash = null;
         pageW = w;
         pageH = h;
         base = b;
@@ -726,6 +755,7 @@ final class PageView extends View {
         c.clipRect(offX, offY, offX + pageW * scale, offY + pageH * scale);
         c.translate(offX, offY);
         c.scale(scale, scale);
+        if (overlay != null && !overlay.isRecycled() && overlayPage == pageIndex) c.drawBitmap(overlay, overlayM, overlayPaint);
         if (items != null) {
             int num = marks.notesBefore(pageIndex);
             for (int i = 0, n = items.size(); i < n; i++) {
@@ -734,6 +764,14 @@ final class PageView extends View {
             }
         }
         if (cur != null) drawItem(c, cur, 0);
+        if (flash != null) {
+            Paint fp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fp.setStyle(Paint.Style.STROKE);
+            fp.setColor(0xFFFFB020);
+            fp.setStrokeWidth(Ui.dp(getContext(), 3) / scale);
+            fp.setPathEffect(new DashPathEffect(new float[]{Ui.dp(getContext(), 8) / scale, Ui.dp(getContext(), 5) / scale}, 0));
+            c.drawRect(flash, fp);
+        }
         if (draft != null) {
             Mep.drawRun(c, draft, 0);
             handle.setColor(draft.color());
@@ -1030,6 +1068,7 @@ final class PageView extends View {
                     cl.close();
                     ink.setStrokeJoin(Paint.Join.ROUND);
                     c.drawPath(cl, ink);
+                    if (Review.isComment(st)) Review.drawTag(c, st);
                 } else if (st.kind == Marks.Stamp.RECT) {
                     c.drawRect(st.rect.left + in, st.rect.top + in,
                             st.rect.right - in, st.rect.bottom - in, ink);

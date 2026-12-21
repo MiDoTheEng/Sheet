@@ -495,6 +495,12 @@ final class Exporter {
                             room(doc, cs, stp, marks.scaleOf(index), Store.designPublic(ctx));
                           } else if (stp.kind == Marks.Stamp.RECT || stp.kind == Marks.Stamp.OVAL) {
                             shape(cs, stp);
+                            if (Review.isComment(stp)) {
+                                float[] wh = new float[2];
+                                Bitmap tb = Review.tagBitmap(stp, wh);
+                                float th = wh[1] / 1.3f;
+                                image(doc, cs, tb, stp.rect.left + wh[0] / 2, stp.rect.top - th * 0.7f, 0, wh[0], wh[1]);
+                            }
                           } else {
                             Marks.Stamp st = stp;
                             PDImageXObject img;

@@ -11,7 +11,7 @@ import android.view.View;
 final class ToolButton extends View {
     static final int PAN = 0, PEN = 1, MARKER = 2, ERASER = 3, SIGN = 4, DATE = 5, STAMP = 6,
             UNDO = 7, REDO = 8, TEXT = 9, TICK = 10, BARPOS = 11, SHAPES = 12, MEP = 13, DIM = 14, SCALE = 15, SELECT = 16, POLY = 17,
-            ROOM = 18, LOADS = 19, ROUTE = 20;
+            ROOM = 18, LOADS = 19, ROUTE = 20, COMPARE = 21, CHANGES = 22, CHECK = 23, COMMENT = 24;
 
     private final int kind;
     private final String label;
@@ -123,6 +123,29 @@ final class ToolButton extends View {
                 break;
             case TICK:
                 p.moveTo(4, 13); p.lineTo(9.5f, 19); p.lineTo(20, 5.5f);
+                break;
+            case COMPARE:
+                // two sheets laid over each other
+                p.addRect(3, 3, 15, 15, Path.Direction.CW);
+                p.addRect(9, 9, 21, 21, Path.Direction.CW);
+                break;
+            case CHANGES:
+                // "A" becoming "B": two lines of writing and an arrow
+                p.moveTo(3, 7); p.lineTo(10, 7);
+                p.moveTo(14, 17); p.lineTo(21, 17);
+                p.moveTo(6, 11); p.lineTo(6, 14); p.lineTo(17, 14);
+                p.moveTo(15, 12); p.lineTo(17, 14); p.lineTo(15, 16);
+                break;
+            case CHECK:
+                // a clipboard with a tick
+                p.addRect(5, 4, 19, 21, Path.Direction.CW);
+                p.moveTo(9, 4); p.lineTo(9, 2.5f); p.lineTo(15, 2.5f); p.lineTo(15, 4);
+                p.moveTo(8, 13); p.lineTo(11, 16); p.lineTo(16, 10);
+                break;
+            case COMMENT:
+                // a speech bubble
+                p.addRoundRect(3, 4, 21, 16, 3, 3, Path.Direction.CW);
+                p.moveTo(8, 16); p.lineTo(7, 21); p.lineTo(12, 16);
                 break;
             case ROOM:
                 // a floor plan: outer walls, a partition with a door gap
