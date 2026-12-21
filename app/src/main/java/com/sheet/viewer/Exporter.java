@@ -143,12 +143,25 @@ final class Exporter {
                 for (int i = 2; i + 1 < e.length; i += 2) cs.lineTo(e[i], e[i + 1]);
                 cs.stroke();
             }
-            float[] ea = g.get(1), eb = g.get(2);
-            cs.moveTo(ea[0], ea[1]);
-            cs.lineTo(eb[0], eb[1]);
-            cs.moveTo(ea[ea.length - 2], ea[ea.length - 1]);
-            cs.lineTo(eb[eb.length - 2], eb[eb.length - 1]);
-            cs.stroke();
+            // end collars with clamp bands
+            for (float[] col : Mep.flexCollars(r)) {
+                cs.setNonStrokingColor(1f, 1f, 1f);
+                cs.moveTo(col[0], col[1]);
+                cs.lineTo(col[2], col[3]);
+                cs.lineTo(col[4], col[5]);
+                cs.lineTo(col[6], col[7]);
+                cs.closePath();
+                cs.fill();
+                rgb(cs, color, true);
+                cs.moveTo(col[0], col[1]);
+                cs.lineTo(col[2], col[3]);
+                cs.lineTo(col[4], col[5]);
+                cs.lineTo(col[6], col[7]);
+                cs.closePath();
+                cs.moveTo(col[8], col[9]);
+                cs.lineTo(col[10], col[11]);
+                cs.stroke();
+            }
             cs.setLineWidth(lw * 0.6f);
             for (int i = 3; i < g.size(); i++) {
                 float[] l = g.get(i);

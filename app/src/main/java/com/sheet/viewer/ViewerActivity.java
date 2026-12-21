@@ -762,9 +762,26 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private static boolean colorable(Marks.Item it) {
         if (it instanceof Marks.Stroke || it instanceof Marks.Dim) return true;
+        if (it instanceof Marks.Run || it instanceof Marks.Fit) return true; // pipes, ducts, fittings
         if (!(it instanceof Marks.Stamp)) return false;
         int k = ((Marks.Stamp) it).kind;
-        return k == Marks.Stamp.TEXT || k == Marks.Stamp.RECT || k == Marks.Stamp.OVAL;
+        return k == Marks.Stamp.TEXT || k == Marks.Stamp.RECT || k == Marks.Stamp.OVAL || k == Marks.Stamp.SYM;
+    }
+
+    private static int colorOf(Marks.Item it) {
+        if (it instanceof Marks.Stroke) return ((Marks.Stroke) it).color;
+        if (it instanceof Marks.Dim) return ((Marks.Dim) it).color;
+        if (it instanceof Marks.Run) return ((Marks.Run) it).color();
+        if (it instanceof Marks.Fit) return ((Marks.Fit) it).color();
+        return ((Marks.Stamp) it).color;
+    }
+
+    private static void setColor(Marks.Item it, int c) {
+        if (it instanceof Marks.Stroke) ((Marks.Stroke) it).color = c;
+        else if (it instanceof Marks.Dim) ((Marks.Dim) it).color = c;
+        else if (it instanceof Marks.Run) ((Marks.Run) it).col = c;
+        else if (it instanceof Marks.Fit) ((Marks.Fit) it).col = c;
+        else ((Marks.Stamp) it).color = c;
     }
 
     /** One of size / tag / note of an MEP item: 0 size, 1 tag, 2 note. */
@@ -1002,15 +1019,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 }
             }
             if (!colored.isEmpty()) {
-                int c0 = colored.get(0) instanceof Marks.Stroke ? ((Marks.Stroke) colored.get(0)).color
-                        : colored.get(0) instanceof Marks.Dim ? ((Marks.Dim) colored.get(0)).color
-                        : ((Marks.Stamp) colored.get(0)).color;
-                box.addView(colorRow(c0, c -> {
-                    for (Marks.Item it : colored) {
-                        if (it instanceof Marks.Stroke) ((Marks.Stroke) it).color = c;
-                        else if (it instanceof Marks.Dim) ((Marks.Dim) it).color = c;
-                        else ((Marks.Stamp) it).color = c;
-                    }
+                box.addView(colorRow(colorOf(colored.get(0)), c -> {
+                    for (Marks.Item it : colored) setColor(it, c);
                     pickedChanged();
                 }, false));
             }
@@ -2228,6 +2238,11 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     : f.type == Marks.Fit.TAKEOFF ? "Take-off"
                     : f.type == Marks.Fit.REDUCER ? "Reducer" : "Elbow " + f.deg + "\u00B0";
             box.addView(dialogCaption(f.describe()));
+            box.addView(dialogCaption("Colour"));
+            box.addView(colorRow(f.color(), c -> {
+                f.col = c;
+                changed(f);
+            }, false));
             box.addView(dialogCaption("Size"));
             liveField(box, f.size, "e.g. \u00D850", false, t -> {
                 f.size = t.trim();
@@ -2375,6 +2390,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         final HorizontalScrollView sizeChips = new HorizontalScrollView(this);
         sizeChips.setHorizontalScrollBarEnabled(false);
         final EditText[] sizeField = new EditText[1];
+        if (!isRun && s.kind == Marks.Stamp.SYM) {
+            box.addView(dialogCaption("Colour"));
+            box.addView(colorRow(s.color, c -> {
+                s.color = c;
+                changed(s);
+            }, false));
+        }
         if (!isRun && s.kind == Marks.Stamp.SYM && Mep.connectionsOf(s.sym).length > 1) {
             // what a drag from its edge draws
             final int[] opts = Mep.connectionsOf(s.sym);

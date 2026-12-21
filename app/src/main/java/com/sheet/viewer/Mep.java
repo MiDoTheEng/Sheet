@@ -1637,7 +1637,44 @@ final class Mep {
         out.add(outline);
         out.add(a);
         out.add(b);
-        out.addAll(ribs);
+        // no corrugations inside the end collars
+        float keep = r.w * 0.5f;
+        for (float[] rb : ribs) {
+            float mx = (rb[0] + rb[2]) / 2, my = (rb[1] + rb[3]) / 2;
+            if (Math.hypot(mx - c[0], my - c[1]) < keep) continue;
+            if (Math.hypot(mx - c[c.length - 2], my - c[c.length - 1]) < keep) continue;
+            out.add(rb);
+        }
+        return out;
+    }
+
+    /**
+     * The two end collars of a flexible duct: {4 corners..., clamp from, clamp to} each — a short
+     * straight sleeve a touch wider than the flexible, square to its end, where it joins the duct
+     * at one end and the diffuser's neck at the other.
+     */
+    static java.util.List<float[]> flexCollars(Marks.Run r) {
+        float[] c = flexCentre(r);
+        java.util.ArrayList<float[]> out = new java.util.ArrayList<>();
+        int m = c.length / 2;
+        if (m < 2) return out;
+        float len = r.w * 0.45f, half = r.w * 0.56f;
+        for (int e = 0; e < 2; e++) {
+            int i = e == 0 ? 0 : m - 1;
+            // inward along the curve: a few samples in, for a steady direction
+            int j = e == 0 ? Math.min(m - 1, 3) : Math.max(0, m - 4);
+            float ex = c[i * 2], ey = c[i * 2 + 1];
+            float dx = c[j * 2] - ex, dy = c[j * 2 + 1] - ey, dl = (float) Math.hypot(dx, dy);
+            if (dl == 0) continue;
+            dx /= dl;
+            dy /= dl;
+            float nx = -dy, ny = dx;
+            float fx = ex + dx * len, fy = ey + dy * len;
+            float kx = ex + dx * len * 0.62f, ky = ey + dy * len * 0.62f;
+            out.add(new float[]{ex + nx * half, ey + ny * half, fx + nx * half, fy + ny * half,
+                    fx - nx * half, fy - ny * half, ex - nx * half, ey - ny * half,
+                    kx + nx * half * 1.12f, ky + ny * half * 1.12f, kx - nx * half * 1.12f, ky - ny * half * 1.12f});
+        }
         return out;
     }
 
@@ -1665,10 +1702,25 @@ final class Mep {
             for (int i = 2; i + 1 < e.length; i += 2) side.lineTo(e[i], e[i + 1]);
             c.drawPath(side, p);
         }
-        // the ends, and the corrugation lines across
-        c.drawLine(g.get(1)[0], g.get(1)[1], g.get(2)[0], g.get(2)[1], p);
-        float[] ea = g.get(1), eb = g.get(2);
-        c.drawLine(ea[ea.length - 2], ea[ea.length - 1], eb[eb.length - 2], eb[eb.length - 1], p);
+        // a proper connection at both ends: a short rigid collar with its clamp band
+        Paint cf = new Paint(Paint.ANTI_ALIAS_FLAG);
+        cf.setColor(0xFFFFFFFF);
+        Paint ct = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ct.setColor((color & 0x00FFFFFF) | 0x55000000);
+        Paint cl = new Paint(p);
+        cl.setPathEffect(null);
+        for (float[] col : flexCollars(r)) {
+            Path cp = new Path();
+            cp.moveTo(col[0], col[1]);
+            cp.lineTo(col[2], col[3]);
+            cp.lineTo(col[4], col[5]);
+            cp.lineTo(col[6], col[7]);
+            cp.close();
+            c.drawPath(cp, cf);
+            c.drawPath(cp, ct);
+            c.drawPath(cp, cl);
+            c.drawLine(col[8], col[9], col[10], col[11], cl); // the clamp
+        }
         p.setStrokeWidth(lw * 0.6f);
         p.setColor((color & 0x00FFFFFF) | 0xAA000000);
         for (int i = 3; i < g.size(); i++) {

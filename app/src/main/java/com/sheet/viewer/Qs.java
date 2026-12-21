@@ -64,6 +64,7 @@ final class Qs {
                 boolean duct = r.kind == Marks.Run.DUCT;
                 String sys = duct ? Mep.DUCT_NAMES[r.clampSys()] : Mep.PIPE_NAMES[r.clampSys()];
                 Row q = row(m, r.flex ? gF : duct ? gD : gP, sys, size, true);
+                if (r.flex) row(m, gFit, "Flexible duct collar & clamp \u2013 " + sys, size, false).count += 2;
                 q.count++;
                 q.length += r.flex ? flexLength(r) : r.lengthPage();
                 // corners inside one pipe / duct are elbows too
