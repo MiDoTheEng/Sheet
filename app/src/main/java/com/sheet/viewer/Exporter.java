@@ -454,7 +454,9 @@ final class Exporter {
                     for (Marks.Item it : items) {
                         int n = Marks.hasNote(it) ? ++num : 0;
                         if (it instanceof Marks.Stroke) {
+                            if (((Marks.Stroke) it).wall) cs.setLineCapStyle(2);
                             stroke(cs, (Marks.Stroke) it);
+                            if (((Marks.Stroke) it).wall) cs.setLineCapStyle(1);
                         } else if (it instanceof Marks.Dim) {
                             dim(doc, cs, (Marks.Dim) it, dimLabel(ctx, marks, index, (Marks.Dim) it));
                         } else if (it instanceof Marks.Fit) {
@@ -577,7 +579,13 @@ final class Exporter {
         gs.setNonStrokingAlphaConstant(0.12f);
         cs.setGraphicsStateParameters(gs);
         rgb(cs, col, false);
-        cs.addRect(s.rect.left, s.rect.top, s.rect.width(), s.rect.height());
+        float[] ol = Design.outline(s);
+        if (ol == null) cs.addRect(s.rect.left, s.rect.top, s.rect.width(), s.rect.height());
+        else {
+            cs.moveTo(ol[0], ol[1]);
+            for (int i = 2; i + 1 < ol.length; i += 2) cs.lineTo(ol[i], ol[i + 1]);
+            cs.closePath();
+        }
         cs.fill();
         cs.restoreGraphicsState();
         cs.saveGraphicsState();
@@ -585,11 +593,17 @@ final class Exporter {
         rgb(cs, col, true);
         cs.setLineWidth(ew);
         cs.setLineDashPattern(new float[]{ew * 6, ew * 3}, 0);
-        cs.addRect(s.rect.left + ew / 2, s.rect.top + ew / 2, s.rect.width() - ew, s.rect.height() - ew);
+        if (ol == null) cs.addRect(s.rect.left + ew / 2, s.rect.top + ew / 2, s.rect.width() - ew, s.rect.height() - ew);
+        else {
+            cs.moveTo(ol[0], ol[1]);
+            for (int i = 2; i + 1 < ol.length; i += 2) cs.lineTo(ol[i], ol[i + 1]);
+            cs.closePath();
+        }
         cs.stroke();
         cs.restoreGraphicsState();
         float[] sz = new float[2];
-        image(doc, cs, Design.labelBitmap(s, mm, pub, sz), s.rect.centerX(), s.rect.centerY(), 0, sz[0], sz[1]);
+        float[] ce = Design.centre(s);
+        image(doc, cs, Design.labelBitmap(s, mm, pub, sz), ce[0], ce[1], 0, sz[0], sz[1]);
     }
 
     private static void shape(PDPageContentStream cs, Marks.Stamp s) throws Exception {

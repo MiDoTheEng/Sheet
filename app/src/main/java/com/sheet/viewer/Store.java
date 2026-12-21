@@ -201,6 +201,31 @@ final class Store {
         p(c).edit().putBoolean("design_pub", v).apply();
     }
 
+    /** Design: wall thickness (mm) for the Walls tool; rooms by tapping inside walls (true) or dragging; spaces bounded by the drawing's lines too. */
+    static int wallMm(Context c) {
+        return p(c).getInt("wall_mm", 200);
+    }
+
+    static void setWallMm(Context c, int v) {
+        p(c).edit().putInt("wall_mm", v).apply();
+    }
+
+    static boolean roomTap(Context c) {
+        return p(c).getBoolean("room_tap", true);
+    }
+
+    static void setRoomTap(Context c, boolean v) {
+        p(c).edit().putBoolean("room_tap", v).apply();
+    }
+
+    static boolean spaceLines(Context c) {
+        return p(c).getBoolean("space_lines", false);
+    }
+
+    static void setSpaceLines(Context c, boolean v) {
+        p(c).edit().putBoolean("space_lines", v).apply();
+    }
+
     static int roomType(Context c) {
         return p(c).getInt("room_type", 0);
     }

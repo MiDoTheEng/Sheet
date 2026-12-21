@@ -27,6 +27,8 @@ final class Marks {
         boolean hi;
         /** A polyline: straight lines between its points (not a smoothed freehand curve). */
         boolean straight;
+        /** A wall (Design): spaces are found inside walls. */
+        boolean wall;
         float[] pts = new float[64];
         int n; // number of floats used in pts
         final RectF box = new RectF();
@@ -373,6 +375,12 @@ final class Marks {
         int face = -1;
         float extW, glass;
         boolean roof;
+        /**
+         * A room of any shape: its outline as x, y pairs from 0 to 1 across its rect (so moving and
+         * stretching the rect carries it), and where its label sits (same 0..1). null = the rect itself.
+         */
+        float[] poly;
+        float pcx = Float.NaN, pcy = Float.NaN;
         /** For SYM: which fixture or piece of equipment (see Mep), and what is written on it. */
         int sym;
         String tag = "", size = "", note = "";
@@ -833,6 +841,7 @@ final class Marks {
                     o.put("w", s.width);
                     o.put("hi", s.hi);
                     if (s.straight) o.put("st", true);
+                    if (s.wall) o.put("wl", true);
                     JSONArray p = new JSONArray();
                     for (int j = 0; j < s.n; j++) p.put(Math.round(s.pts[j] * 100f) / 100.0);
                     o.put("p", p);
@@ -905,6 +914,13 @@ final class Marks {
                         o.put("ew", s.extW);
                         o.put("gl", s.glass);
                         o.put("rf", s.roof);
+                        if (s.poly != null) {
+                            JSONArray pg = new JSONArray();
+                            for (float v : s.poly) pg.put((double) v);
+                            o.put("pg", pg);
+                            o.put("pcx", (double) s.pcx);
+                            o.put("pcy", (double) s.pcy);
+                        }
                         if (s.fix != null) {
                             JSONArray fx = new JSONArray();
                             for (int v : s.fix) fx.put(v);
@@ -977,6 +993,7 @@ final class Marks {
                     s.width = (float) o.getDouble("w");
                     s.hi = o.optBoolean("hi", false);
                     s.straight = o.optBoolean("st", false);
+                    s.wall = o.optBoolean("wl", false);
                     JSONArray p = o.getJSONArray("p");
                     for (int q = 0; q + 1 < p.length(); q += 2) {
                         s.add((float) p.getDouble(q), (float) p.getDouble(q + 1));
@@ -1047,6 +1064,13 @@ final class Marks {
                         s.extW = (float) o.optDouble("ew", 0);
                         s.glass = (float) o.optDouble("gl", 0);
                         s.roof = o.optBoolean("rf", false);
+                        JSONArray pg = o.optJSONArray("pg");
+                        if (pg != null && pg.length() >= 6) {
+                            s.poly = new float[pg.length()];
+                            for (int q = 0; q < s.poly.length; q++) s.poly[q] = (float) pg.optDouble(q);
+                            s.pcx = (float) o.optDouble("pcx", 0.5);
+                            s.pcy = (float) o.optDouble("pcy", 0.5);
+                        }
                         JSONArray fx = o.optJSONArray("fx");
                         if (fx != null) {
                             s.fix = new int[Design.FIX.length];

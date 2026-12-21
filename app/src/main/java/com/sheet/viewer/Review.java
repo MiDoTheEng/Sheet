@@ -432,7 +432,7 @@ final class Review {
             if (r.cooled && r.kw() > 0) {
                 float got = 0;
                 for (Tok t : con) {
-                    if (t.cls == T_CAP && s.rect.contains(t.r.centerX(), t.r.centerY())) got += kw(t.n);
+                    if (t.cls == T_CAP && Design.contains(s, t.r.centerX(), t.r.centerY())) got += kw(t.n);
                 }
                 if (got <= 0) {
                     out.add(new Finding(name + ": needs " + Design.f1(r.kw()) + " kW, no unit capacity written in the room", s.rect, 2));
@@ -446,7 +446,7 @@ final class Review {
             }
             if (r.hasWc) {
                 for (Tok t : con) {
-                    if (t.cls != T_SIZE || !s.rect.contains(t.r.centerX(), t.r.centerY())) continue;
+                    if (t.cls != T_SIZE || !Design.contains(s, t.r.centerX(), t.r.centerY())) continue;
                     int d = dia(t.n);
                     if (d > 0 && d < 100 && d >= 65) {
                         out.add(new Finding(name + ": " + t.s + " in a room with a WC \u2014 the WC drain needs \u00D8100 (check which pipe it is)", t.r, 2));

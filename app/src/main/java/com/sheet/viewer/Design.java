@@ -116,7 +116,7 @@ final class Design {
         R r = new R();
         int t = clampType(s.sym);
         r.scaled = mm > 0;
-        if (r.scaled) r.area = Math.abs(s.rect.width() * s.rect.height()) * mm * mm / 1e6f;
+        if (r.scaled) r.area = areaU(s) * mm * mm / 1e6f;
         r.vol = r.area * s.rh;
         if (s.ppl >= 0) r.people = s.ppl;
         else if (t == 0) r.people = 2;
@@ -329,6 +329,78 @@ final class Design {
         return l.toArray(new String[0]);
     }
 
+    // ---- a room's shape ----
+
+    /** Its outline on the page (x, y pairs), or null for a plain rectangle. */
+    static float[] outline(Marks.Stamp s) {
+        if (s.poly == null) return null;
+        float[] p = new float[s.poly.length];
+        for (int i = 0; i + 1 < p.length; i += 2) {
+            p[i] = s.rect.left + s.poly[i] * s.rect.width();
+            p[i + 1] = s.rect.top + s.poly[i + 1] * s.rect.height();
+        }
+        return p;
+    }
+
+    /** Floor area in page units squared. */
+    static float areaU(Marks.Stamp s) {
+        float[] p = outline(s);
+        if (p == null) return Math.abs(s.rect.width() * s.rect.height());
+        double a = 0;
+        for (int i = 0, n = p.length; i < n; i += 2) {
+            int j = (i + 2) % n;
+            a += p[i] * p[j + 1] - p[j] * p[i + 1];
+        }
+        return (float) Math.abs(a / 2);
+    }
+
+    /** Where its label goes (inside it, even when it is L-shaped). */
+    static float[] centre(Marks.Stamp s) {
+        if (s.poly != null && !Float.isNaN(s.pcx)) {
+            return new float[]{s.rect.left + s.pcx * s.rect.width(), s.rect.top + s.pcy * s.rect.height()};
+        }
+        return new float[]{s.rect.centerX(), s.rect.centerY()};
+    }
+
+    static boolean contains(Marks.Stamp s, float x, float y) {
+        float[] p = outline(s);
+        if (p == null) return s.rect.contains(x, y);
+        boolean in = false;
+        for (int i = 0, n = p.length, j = n - 2; i < n; j = i, i += 2) {
+            if ((p[i + 1] > y) != (p[j + 1] > y) && x < (p[j] - p[i]) * (y - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) in = !in;
+        }
+        return in;
+    }
+
+    static android.graphics.Path path(Marks.Stamp s) {
+        android.graphics.Path pa = new android.graphics.Path();
+        float[] p = outline(s);
+        if (p == null) {
+            pa.addRect(s.rect, android.graphics.Path.Direction.CW);
+            return pa;
+        }
+        pa.moveTo(p[0], p[1]);
+        for (int i = 2; i + 1 < p.length; i += 2) pa.lineTo(p[i], p[i + 1]);
+        pa.close();
+        return pa;
+    }
+
+    /** A spot inside the room, toward its top (fy 0.22) or bottom (0.78), for a unit or diffuser. */
+    static float[] spot(Marks.Stamp s, float fy) {
+        float[] c = centre(s);
+        float x = c[0], y = s.rect.top + s.rect.height() * fy;
+        if (contains(s, x, y)) return new float[]{x, y};
+        float y2 = c[1] + (fy < 0.5f ? -1 : 1) * s.th * 3;
+        if (contains(s, x, y2)) return new float[]{x, y2};
+        return c;
+    }
+
+    private static float segDist(float px, float py, float ax, float ay, float bx, float by) {
+        float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+        float t = l2 == 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+        return (float) Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+    }
+
     // ---- drawing a room ----
 
     private static final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -348,14 +420,24 @@ final class Design {
         int col = color(s);
         fill.setStyle(Paint.Style.FILL);
         fill.setColor((col & 0x00FFFFFF) | 0x1F000000);
-        c.drawRect(s.rect, fill);
+        android.graphics.Path pa = path(s);
+        c.drawPath(pa, fill);
         edge.setStyle(Paint.Style.STROKE);
         edge.setColor(col);
         float ew = edgeWidth(s);
         edge.setStrokeWidth(ew);
         edge.setPathEffect(new DashPathEffect(new float[]{ew * 6, ew * 3}, 0));
-        c.drawRect(s.rect.left + ew / 2, s.rect.top + ew / 2, s.rect.right - ew / 2, s.rect.bottom - ew / 2, edge);
-        drawLabel(c, s, labelLines(s, mm, pub), s.rect.centerX(), s.rect.centerY(), col);
+        if (s.poly == null) {
+            c.drawRect(s.rect.left + ew / 2, s.rect.top + ew / 2, s.rect.right - ew / 2, s.rect.bottom - ew / 2, edge);
+        } else {
+            c.save();
+            c.clipPath(pa);
+            edge.setStrokeWidth(ew * 2); // half of it inside the room
+            c.drawPath(pa, edge);
+            c.restore();
+        }
+        float[] ce = centre(s);
+        drawLabel(c, s, labelLines(s, mm, pub), ce[0], ce[1], col);
     }
 
     /** Text height used for a room's label, fitted inside it. */
@@ -365,8 +447,15 @@ final class Design {
         txt.setTextSize(100);
         float wMax = 0;
         for (String l : lines) wMax = Math.max(wMax, txt.measureText(l));
-        float fitW = s.rect.width() * 0.9f / (wMax / 100f);
-        float fitH = s.rect.height() * 0.85f / (lines.length * 1.25f);
+        float bw = s.rect.width(), bh = s.rect.height();
+        if (s.poly != null) {
+            // an L or T: the label sits in one arm, so fit it to a square of the room's area
+            float side = (float) Math.sqrt(areaU(s));
+            bw = Math.min(bw, side);
+            bh = Math.min(bh, side);
+        }
+        float fitW = bw * 0.9f / (wMax / 100f);
+        float fitH = bh * 0.85f / (lines.length * 1.25f);
         return Math.max(0.5f, Math.min(th, Math.min(fitW, fitH)));
     }
 
@@ -413,12 +502,25 @@ final class Design {
     static boolean grab(Marks.Stamp s, float px, float py, float tol, boolean whole) {
         android.graphics.RectF r = s.rect;
         if (px < r.left - tol || px > r.right + tol || py < r.top - tol || py > r.bottom + tol) return false;
-        if (whole) return true;
-        boolean nearEdge = px < r.left + tol || px > r.right - tol || py < r.top + tol || py > r.bottom - tol;
-        if (nearEdge) return true;
+        float[] p = outline(s);
+        if (p != null) {
+            boolean near = false;
+            for (int i = 0, n = p.length; i < n; i += 2) {
+                int j = (i + 2) % n;
+                if (segDist(px, py, p[i], p[i + 1], p[j], p[j + 1]) < tol) near = true;
+            }
+            if (near) return true;
+            if (!contains(s, px, py)) return false;
+            if (whole) return true;
+        } else {
+            if (whole) return true;
+            boolean nearEdge = px < r.left + tol || px > r.right - tol || py < r.top + tol || py > r.bottom - tol;
+            if (nearEdge) return true;
+        }
         String[] lines = {typeName(s.sym), "000.0 m\u00B2", "00.0 kW"};
         float th = labelSize(s, lines);
-        return Math.abs(px - r.centerX()) < Math.max(th * 4, tol) && Math.abs(py - r.centerY()) < Math.max(th * 2.2f, tol);
+        float[] ce = centre(s);
+        return Math.abs(px - ce[0]) < Math.max(th * 4, tol) && Math.abs(py - ce[1]) < Math.max(th * 2.2f, tol);
     }
 
     // ---- the schedule (PDF / Excel) ----

@@ -69,7 +69,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         autoDimBtn.setTextColor(on ? 0xFF15161A : Ui.DIM);
         autoDimBtn.setBackground(on ? Ui.round(Ui.ACCENT, Ui.dp(this, 10)) : null);
     }
-    private ToolButton bSelect, bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim, bScale, bRooms;
+    private ToolButton bSelect, bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim, bScale, bRooms, bWalls;
     /** Opened for Design (rooms, loads, routes) rather than markup. */
     private boolean design;
     /** 0 draw, 1 design, 2 review. */
@@ -275,6 +275,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }
         if (design) {
             mk = new LinearLayout(this);
+            bWalls = tool(bar, ToolButton.WALL, "Walls", v -> {
+                if ("walls".equals(curPanel)) hideToolPanel();
+                else wallsPanel();
+            });
             bRooms = tool(bar, ToolButton.ROOM, "Rooms", v -> {
                 if ("rooms".equals(curPanel)) hideToolPanel();
                 else roomsPanel();
@@ -396,7 +400,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         bEraser.setOn(t == PageView.ERASER);
         if (bDim != null) bDim.setOn(t == PageView.DIM);
         if (bScale != null) bScale.setOn(t == PageView.CAL);
-        if (bRooms != null) bRooms.setOn(t == PageView.SHAPE && page.shapeKind == 6);
+        if (bRooms != null) bRooms.setOn((t == PageView.SHAPE && page.shapeKind == 6) || t == PageView.SPACE);
+        if (bWalls != null) bWalls.setOn(t == PageView.WALL);
         if (t != PageView.HAND) page.pointPick = null;
     }
 
@@ -1609,7 +1614,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         if (toolPanel == null) return;
         if ("poly".equals(curPanel)) leavePoly();
         if ("edit".equals(curPanel) || "select".equals(curPanel)) flushEditRun();
-        if (("shape".equals(curPanel) || "rooms".equals(curPanel)) && page.tool == PageView.SHAPE) {
+        if ((("shape".equals(curPanel) || "rooms".equals(curPanel)) && page.tool == PageView.SHAPE)
+                || ("rooms".equals(curPanel) && page.tool == PageView.SPACE)
+                || ("walls".equals(curPanel) && page.tool == PageView.WALL)) {
             curPanel = null;
             setTool(PageView.HAND);
         }
@@ -3444,7 +3451,19 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             box.addView(w);
             panelRow(box, "\u21D4  Set the scale", Ui.ACCENT, v -> scalePanel());
         }
-        box.addView(dialogCaption("Room type, then drag across the room on the plan (wall to wall). Tap a room's name to edit it."));
+        final boolean tap = Store.roomTap(this);
+        box.addView(chipRow(new String[]{"Tap inside walls", "Drag a rectangle"}, tap ? 0 : 1, v -> {
+            Store.setRoomTap(this, v == 0);
+            roomsPanel();
+        }));
+        if (tap) {
+            box.addView(dialogCaption("Room type, then tap inside the room: its walls make its shape (any shape). Draw walls first with Walls"
+                    + " \u2014 or let the drawing's own lines bound it:"));
+            box.addView(chipRow(new String[]{"Bounded by my walls", "Walls + the drawing's lines"}, Store.spaceLines(this) ? 1 : 0,
+                    v -> Store.setSpaceLines(this, v == 1)));
+        } else {
+            box.addView(dialogCaption("Room type, then drag across the room on the plan (wall to wall). Tap a room's name to edit it."));
+        }
         page.roomType = Design.clampType(Store.roomType(this));
         box.addView(chipRow(Design.TYPES, page.roomType, v -> {
             page.roomType = v;
@@ -3464,7 +3483,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             }
         }
         page.shapeKind = 6;
-        setTool(PageView.SHAPE);
+        setTool(tap ? PageView.SPACE : PageView.SHAPE);
         showToolPanel("rooms", "Rooms", box);
     }
 
@@ -3806,7 +3825,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             if (!(it instanceof Marks.Stamp)) continue;
             Marks.Stamp u = (Marks.Stamp) it;
             if (u.kind == Marks.Stamp.SYM && (u.sym == 8 || u.sym == 32 || u.sym == 33)
-                    && room.rect.contains(u.rect.centerX(), u.rect.centerY())) return u;
+                    && Design.contains(room, u.rect.centerX(), u.rect.centerY())) return u;
         }
         return null;
     }
@@ -3818,7 +3837,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             Marks.Stamp u = (Marks.Stamp) it;
             if (u.kind != Marks.Stamp.SYM) continue;
             if (u.sym != 6 && u.sym != 7 && (u.sym < 26 || u.sym > 29)) continue;
-            if (room.rect.contains(u.rect.centerX(), u.rect.centerY())) return u;
+            if (Design.contains(room, u.rect.centerX(), u.rect.centerY())) return u;
         }
         return null;
     }
@@ -3854,7 +3873,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     dfz.th = Ui.dp(this, 11) / page.viewScale();
                     float w = mm > 0 ? 600 / mm : Math.min(r.rect.width(), r.rect.height()) * 0.2f;
                     w = Math.min(w, Math.min(r.rect.width(), r.rect.height()) * 0.4f);
-                    float cx = r.rect.centerX(), cy = r.rect.top + r.rect.height() * 0.78f;
+                    float[] sp = Design.spot(r, 0.78f);
+                    float cx = sp[0], cy = sp[1];
                     dfz.rect.set(cx - w / 2, cy - w / 2, cx + w / 2, cy + w / 2);
                     dfz.size = Design.f0(c.sa) + " L/s";
                     marks.add(pageIndex, dfz);
@@ -3879,7 +3899,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                             : Math.min(r.rect.width(), r.rect.height()) * 0.3f;
                     w = Math.min(w, r.rect.width() * 0.6f);
                     float h = w / aspect;
-                    float cx = r.rect.centerX(), cy = r.rect.top + r.rect.height() * 0.22f;
+                    float[] sp = Design.spot(r, 0.22f);
+                    float cx = sp[0], cy = sp[1];
                     u.rect.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
                     u.tag = "IU-" + (++n);
                     u.size = (c.units > 1 ? c.units + "\u00D7" : "") + Design.f1(c.unitKw) + " kW";
@@ -3892,7 +3913,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             } else {
                 float load = k == 2 ? c.wsfu : c.dfu;
                 if (load <= 0) continue;
-                float cx = r.rect.centerX(), cy = r.rect.top + r.rect.height() * 0.22f;
+                float[] sp = Design.spot(r, 0.22f);
+                float cx = sp[0], cy = sp[1];
                 tg.add(new RectF(cx, cy, cx, cy));
                 ld.add(load);
                 bs.add(k == 2 ? c.cw : c.dr);
@@ -4534,5 +4556,133 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         } catch (Exception e) {
             Ui.toast(this, "Couldn't send to Calculations: " + e.getMessage());
         }
+    }
+
+    // ---- Design: walls and spaces of any shape ----
+
+    private static final int[] WALL_MM = {100, 150, 200, 250, 300};
+
+    private void applyWallW() {
+        float mm = marks.scaleOf(pageIndex);
+        int t = Store.wallMm(this);
+        page.wallW = mm > 0 ? t / mm : Ui.dp(this, 5) / page.viewScale();
+    }
+
+    private void wallsPanel() {
+        LinearLayout box = panelBox();
+        if (marks.scaleOf(pageIndex) <= 0) {
+            TextView w = Ui.label(this, "Set the scale first, so walls get their real thickness and length.", 12, 0xFFE57373);
+            w.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
+            box.addView(w);
+            panelRow(box, "\u21D4  Set the scale", Ui.ACCENT, v -> scalePanel());
+        }
+        box.addView(dialogCaption("Drag along each wall, end to end. Ends snap to other walls, so the walls close the rooms; "
+                + "Ortho keeps them straight. Close door openings too \u2014 a room is what the walls enclose."));
+        box.addView(dialogCaption("Thickness"));
+        int cur = Store.wallMm(this), sel = 2;
+        String[] names = new String[WALL_MM.length];
+        for (int i = 0; i < WALL_MM.length; i++) {
+            names[i] = WALL_MM[i] + " mm";
+            if (WALL_MM[i] == cur) sel = i;
+        }
+        box.addView(chipRow(names, sel, v -> {
+            Store.setWallMm(this, WALL_MM[v]);
+            applyWallW();
+        }));
+        box.addView(dialogCaption("Then Rooms \u2192 \u201cTap inside walls\u201d and tap in each room. Erase a wall with Undo, or Select it and Delete."));
+        applyWallW();
+        setTool(PageView.WALL);
+        showToolPanel("walls", "Walls", box);
+    }
+
+    private boolean spaceBusy;
+
+    @Override
+    public void onSpaceTap(final float px, final float py) {
+        // on a room already made: open it
+        for (Marks.Item it : marks.list(pageIndex)) {
+            if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM && Design.contains((Marks.Stamp) it, px, py)) {
+                editPanel(it);
+                return;
+            }
+        }
+        if (spaceBusy) return;
+        final java.util.ArrayList<Marks.Stroke> walls = new java.util.ArrayList<>();
+        for (Marks.Item it : marks.list(pageIndex)) {
+            if (it instanceof Marks.Stroke && ((Marks.Stroke) it).wall) walls.add((Marks.Stroke) it);
+        }
+        final boolean useLines = Store.spaceLines(this) && cad == null;
+        if (walls.isEmpty() && !useLines) {
+            Ui.toast(this, "Draw the walls first (Walls), or choose \u201cWalls + the drawing's lines\u201d");
+            return;
+        }
+        spaceBusy = true;
+        busy.setVisibility(View.VISIBLE);
+        final float pw = page.pageWidth(), ph = page.pageHeight();
+        final float mm = marks.scaleOf(pageIndex);
+        final int pg = pageIndex;
+        new Thread(() -> {
+            Spaces.Found f;
+            try {
+                float k = 2400f / Math.max(pw, ph);
+                Bitmap drawing = null;
+                if (useLines) {
+                    android.graphics.Matrix m = new android.graphics.Matrix();
+                    m.setScale(k, k);
+                    drawing = Review.render(conFile(), pg, Math.max(8, Math.round(pw * k)), Math.max(8, Math.round(ph * k)), m);
+                }
+                float gap = mm > 0 ? 500f / mm : 6f / k;
+                f = Spaces.find(walls, drawing, pw, ph, k, px, py, gap);
+                if (drawing != null) drawing.recycle();
+            } catch (Throwable e) {
+                f = new Spaces.Found();
+                f.err = "Couldn't find the space: " + e.getMessage();
+            }
+            final Spaces.Found ff = f;
+            runOnUiThread(() -> {
+                spaceBusy = false;
+                busy.setVisibility(View.GONE);
+                if (ff.err != null) {
+                    Ui.toast(this, ff.err);
+                    return;
+                }
+                if (pg != pageIndex) return;
+                addSpace(ff);
+            });
+        }, "sheet-space").start();
+    }
+
+    private void addSpace(Spaces.Found f) {
+        float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
+        for (int i = 0; i + 1 < f.poly.length; i += 2) {
+            x0 = Math.min(x0, f.poly[i]);
+            x1 = Math.max(x1, f.poly[i]);
+            y0 = Math.min(y0, f.poly[i + 1]);
+            y1 = Math.max(y1, f.poly[i + 1]);
+        }
+        float w = Math.max(x1 - x0, 1e-3f), h = Math.max(y1 - y0, 1e-3f);
+        Marks.Stamp s = new Marks.Stamp();
+        s.kind = Marks.Stamp.ROOM;
+        s.sym = Design.clampType(page.roomType);
+        int same = 0;
+        for (Marks.Item it : marks.list(pageIndex)) {
+            if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM && ((Marks.Stamp) it).sym == s.sym) same++;
+        }
+        s.text = Design.typeName(s.sym) + " " + (same + 1);
+        s.color = Design.TYPE_COLOR[s.sym];
+        s.th = Ui.dp(this, 13) / page.viewScale();
+        s.rect.set(x0, y0, x1, y1);
+        s.poly = new float[f.poly.length];
+        for (int i = 0; i + 1 < f.poly.length; i += 2) {
+            s.poly[i] = (f.poly[i] - x0) / w;
+            s.poly[i + 1] = (f.poly[i + 1] - y0) / h;
+        }
+        s.pcx = (f.lx - x0) / w;
+        s.pcy = (f.ly - y0) / h;
+        marks.add(pageIndex, s);
+        page.refresh();
+        marksChangedUi();
+        saveMarks();
+        editPanel(s);
     }
 }

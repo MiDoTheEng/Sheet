@@ -30,6 +30,9 @@ final class PageView extends View {
     interface Host {
         void onViewChanged();
 
+        /** Design: a tap inside walls with the Rooms tool (page units). */
+        void onSpaceTap(float px, float py);
+
         void onPageFling(int dir);
 
         void onMarksChanged();
@@ -83,12 +86,12 @@ final class PageView extends View {
         float scale, offX, offY, pageW, pageH, baseScale;
     }
 
-    static final int HAND = 0, PEN = 1, HI = 2, ERASER = 3, RUN = 4, SYMBOL = 5, DIM = 6, CAL = 7, SELECT = 8, SHAPE = 9, POLY = 10;
+    static final int HAND = 0, PEN = 1, HI = 2, ERASER = 3, RUN = 4, SYMBOL = 5, DIM = 6, CAL = 7, SELECT = 8, SHAPE = 9, POLY = 10, WALL = 11, SPACE = 12;
 
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
             G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13,
-            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18, G_POLY = 19, G_RUN_PLUS = 20, G_TIP = 21, G_FIT_BRANCH = 22;
+            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18, G_POLY = 19, G_RUN_PLUS = 20, G_TIP = 21, G_FIT_BRANCH = 22, G_WALL = 23;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -287,6 +290,8 @@ final class PageView extends View {
 
     /** Shape tool: 0 rectangle, 1 square, 2 oval, 3 circle; its colour and line width (page units, 0 = auto). */
     int shapeKind;
+    /** Design: wall thickness (page units) for the Walls tool. */
+    float wallW;
     /** Design mode: rooms are picked anywhere inside; the type new rooms get; public building. */
     boolean design, designPublic;
     int roomType;
@@ -516,7 +521,11 @@ final class PageView extends View {
                     invalidate();
                     return true;
                 }
-                if (tool == RUN || tool == SYMBOL || tool == DIM || tool == CAL) return true;
+                if (tool == SPACE) {
+                    if (host != null) host.onSpaceTap((e.getX() - offX) / scale, (e.getY() - offY) / scale);
+                    return true;
+                }
+                if (tool == RUN || tool == SYMBOL || tool == DIM || tool == CAL || tool == WALL) return true;
                 if (tool == SELECT) {
                     // a finger tap (pen in use): add / take off the item under it
                     Marks.Item it = itemAt(e.getX(), e.getY());
@@ -807,6 +816,23 @@ final class PageView extends View {
                 Mep.drawDim(c, pv, tool == CAL ? "known length" : !pv.text.isEmpty() ? pv.text
                         : (host != null ? host.dimText(pv) : ""), true);
                 c.restore();
+            } else if (tool == WALL) {
+                ink.setXfermode(null);
+                ink.setColor(0xB037474F);
+                ink.setStrokeWidth(Math.max(wallW * scale, Ui.dp(getContext(), 2)));
+                Paint.Cap cap = ink.getStrokeCap();
+                ink.setStrokeCap(Paint.Cap.SQUARE);
+                c.drawLine(offX + lsx * scale, offY + lsy * scale, offX + lex * scale, offY + ley * scale, ink);
+                ink.setStrokeCap(cap);
+                float mmU = marks.scaleOf(pageIndex);
+                if (mmU > 0) {
+                    Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    lp.setTextSize(Ui.dp(getContext(), 13));
+                    lp.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    lp.setColor(0xFF37474F);
+                    c.drawText(Marks.fmtLen((float) Math.hypot(lex - lsx, ley - lsy) * mmU, true),
+                            offX + lex * scale + Ui.dp(getContext(), 12), offY + ley * scale - Ui.dp(getContext(), 12), lp);
+                }
             } else {
                 ink.setXfermode(null);
                 ink.setColor(0xB000A86B);
@@ -1015,7 +1041,14 @@ final class PageView extends View {
             ink.setColor(s.color);
             ink.setStrokeWidth(s.width);
             ink.setXfermode(s.hi ? multiply : null);
-            c.drawPath(s.path(), ink);
+            if (s.wall) {
+                Paint.Cap cap = ink.getStrokeCap();
+                ink.setStrokeCap(Paint.Cap.SQUARE);
+                c.drawPath(s.path(), ink);
+                ink.setStrokeCap(cap);
+            } else {
+                c.drawPath(s.path(), ink);
+            }
         } else {
             Marks.Stamp st = (Marks.Stamp) it;
             boolean turned = st.rot != 0;
@@ -1143,6 +1176,9 @@ final class PageView extends View {
                     Marks.Dim d = (Marks.Dim) it;
                     pts = new float[]{d.x1, d.y1, d.x2, d.y2};
                     n = 4;
+                } else if (it instanceof Marks.Stroke && ((Marks.Stroke) it).wall) {
+                    pts = ((Marks.Stroke) it).pts;
+                    n = ((Marks.Stroke) it).n;
                 } else continue;
                 for (int i = 0; i + 1 < n; i += 2) {
                     float d = (float) Math.hypot(pts[i] - px, pts[i + 1] - py);
@@ -3507,6 +3543,7 @@ final class PageView extends View {
         }
         if (tool == RUN) return G_RUN_DRAG;
         if (tool == DIM || tool == CAL) return G_DIM_DRAG;
+        if (tool == WALL) return G_WALL;
         if (tool == PEN || tool == HI) return G_DRAW;
         if (tool == ERASER) return G_ERASE;
         return G_NAV;
@@ -4354,6 +4391,36 @@ final class PageView extends View {
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP && moved && host != null) {
                     host.onMarksChanged();
+                }
+                break;
+            case G_WALL:
+                // a wall: drag from end to end (ends snap to other walls' ends)
+                if (a == MotionEvent.ACTION_MOVE) {
+                    if (!lineDrag && Math.hypot(x - downX, y - downY) < touchSlop) break;
+                    if (!lineDrag) {
+                        lineDrag = true;
+                        float[] s0 = snapLine(downX, downY, false, 0, 0);
+                        lsx = s0[0];
+                        lsy = s0[1];
+                    }
+                    float[] s1 = snapLine(x, y, true, lsx, lsy);
+                    lex = s1[0];
+                    ley = s1[1];
+                    invalidate();
+                } else if (a == MotionEvent.ACTION_UP) {
+                    if (lineDrag && Math.hypot(lex - lsx, ley - lsy) > Ui.dp(getContext(), 6) / scale) {
+                        Marks.Stroke w = new Marks.Stroke();
+                        w.wall = true;
+                        w.straight = true;
+                        w.color = 0xFF37474F;
+                        w.width = Math.max(wallW, Ui.dp(getContext(), 1.5f) / scale);
+                        w.add(lsx, lsy);
+                        w.add(lex, ley);
+                        marks.add(pageIndex, w);
+                        if (host != null) host.onMarksChanged();
+                    }
+                    lineDrag = false;
+                    invalidate();
                 }
                 break;
             case G_FIT_BRANCH:
