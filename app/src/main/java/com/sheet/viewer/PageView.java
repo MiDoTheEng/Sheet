@@ -287,6 +287,16 @@ final class PageView extends View {
 
     /** Shape tool: 0 rectangle, 1 square, 2 oval, 3 circle; its colour and line width (page units, 0 = auto). */
     int shapeKind;
+    /** Design mode: rooms are picked anywhere inside; the type new rooms get; public building. */
+    boolean design, designPublic;
+    int roomType;
+
+    interface PointPick {
+        void pick(float px, float py);
+    }
+
+    /** The next tap gives a point on the page (e.g. where a route starts) instead of its usual job. */
+    PointPick pointPick;
     int shapeColor = 0xFFE53935;
     float shapeLw;
     /** The shape being dragged out (screen pixels). */
@@ -450,7 +460,7 @@ final class PageView extends View {
                     }
                 }
                 if (hit != null && (hit.kind == Marks.Stamp.TEXT || hit.kind == Marks.Stamp.RECT
-                        || hit.kind == Marks.Stamp.OVAL)) {
+                        || hit.kind == Marks.Stamp.OVAL || hit.kind == Marks.Stamp.ROOM)) {
                     selected = hit;
                     invalidate();
                     if (host != null) host.onEditStamp(hit);
@@ -464,6 +474,20 @@ final class PageView extends View {
 
             @Override
             public boolean onSingleTapConfirmed(MotionEvent e) {
+                if (pointPick != null) {
+                    PointPick pp = pointPick;
+                    pointPick = null;
+                    float px = (e.getX() - offX) / scale, py = (e.getY() - offY) / scale;
+                    // on a unit / riser drawn on the plan: from its middle
+                    Marks.Stamp on = stampAt(e.getX(), e.getY());
+                    if (on != null && on.kind == Marks.Stamp.SYM) {
+                        px = on.rect.centerX();
+                        py = on.rect.centerY();
+                    }
+                    pp.pick(px, py);
+                    invalidate();
+                    return true;
+                }
                 if (tool == RUN || tool == SYMBOL || tool == DIM || tool == CAL) return true;
                 if (tool == SELECT) {
                     // a finger tap (pen in use): add / take off the item under it
@@ -821,6 +845,22 @@ final class PageView extends View {
                 c.drawCircle(shX0, shY0, Ui.dp(getContext(), 4), boxPaint);
                 c.drawRect(shX1 - Ui.dp(getContext(), 26), shY1 - Ui.dp(getContext(), 14),
                         shX1 + Ui.dp(getContext(), 26), shY1 + Ui.dp(getContext(), 14), boxPaint);
+            } else if (shapeKind == 6) {
+                int rc = Design.TYPE_COLOR[Design.clampType(roomType)];
+                boxPaint.setColor(rc);
+                boxPaint.setStrokeWidth(Ui.dp(getContext(), 2));
+                c.drawRect(tmpR, boxPaint);
+                if (marks.scaleOf(pageIndex) > 0) {
+                    float mm = marks.scaleOf(pageIndex);
+                    float a = (b[2] - b[0]) / scale * mm / 1000f, bb = (b[3] - b[1]) / scale * mm / 1000f;
+                    Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    tp.setColor(rc);
+                    tp.setTextSize(Ui.dp(getContext(), 13));
+                    tp.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    tp.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(Design.f2(a) + " \u00D7 " + Design.f2(bb) + " m  =  " + Design.f1(a * bb) + " m\u00B2",
+                            tmpR.centerX(), tmpR.centerY(), tp);
+                }
             } else if (shapeKind <= 1) c.drawRect(tmpR, boxPaint);
             else c.drawOval(tmpR, boxPaint);
             boxPaint.setStrokeWidth(Ui.dp(getContext(), 1.5f));
@@ -973,6 +1013,8 @@ final class PageView extends View {
                 if (b != null) c.drawBitmap(b, null, st.rect, bmpPaint);
             } else if (st.kind == Marks.Stamp.SYM) {
                 Mep.drawSym(c, st, num);
+            } else if (st.kind == Marks.Stamp.ROOM) {
+                Design.drawRoom(c, st, marks.scaleOf(pageIndex), designPublic);
             } else if (st.kind == Marks.Stamp.RECT || st.kind == Marks.Stamp.OVAL) {
                 ink.setXfermode(null);
                 ink.setColor(st.color);
@@ -1628,6 +1670,108 @@ final class PageView extends View {
         return r;
     }
 
+    interface Sizer {
+        /** The size for a run carrying this much load to this many outlets. */
+        String size(float load, int count);
+    }
+
+    /**
+     * Lays a route: from (sx, sy) a feeder to a straight trunk, the trunk along the way the
+     * targets spread, and a branch square off it to each target (ending on the target's edge
+     * that faces the trunk). Each stretch of trunk is sized for what is still downstream of it,
+     * with the step down just past each branch; tees, elbows and reducers come as when drawn by hand.
+     */
+    void route(int kind, int sys, float sx, float sy, RectF[] tg, float[] load, Sizer main, String[] branch) {
+        int m = tg.length;
+        if (m == 0 || items == null) return;
+        float mm = marks.scaleOf(pageIndex);
+        float minX = sx, maxX = sx, minY = sy, maxY = sy;
+        for (RectF r : tg) {
+            minX = Math.min(minX, r.centerX());
+            maxX = Math.max(maxX, r.centerX());
+            minY = Math.min(minY, r.centerY());
+            maxY = Math.max(maxY, r.centerY());
+        }
+        final boolean horiz = maxX - minX >= maxY - minY;
+        float su = horiz ? sx : sy, sv = horiz ? sy : sx;
+        float d = mm > 0 ? 450f / mm : Ui.dp(getContext(), 16) / scale;
+        float[] u = new float[m], v = new float[m], ou = new float[m], hv = new float[m];
+        float tv = 0, all = 0;
+        for (int i = 0; i < m; i++) {
+            u[i] = horiz ? tg[i].centerX() : tg[i].centerY();
+            v[i] = horiz ? tg[i].centerY() : tg[i].centerX();
+            hv[i] = (horiz ? tg[i].height() : tg[i].width()) / 2;
+            ou[i] = u[i];
+            tv += v[i];
+            all += load[i];
+        }
+        tv /= m;
+        // keep the trunk clear of the targets themselves
+        for (int it = 0; it < 8; it++) {
+            boolean clash = false;
+            for (int i = 0; i < m; i++) if (Math.abs(v[i] - tv) < hv[i] + d * 1.5f) clash = true;
+            if (!clash) break;
+            tv += d * 2;
+        }
+        // a branch can't come off where the feeder joins
+        for (int i = 0; i < m; i++) {
+            if (Math.abs(u[i] - su) < d * 1.5f) u[i] = su + (u[i] >= su ? 1 : -1) * d * 1.5f;
+        }
+        String keep = runSize;
+        if (Math.abs(sv - tv) > d * 0.2f) seg(kind, sys, horiz, su, sv, su, tv, main.size(all, m));
+        for (int dir = 1; dir >= -1; dir -= 2) {
+            ArrayList<Integer> idx = new ArrayList<>();
+            for (int i = 0; i < m; i++) if ((u[i] - su) * dir > 0) idx.add(i);
+            final int fd = dir;
+            final float fsu = su;
+            final float[] fu = u;
+            java.util.Collections.sort(idx, (a, b) -> Float.compare((fu[a] - fsu) * fd, (fu[b] - fsu) * fd));
+            float rem = 0;
+            for (int i : idx) rem += load[i];
+            int cnt = idx.size();
+            float from = su, segLoad = rem;
+            int segCnt = cnt;
+            for (int k = 0; k < idx.size(); k++) {
+                int i = idx.get(k);
+                rem -= load[i];
+                cnt--;
+                if (k == idx.size() - 1) {
+                    seg(kind, sys, horiz, from, tv, u[i], tv, main.size(segLoad, segCnt));
+                    break;
+                }
+                float next = u[idx.get(k + 1)];
+                if (Math.abs(next - u[i]) < d * 2) continue;
+                float to = u[i] + dir * d;
+                seg(kind, sys, horiz, from, tv, to, tv, main.size(segLoad, segCnt));
+                from = to;
+                segLoad = rem;
+                segCnt = cnt;
+            }
+        }
+        for (int i = 0; i < m; i++) {
+            float endV = v[i] + (tv > v[i] ? hv[i] : -hv[i]);
+            String bs = branch[i];
+            if (Math.abs(endV - tv) < d * 0.2f) continue;
+            if (Math.abs(ou[i] - u[i]) > 1e-3f) {
+                float[] p = horiz ? new float[]{u[i], tv, u[i], endV, ou[i], endV}
+                        : new float[]{tv, u[i], endV, u[i], endV, ou[i]};
+                runSize = bs;
+                makeRun(p, 6, kind, sys, false);
+            } else {
+                seg(kind, sys, horiz, u[i], tv, u[i], endV, bs);
+            }
+        }
+        runSize = keep;
+        invalidate();
+    }
+
+    private void seg(int kind, int sys, boolean horiz, float u0, float v0, float u1, float v1, String size) {
+        if (Math.hypot(u1 - u0, v1 - v0) < 1e-3f) return;
+        runSize = size == null ? "" : size;
+        float[] p = horiz ? new float[]{u0, v0, u1, v1} : new float[]{v0, u0, v1, u1};
+        makeRun(p, 4, kind, sys, false);
+    }
+
     /** Fittings that sit on this pipe / duct's ends or along it. */
     ArrayList<Marks.Item> fitsOf(Marks.Run r) {
         ArrayList<Marks.Item> out = new ArrayList<>();
@@ -2165,8 +2309,14 @@ final class PageView extends View {
         if (items == null) return null;
         float px = (x - offX) / scale, py = (y - offY) / scale;
         float slack = Ui.dp(getContext(), 6) / scale;
+        Marks.Stamp room = null;
         for (int i = items.size() - 1; i >= 0; i--) {
             Marks.Item it = items.get(i);
+            if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM) {
+                Marks.Stamp st = (Marks.Stamp) it;
+                if (room == null && Design.grab(st, px, py, Ui.dp(getContext(), 12) / scale, false)) room = st;
+                continue;
+            }
             if (it instanceof Marks.Stamp) {
                 Marks.Stamp st = (Marks.Stamp) it;
                 RectF r = st.rect;
@@ -2185,7 +2335,7 @@ final class PageView extends View {
                 }
             }
         }
-        return null;
+        return room;
     }
 
     private Marks.Run runAt(float x, float y) {
@@ -2712,9 +2862,14 @@ final class PageView extends View {
         if (items == null) return null;
         float px = (x - offX) / scale, py = (y - offY) / scale;
         float r = Ui.dp(getContext(), 10) / scale;
+        Marks.Item room = null;
         for (int i = items.size() - 1; i >= 0; i--) {
             Marks.Item it = items.get(i);
             boolean hit;
+            if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM) {
+                if (room == null && Design.grab((Marks.Stamp) it, px, py, r, false)) room = it;
+                continue;
+            }
             if (it instanceof Marks.Stroke) hit = ((Marks.Stroke) it).near(px, py, r);
             else if (it instanceof Marks.Run) hit = ((Marks.Run) it).near(px, py, r);
             else if (it instanceof Marks.Fit) hit = ((Marks.Fit) it).near(px, py, r);
@@ -2726,7 +2881,7 @@ final class PageView extends View {
             }
             if (hit) return it;
         }
-        return null;
+        return room;
     }
 
     /** The topmost pen line (not marker) under a screen point. */
@@ -3650,6 +3805,32 @@ final class PageView extends View {
                             host.onMarksChanged();
                             host.onTapItem(s); // type the note straight away
                         }
+                    } else if (moved && shapeKind == 6) {
+                        shX1 = x;
+                        shY1 = y;
+                        float[] b = shapeBox();
+                        float minPx = Ui.dp(getContext(), 16);
+                        if (b[2] - b[0] >= minPx && b[3] - b[1] >= minPx) {
+                            Marks.Stamp s = new Marks.Stamp();
+                            s.kind = Marks.Stamp.ROOM;
+                            s.sym = Design.clampType(roomType);
+                            int same = 0;
+                            for (Marks.Item it : items) {
+                                if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM
+                                        && ((Marks.Stamp) it).sym == s.sym) same++;
+                            }
+                            s.text = Design.typeName(s.sym) + " " + (same + 1);
+                            s.color = Design.TYPE_COLOR[s.sym];
+                            s.th = Ui.dp(getContext(), 13) / scale;
+                            s.rect.set((b[0] - offX) / scale, (b[1] - offY) / scale,
+                                    (b[2] - offX) / scale, (b[3] - offY) / scale);
+                            marks.add(pageIndex, s);
+                            selected = s;
+                            if (host != null) {
+                                host.onMarksChanged();
+                                host.onTapItem(s); // its type, people, results
+                            }
+                        }
                     } else if (moved) {
                         shX1 = x;
                         shY1 = y;
@@ -3926,7 +4107,8 @@ final class PageView extends View {
                     float minW = Ui.dp(getContext(), 28) / scale;
                     float[] lf = cornerLocal(x, y, selected.rot);
                     float w = Math.max(minW, lf[0] + grabDx), h;
-                    if (selected.kind == Marks.Stamp.RECT || selected.kind == Marks.Stamp.OVAL) {
+                    if (selected.kind == Marks.Stamp.RECT || selected.kind == Marks.Stamp.OVAL
+                            || selected.kind == Marks.Stamp.ROOM) {
                         // Shapes stretch freely: width and height follow the finger separately.
                         h = Math.max(minW, lf[1] + grabDy);
                     } else {

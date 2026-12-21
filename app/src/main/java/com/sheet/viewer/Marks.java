@@ -354,7 +354,15 @@ final class Marks {
     }
 
     static final class Stamp extends Item {
-        static final int SIG = 0, TEXT = 1, TICK = 2, RECT = 3, OVAL = 4, SYM = 5;
+        static final int SIG = 0, TEXT = 1, TICK = 2, RECT = 3, OVAL = 4, SYM = 5, ROOM = 6;
+        /**
+         * A room (Design): sym = its type (see Design.TYPES), text = its name. Ceiling height in m,
+         * people (-1 = from its type), W/m² (0 = from its type), fixtures (see Design.FIX; null = from its type).
+         */
+        float rh = 3f;
+        int ppl = -1;
+        float qo;
+        int[] fix;
         /** For SYM: which fixture or piece of equipment (see Mep), and what is written on it. */
         int sym;
         String tag = "", size = "", note = "";
@@ -496,6 +504,8 @@ final class Marks {
         boolean move;
         /** A swap: the group goes and this one comes (e.g. pipes merged into one). */
         Item swapIn;
+        /** Several changes made as one step (e.g. a whole route laid at once). */
+        java.util.List<Op> batch;
         float dx, dy;
 
         Op(int page, Item item, boolean add) {
@@ -506,6 +516,11 @@ final class Marks {
 
         /** Does (or, with back, undoes) this change. */
         void apply(Marks m, boolean back) {
+            if (batch != null) {
+                if (back) for (int i = batch.size() - 1; i >= 0; i--) batch.get(i).apply(m, true);
+                else for (Op o : batch) o.apply(m, false);
+                return;
+            }
             if (swapIn != null) {
                 ArrayList<Item> l = m.list(page);
                 if (back) {
@@ -530,6 +545,21 @@ final class Marks {
             } else if (adding) l.add(item);
             else l.remove(item);
         }
+    }
+
+    /** Where the undo list stands now (see squash). */
+    int undoMark() {
+        return undo.size();
+    }
+
+    /** Everything done since that mark becomes one undo step. */
+    void squash(int from) {
+        if (from < 0 || undo.size() - from < 2) return;
+        ArrayList<Op> b = new ArrayList<>(undo.subList(from, undo.size()));
+        undo.subList(from, undo.size()).clear();
+        Op o = new Op(b.get(0).page, null, true);
+        o.batch = b;
+        undo.add(o);
     }
 
     /** These items replaced by one new one, as one undo step. */
@@ -648,6 +678,7 @@ final class Marks {
         if (it instanceof Stamp) {
             Stamp s = (Stamp) it;
             if (s.kind == Stamp.SYM) return "sym" + s.sym;
+            if (s.kind == Stamp.ROOM) return "room" + s.sym;
             if (s.kind == Stamp.TEXT && s.dfmt >= 0) return "date";
             return "stamp" + s.kind;
         }
@@ -676,6 +707,8 @@ final class Marks {
                     return "Rectangle";
                 case Stamp.OVAL:
                     return "Oval";
+                case Stamp.ROOM:
+                    return "Room \u00B7 " + Design.typeName(s.sym);
                 default:
                     return s.dfmt >= 0 ? "Date" : "Text";
             }
@@ -846,7 +879,20 @@ final class Marks {
                     Stamp s = (Stamp) it;
                     o.put("k", s.kind == Stamp.SIG ? "sig" : s.kind == Stamp.TICK ? "tick"
                             : s.kind == Stamp.RECT ? "rect" : s.kind == Stamp.OVAL ? "oval"
-                            : s.kind == Stamp.SYM ? "sym" : "text");
+                            : s.kind == Stamp.SYM ? "sym" : s.kind == Stamp.ROOM ? "room" : "text");
+                    if (s.kind == Stamp.ROOM) {
+                        o.put("sym", s.sym);
+                        o.put("nt", s.note);
+                        o.put("th", s.th);
+                        o.put("rh", s.rh);
+                        o.put("pp", s.ppl);
+                        o.put("qo", s.qo);
+                        if (s.fix != null) {
+                            JSONArray fx = new JSONArray();
+                            for (int v : s.fix) fx.put(v);
+                            o.put("fx", fx);
+                        }
+                    }
                     if (s.kind == Stamp.SYM) {
                         o.put("sym", s.sym);
                         o.put("tg", s.tag);
@@ -862,13 +908,13 @@ final class Marks {
                     if (s.rot != 0) o.put("ro", s.rot);
                     if (s.dfmt >= 0) {
                         o.put("df", s.dfmt);
-                        if (s.flow != 0) o.put("fw", s.flow);
-                        if (s.cloud) o.put("cl", true);
-                        if (!Float.isNaN(s.lx)) {
-                            o.put("lx", s.lx);
-                            o.put("ly", s.ly);
-                        }
                         o.put("wh", s.when);
+                    }
+                    if (s.flow != 0) o.put("fw", s.flow);
+                    if (s.cloud) o.put("cl", true);
+                    if (!Float.isNaN(s.lx)) {
+                        o.put("lx", s.lx);
+                        o.put("ly", s.ly);
                     }
                     o.put("lw", s.lw);
                     o.put("l", s.rect.left);
@@ -972,7 +1018,17 @@ final class Marks {
                     Stamp s = new Stamp();
                     s.kind = k.equals("sig") ? Stamp.SIG : k.equals("tick") ? Stamp.TICK
                             : k.equals("rect") ? Stamp.RECT : k.equals("oval") ? Stamp.OVAL
-                            : k.equals("sym") ? Stamp.SYM : Stamp.TEXT;
+                            : k.equals("sym") ? Stamp.SYM : k.equals("room") ? Stamp.ROOM : Stamp.TEXT;
+                    if (s.kind == Stamp.ROOM) {
+                        s.rh = (float) o.optDouble("rh", 3);
+                        s.ppl = o.optInt("pp", -1);
+                        s.qo = (float) o.optDouble("qo", 0);
+                        JSONArray fx = o.optJSONArray("fx");
+                        if (fx != null) {
+                            s.fix = new int[Design.FIX.length];
+                            for (int q = 0; q < Math.min(fx.length(), s.fix.length); q++) s.fix[q] = fx.optInt(q);
+                        }
+                    }
                     s.sym = o.optInt("sym", 0);
                     s.tag = o.optString("tg", "");
                     s.size = o.optString("sz", "");

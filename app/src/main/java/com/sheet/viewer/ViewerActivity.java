@@ -69,7 +69,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         autoDimBtn.setTextColor(on ? 0xFF15161A : Ui.DIM);
         autoDimBtn.setBackground(on ? Ui.round(Ui.ACCENT, Ui.dp(this, 10)) : null);
     }
-    private ToolButton bSelect, bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim, bScale;
+    private ToolButton bSelect, bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim, bScale, bRooms;
+    /** Opened for Design (rooms, loads, routes) rather than markup. */
+    private boolean design;
     private FrameLayout busy;
     private int barPos;
     private boolean barVertical;
@@ -84,6 +86,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }
         name = Ui.displayName(this, uri);
         fileKey = Ui.key(uri);
+        design = getIntent().getBooleanExtra("design", false);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -149,6 +152,12 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 32));
         olp.setMargins(Ui.dp(this, 2), 0, Ui.dp(this, 2), 0);
         top.addView(orthoBtn, olp);
+
+        TextView modeBtn = Ui.barButton(this, design ? "\u270E Draw" : "\u25A6 Design");
+        modeBtn.setTextSize(13);
+        modeBtn.setTextColor(Ui.ACCENT);
+        modeBtn.setOnClickListener(v -> switchMode());
+        top.addView(modeBtn, barLp());
 
         mepBtn = Ui.barButton(this, "MEP");
         mepBtn.setOnClickListener(v -> togglePalette());
@@ -238,7 +247,24 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 selectPanel();
             }
         });
-        bPen = tool(bar, ToolButton.PEN, "Pen", v -> {
+        // Design keeps the markup tools out of the bar (they're one tap away with "Draw").
+        LinearLayout mk = bar;
+        if (design) {
+            mk = new LinearLayout(this);
+            bRooms = tool(bar, ToolButton.ROOM, "Rooms", v -> {
+                if ("rooms".equals(curPanel)) hideToolPanel();
+                else roomsPanel();
+            });
+            tool(bar, ToolButton.LOADS, "Loads", v -> {
+                if ("loads".equals(curPanel)) hideToolPanel();
+                else loadsPanel();
+            });
+            tool(bar, ToolButton.ROUTE, "Routes", v -> {
+                if ("routes".equals(curPanel)) hideToolPanel();
+                else routesPanel();
+            });
+        }
+        bPen = tool(mk, ToolButton.PEN, "Pen", v -> {
             boolean penFamily = page.tool == PageView.PEN || page.tool == PageView.HI
                     || page.tool == PageView.ERASER;
             if (penFamily && "pen".equals(curPanel)) hideToolPanel();
@@ -250,27 +276,27 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         // Marker and eraser now live inside the Pen panel.
         bHi = new ToolButton(this, ToolButton.MARKER, "Marker");
         bEraser = new ToolButton(this, ToolButton.ERASER, "Eraser");
-        tool(bar, ToolButton.TEXT, "Text", v -> {
+        tool(mk, ToolButton.TEXT, "Text", v -> {
             if ("text".equals(curPanel)) hideToolPanel();
             else textDialog();
         });
-        bSign = tool(bar, ToolButton.SIGN, "Sign", v -> {
+        bSign = tool(mk, ToolButton.SIGN, "Sign", v -> {
             if ("sign".equals(curPanel)) hideToolPanel();
             else signPanel();
         });
-        bDate = tool(bar, ToolButton.DATE, "Date", v -> {
+        bDate = tool(mk, ToolButton.DATE, "Date", v -> {
             if ("date".equals(curPanel)) hideToolPanel();
             else dateMenu();
         });
-        bStamp = tool(bar, ToolButton.STAMP, "Stamp", v -> {
+        bStamp = tool(mk, ToolButton.STAMP, "Stamp", v -> {
             if ("stamp".equals(curPanel)) hideToolPanel();
             else stampMenu();
         });
-        tool(bar, ToolButton.TICK, "Tick", v -> {
+        tool(mk, ToolButton.TICK, "Tick", v -> {
             if ("tick".equals(curPanel)) hideToolPanel();
             else tickMenu();
         });
-        tool(bar, ToolButton.SHAPES, "Shape", v -> {
+        tool(mk, ToolButton.SHAPES, "Shape", v -> {
             if ("shape".equals(curPanel)) hideToolPanel();
             else shapeMenu();
         });
@@ -300,6 +326,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         setTool(PageView.HAND);
         marksChangedUi();
 
+        page.design = design;
+        page.designPublic = Store.designPublic(this);
+        page.roomType = Store.roomType(this);
         page.penColor = Store.stampColor(this);
         page.dimHead = Store.dimHead(this);
         page.penSeen = Store.penSeen(this);
@@ -343,6 +372,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         bEraser.setOn(t == PageView.ERASER);
         if (bDim != null) bDim.setOn(t == PageView.DIM);
         if (bScale != null) bScale.setOn(t == PageView.CAL);
+        if (bRooms != null) bRooms.setOn(t == PageView.SHAPE && page.shapeKind == 6);
+        if (t != PageView.HAND) page.pointPick = null;
     }
 
     private void marksChangedUi() {
@@ -493,7 +524,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private java.util.List<Qs.Row> qsRows;
     private float qsMm;
-    private static final int REQ_QS_PDF = 7, REQ_QS_XLSX = 8;
+    private static final int REQ_QS_PDF = 7, REQ_QS_XLSX = 8, REQ_DS_PDF = 9, REQ_DS_XLSX = 10;
 
     private void qsPanel(java.util.List<Marks.Item> its) {
         qsRows = Qs.build(new java.util.ArrayList<>(its));
@@ -1553,7 +1584,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         if (toolPanel == null) return;
         if ("poly".equals(curPanel)) leavePoly();
         if ("edit".equals(curPanel) || "select".equals(curPanel)) flushEditRun();
-        if ("shape".equals(curPanel) && page.tool == PageView.SHAPE) {
+        if (("shape".equals(curPanel) || "rooms".equals(curPanel)) && page.tool == PageView.SHAPE) {
             curPanel = null;
             setTool(PageView.HAND);
         }
@@ -2263,6 +2294,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         } else if (it instanceof Marks.Stamp) {
             final Marks.Stamp s = (Marks.Stamp) it;
             switch (s.kind) {
+                case Marks.Stamp.ROOM:
+                    title = "Room";
+                    roomEditor(box, s);
+                    break;
                 case Marks.Stamp.TEXT:
                     title = s.dfmt >= 0 ? "Date" : "Text";
                     textEditor(box, s);
@@ -2309,7 +2344,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     break;
             }
         }
-        if (it instanceof Marks.Stamp) {
+        if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind != Marks.Stamp.ROOM) {
             final Marks.Stamp rs = (Marks.Stamp) it;
             box.addView(dialogCaption("Rotate (or drag the blue handle)"));
             final float[] steps = {Float.NaN, -15, 15, 0, 90, 180, 270};
@@ -3234,6 +3269,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         if (req == REQ_QS_PDF || req == REQ_QS_XLSX) {
             qsWrite(data.getData(), req == REQ_QS_XLSX);
+        } else if (req == REQ_DS_PDF || req == REQ_DS_XLSX) {
+            loadsWrite(data.getData(), req == REQ_DS_XLSX);
         } else if (req == REQ_SAVE_COPY) {
             doSave(data.getData());
         } else if (req == REQ_SIG) {
@@ -3312,5 +3349,416 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             return;
         }
         super.onBackPressed();
+    }
+
+    // ---- Design: rooms, loads, routes ----
+
+    /** Reopens this drawing in the other mode (markup <-> design). */
+    private void switchMode() {
+        saveMarks();
+        Intent i = new Intent(this, ViewerActivity.class);
+        i.setData(uri);
+        i.putExtra("design", !design);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        startActivity(i);
+        finish();
+        overridePendingTransition(0, 0);
+    }
+
+    private java.util.List<Marks.Stamp> roomsOnPage() {
+        java.util.ArrayList<Marks.Stamp> out = new java.util.ArrayList<>();
+        for (Marks.Item it : marks.list(pageIndex)) {
+            if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM) out.add((Marks.Stamp) it);
+        }
+        return out;
+    }
+
+    private String roomName(Marks.Stamp s) {
+        return s.text == null || s.text.trim().isEmpty() ? Design.typeName(s.sym) : s.text.trim();
+    }
+
+    private LinearLayout useRow() {
+        return chipRow(new String[]{"Villa / private", "Public building"}, Store.designPublic(this) ? 1 : 0, v -> {
+            Store.setDesignPublic(this, v == 1);
+            page.designPublic = v == 1;
+            page.refresh();
+        });
+    }
+
+    /** Rooms: pick the type, drag each room on the plan. */
+    private void roomsPanel() {
+        LinearLayout box = panelBox();
+        boolean scaled = marks.scaleOf(pageIndex) > 0;
+        if (!scaled) {
+            TextView w = Ui.label(this, "Set the scale first (Scale button), so areas and loads are real.", 12, 0xFFE57373);
+            w.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
+            box.addView(w);
+            panelRow(box, "\u21D4  Set the scale", Ui.ACCENT, v -> scalePanel());
+        }
+        box.addView(dialogCaption("Room type, then drag across the room on the plan (wall to wall). Tap a room's name to edit it."));
+        page.roomType = Design.clampType(Store.roomType(this));
+        box.addView(chipRow(Design.TYPES, page.roomType, v -> {
+            page.roomType = v;
+            Store.setRoomType(this, v);
+        }));
+        box.addView(dialogCaption("Building"));
+        box.addView(useRow());
+        java.util.List<Marks.Stamp> rooms = roomsOnPage();
+        if (!rooms.isEmpty()) {
+            box.addView(dialogCaption("ROOMS ON THIS PAGE (" + rooms.size() + ")"));
+            float mm = marks.scaleOf(pageIndex);
+            for (final Marks.Stamp r : rooms) {
+                Design.R c = Design.calc(r, mm, page.designPublic);
+                String info = c.scaled ? Design.f1(c.area) + " m\u00B2" + (c.cooled ? " \u00B7 " + Design.f1(c.kw()) + " kW" : "") : "";
+                TextView row = panelRow(box, roomName(r) + (info.isEmpty() ? "" : "   " + info), Ui.TEXT, v -> editPanel(r));
+                row.setTextSize(12.5f);
+            }
+        }
+        page.shapeKind = 6;
+        setTool(PageView.SHAPE);
+        showToolPanel("rooms", "Rooms", box);
+    }
+
+    /** One room: name, type, people, height, fixtures, and what it needs. */
+    private void roomEditor(LinearLayout box, final Marks.Stamp s) {
+        final TextView res = Ui.label(this, "", 12.5f, Ui.TEXT);
+        res.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
+        res.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 8)));
+        res.setLineSpacing(0, 1.15f);
+        final Runnable show = () -> res.setText(roomSummary(s));
+        box.addView(dialogCaption("Name"));
+        liveField(box, s.text, "e.g. Master bedroom", false, t -> {
+            s.text = t;
+            changed(s);
+        });
+        box.addView(res);
+        show.run();
+        box.addView(dialogCaption("Type"));
+        box.addView(chipRow(Design.TYPES, Design.clampType(s.sym), v -> {
+            String old = Design.typeName(s.sym);
+            s.sym = v;
+            s.color = Design.TYPE_COLOR[v];
+            // a name the app gave ("Bedroom 2") follows the type
+            if (s.text != null && s.text.startsWith(old)) s.text = Design.typeName(v) + s.text.substring(old.length());
+            changed(s);
+            show.run();
+        }));
+        box.addView(dialogCaption("People (empty = from the type)"));
+        EditText pe = liveField(box, s.ppl >= 0 ? String.valueOf(s.ppl) : "", "auto", false, t -> {
+            try {
+                s.ppl = t.trim().isEmpty() ? -1 : Math.max(0, Integer.parseInt(t.trim()));
+            } catch (Exception e) {
+                s.ppl = -1;
+            }
+            changed(s);
+            show.run();
+        });
+        pe.setInputType(InputType.TYPE_CLASS_NUMBER);
+        box.addView(dialogCaption("Load W/m\u00B2 (empty = " + Design.f0(Design.WPM2[Design.clampType(s.sym)]) + " for its type)"));
+        EditText qe = liveField(box, s.qo > 0 ? Design.f0(s.qo) : "", "auto", false, t -> {
+            try {
+                s.qo = t.trim().isEmpty() ? 0 : Math.max(0, Float.parseFloat(t.trim()));
+            } catch (Exception e) {
+                s.qo = 0;
+            }
+            changed(s);
+            show.run();
+        });
+        qe.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        box.addView(dialogCaption("Ceiling height, m"));
+        EditText he = liveField(box, Design.f1(s.rh), "3.0", false, t -> {
+            try {
+                float v = Float.parseFloat(t.trim());
+                if (v > 0.5f && v < 30) s.rh = v;
+            } catch (Exception ignored) {
+            }
+            changed(s);
+            show.run();
+        });
+        he.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        box.addView(dialogCaption("Fixtures (water & drainage)"));
+        for (int i = 0; i < Design.FIX.length; i++) {
+            final int fi = i;
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            TextView nm = Ui.label(this, Design.FIX[i], 12.5f, Ui.TEXT);
+            line.addView(nm, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final TextView n = Ui.label(this, String.valueOf(Design.fixOf(s)[i]), 14, Ui.ACCENT);
+            n.setTypeface(Typeface.DEFAULT_BOLD);
+            n.setGravity(Gravity.CENTER);
+            TextView minus = Ui.label(this, "\u2212", 18, Ui.TEXT);
+            TextView plus = Ui.label(this, "+", 18, Ui.TEXT);
+            for (TextView b : new TextView[]{minus, plus}) {
+                b.setGravity(Gravity.CENTER);
+                b.setBackground(Ui.round(0x22FFFFFF, Ui.dp(this, 8)));
+            }
+            View.OnClickListener step = v -> {
+                if (s.fix == null) s.fix = Design.defaultFix(s.sym).clone();
+                s.fix[fi] = Math.max(0, s.fix[fi] + (v == plus ? 1 : -1));
+                n.setText(String.valueOf(s.fix[fi]));
+                changed(s);
+                show.run();
+            };
+            minus.setOnClickListener(step);
+            plus.setOnClickListener(step);
+            int bw = Ui.dp(this, 34);
+            line.addView(minus, new LinearLayout.LayoutParams(bw, bw));
+            line.addView(n, new LinearLayout.LayoutParams(Ui.dp(this, 30), ViewGroup.LayoutParams.WRAP_CONTENT));
+            line.addView(plus, new LinearLayout.LayoutParams(bw, bw));
+            line.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 2));
+            box.addView(line);
+        }
+        box.addView(dialogCaption("Building"));
+        box.addView(chipRow(new String[]{"Villa / private", "Public building"}, page.designPublic ? 1 : 0, v -> {
+            Store.setDesignPublic(this, v == 1);
+            page.designPublic = v == 1;
+            page.refresh();
+            show.run();
+        }));
+        box.addView(dialogCaption(Design.METHOD));
+        box.addView(dialogCaption("Drag its orange corner to resize it to the walls."));
+    }
+
+    private String roomSummary(Marks.Stamp s) {
+        float mm = marks.scaleOf(pageIndex);
+        Design.R r = Design.calc(s, mm, page.designPublic);
+        StringBuilder b = new StringBuilder();
+        if (!r.scaled) return "No scale on this page yet: set it to get the area and loads.";
+        b.append(Design.f1(r.area)).append(" m\u00B2 \u00B7 ").append(Design.f1(r.vol)).append(" m\u00B3 \u00B7 ")
+                .append(r.people).append(r.people == 1 ? " person" : " people");
+        if (r.cooled) {
+            b.append("\nCooling: ").append(Design.f2(r.kw())).append(" kW \u00B7 ").append(Design.f2(r.tr()))
+                    .append(" TR \u00B7 ").append(Design.f0(r.watts * 3.412f)).append(" BTU/h");
+            b.append("\nSupply air ").append(Design.f0(r.sa)).append(" L/s (").append(Design.f0(r.sa * 2.119f)).append(" cfm)");
+            b.append("\nFresh air ").append(Design.f0(r.fa)).append(" L/s");
+            if (r.units > 0) {
+                b.append("\nIndoor unit: ").append(r.units > 1 ? r.units + " \u00D7 " : "").append(Design.f1(r.unitKw))
+                        .append(" kW \u00B7 copper ").append(r.cu);
+            }
+        } else {
+            b.append("\nNot air-conditioned");
+        }
+        if (r.ex > 0) b.append("\nExhaust ").append(Design.f0(r.ex)).append(" L/s");
+        if (r.wsfu > 0) b.append("\nCold water ").append(Design.f1(r.wsfu)).append(" WSFU \u00B7 ")
+                .append(Design.f2(r.lps)).append(" L/s \u00B7 ").append(r.cw);
+        if (r.dfu > 0) b.append("\nDrainage ").append(Design.f0(r.dfu)).append(" DFU \u00B7 ").append(r.dr);
+        return b.toString();
+    }
+
+    /** Loads: totals for the page and room by room, with PDF / Excel. */
+    private void loadsPanel() {
+        LinearLayout box = panelBox();
+        java.util.List<Marks.Stamp> rooms = roomsOnPage();
+        if (rooms.isEmpty()) {
+            box.addView(dialogCaption("No rooms on this page yet. Use Rooms to draw them."));
+            panelRow(box, "\u25A6  Draw rooms", Ui.ACCENT, v -> roomsPanel());
+            showToolPanel("loads", "Loads", box);
+            return;
+        }
+        float mm = marks.scaleOf(pageIndex);
+        if (mm <= 0) {
+            TextView w = Ui.label(this, "No scale on this page: set it (Scale) to get areas and loads.", 12, 0xFFE57373);
+            w.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
+            box.addView(w);
+        }
+        LinearLayout acts = flowRow();
+        miniChip(acts, "\u2B07 PDF", Ui.ACCENT, v -> loadsSave(false));
+        miniChip(acts, "\u2B07 Excel", Ui.ACCENT, v -> loadsSave(true));
+        box.addView(acts);
+        box.addView(dialogCaption("Building"));
+        box.addView(chipRow(new String[]{"Villa / private", "Public building"}, page.designPublic ? 1 : 0, v -> {
+            Store.setDesignPublic(this, v == 1);
+            page.designPublic = v == 1;
+            page.refresh();
+            loadsPanel();
+        }));
+        box.addView(dialogCaption("TOTAL"));
+        for (String[] t : Design.totals(rooms, mm, page.designPublic)) box.addView(kv(t[0], t[1]));
+        box.addView(dialogCaption("ROOM BY ROOM (tap to edit)"));
+        for (final Marks.Stamp r : rooms) {
+            Design.R c = Design.calc(r, mm, page.designPublic);
+            StringBuilder b = new StringBuilder(roomName(r));
+            b.append("\n").append(Design.f1(c.area)).append(" m\u00B2");
+            if (c.cooled) b.append(" \u00B7 ").append(Design.f2(c.kw())).append(" kW \u00B7 ").append(Design.f2(c.tr()))
+                    .append(" TR \u00B7 FA ").append(Design.f0(c.fa)).append(" L/s");
+            if (c.units > 0) b.append(" \u00B7 IU ").append(Design.f1(c.unitKw)).append(" kW");
+            if (c.ex > 0) b.append(" \u00B7 EA ").append(Design.f0(c.ex)).append(" L/s");
+            if (c.wsfu > 0) b.append(" \u00B7 CW ").append(c.cw);
+            if (c.dfu > 0) b.append(" \u00B7 D ").append(c.dr);
+            TextView row = panelRow(box, b.toString(), Ui.TEXT, v -> editPanel(r));
+            row.setTextSize(12);
+            row.setTypeface(Typeface.DEFAULT);
+        }
+        box.addView(dialogCaption(Design.METHOD));
+        showToolPanel("loads", "Loads", box);
+    }
+
+    private LinearLayout kv(String k, String v) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        TextView a = Ui.label(this, k, 12, Ui.DIM);
+        TextView b = Ui.label(this, v, 12.5f, Ui.TEXT);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        line.addView(a, new LinearLayout.LayoutParams(Ui.dp(this, 82), ViewGroup.LayoutParams.WRAP_CONTENT));
+        line.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        line.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
+        return line;
+    }
+
+    private void loadsSave(boolean excel) {
+        String low = name.toLowerCase(Locale.ROOT);
+        String base = low.endsWith(".pdf") || low.endsWith(".dxf") ? name.substring(0, name.length() - 4) : name;
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(excel ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf");
+        i.putExtra(Intent.EXTRA_TITLE, base + " - loads" + (excel ? ".xlsx" : ".pdf"));
+        try {
+            startActivityForResult(i, excel ? REQ_DS_XLSX : REQ_DS_PDF);
+        } catch (Exception e) {
+            Ui.toast(this, "No file picker found on this device");
+        }
+    }
+
+    private void loadsWrite(android.net.Uri out, boolean excel) {
+        final java.util.List<Marks.Stamp> rooms = roomsOnPage();
+        final String title = name + "  \u00B7  page " + (pageIndex + 1);
+        final float mm = marks.scaleOf(pageIndex);
+        final boolean pub = page.designPublic;
+        new Thread(() -> {
+            String msg;
+            try (java.io.OutputStream os = getContentResolver().openOutputStream(out)) {
+                if (excel) Design.writeXlsx(os, rooms, title, mm, pub);
+                else Design.writePdf(os, rooms, title, mm, pub);
+                msg = excel ? "Excel sheet saved" : "PDF saved";
+            } catch (Exception e) {
+                msg = "Couldn't save: " + e.getMessage();
+            }
+            final String m = msg;
+            runOnUiThread(() -> Ui.toast(this, m));
+        }, "sheet-loads").start();
+    }
+
+    private static final String[] ROUTES = {"\u2744  AC refrigerant (VRF copper)", "\u2614  AC condensate (CDP)",
+            "\u25CF  Cold water", "\u25BC  Drainage"};
+    private static final int[] UNIT_SYMS = {27, 26, 28};
+
+    /** Routes: lay a whole system from where it starts to every room that needs it. */
+    private void routesPanel() {
+        LinearLayout box = panelBox();
+        if (roomsOnPage().isEmpty()) {
+            box.addView(dialogCaption("Draw the rooms first (Rooms) \u2014 the routes go to them."));
+            panelRow(box, "\u25A6  Draw rooms", Ui.ACCENT, v -> roomsPanel());
+            showToolPanel("routes", "Routes", box);
+            return;
+        }
+        box.addView(dialogCaption("Pick a system, then tap where it starts on the plan: the VRF outdoor unit, the riser, or the soil stack."));
+        for (int i = 0; i < ROUTES.length; i++) {
+            final int k = i;
+            panelRow(box, ROUTES[i], Ui.TEXT, v -> startRoute(k));
+        }
+        box.addView(dialogCaption("Indoor units the AC routes put in rooms that have none"));
+        box.addView(chipRow(new String[]{"Ducted", "Cassette", "Wall-mounted"}, Store.unitKind(this), v -> Store.setUnitKind(this, v)));
+        box.addView(dialogCaption("A trunk runs across, with a branch to each room; sizes step down after each branch. "
+                + "Tees, elbows and reducers go in by themselves. One Undo takes the whole route away. "
+                + "Move or edit any piece afterwards like one you drew."));
+        showToolPanel("routes", "Routes", box);
+    }
+
+    private void startRoute(final int k) {
+        setTool(PageView.HAND);
+        page.pointPick = (px, py) -> doRoute(k, px, py);
+        Ui.toast(this, "Tap where the " + (k == 0 ? "refrigerant starts (outdoor unit)" : k == 1 ? "condensate goes (drain point)"
+                : k == 2 ? "water comes from (riser / tank)" : "drainage goes (soil stack / manhole)"));
+    }
+
+    /** The indoor unit already in this room, or null. */
+    private Marks.Stamp unitIn(Marks.Stamp room) {
+        for (Marks.Item it : marks.list(pageIndex)) {
+            if (!(it instanceof Marks.Stamp)) continue;
+            Marks.Stamp u = (Marks.Stamp) it;
+            if (u.kind != Marks.Stamp.SYM) continue;
+            if (u.sym != 6 && u.sym != 7 && (u.sym < 26 || u.sym > 29)) continue;
+            if (room.rect.contains(u.rect.centerX(), u.rect.centerY())) return u;
+        }
+        return null;
+    }
+
+    private void doRoute(int k, float sx, float sy) {
+        java.util.List<Marks.Stamp> rooms = roomsOnPage();
+        float mm = marks.scaleOf(pageIndex);
+        boolean pub = page.designPublic;
+        int mark = marks.undoMark();
+        java.util.ArrayList<RectF> tg = new java.util.ArrayList<>();
+        java.util.ArrayList<Float> ld = new java.util.ArrayList<>();
+        java.util.ArrayList<String> bs = new java.util.ArrayList<>();
+        boolean anyWc = false;
+        int placed = 0, n = 0;
+        for (Marks.Stamp r : rooms) {
+            Design.R c = Design.calc(r, mm, pub);
+            if (k <= 1) {
+                if (!c.cooled || c.units <= 0) continue;
+                Marks.Stamp u = unitIn(r);
+                if (u == null) {
+                    u = new Marks.Stamp();
+                    u.kind = Marks.Stamp.SYM;
+                    u.sym = UNIT_SYMS[Math.max(0, Math.min(2, Store.unitKind(this)))];
+                    u.color = Mep.symColor(u.sym);
+                    u.th = Ui.dp(this, 11) / page.viewScale();
+                    float aspect = Mep.SYM_ASPECT[u.sym];
+                    float w = mm > 0 ? (u.sym == 26 ? 840 : u.sym == 28 ? 900 : 1000) / mm
+                            : Math.min(r.rect.width(), r.rect.height()) * 0.3f;
+                    w = Math.min(w, r.rect.width() * 0.6f);
+                    float h = w / aspect;
+                    float cx = r.rect.centerX(), cy = r.rect.top + r.rect.height() * 0.22f;
+                    u.rect.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
+                    u.tag = "IU-" + (++n);
+                    u.size = (c.units > 1 ? c.units + "\u00D7" : "") + Design.f1(c.unitKw) + " kW";
+                    marks.add(pageIndex, u);
+                    placed++;
+                }
+                tg.add(new RectF(u.rect));
+                ld.add(k == 0 ? c.unitKw * c.units : 1f);
+                bs.add(k == 0 ? c.cu : Design.cdp(1));
+            } else {
+                float load = k == 2 ? c.wsfu : c.dfu;
+                if (load <= 0) continue;
+                float cx = r.rect.centerX(), cy = r.rect.top + r.rect.height() * 0.22f;
+                tg.add(new RectF(cx, cy, cx, cy));
+                ld.add(load);
+                bs.add(k == 2 ? c.cw : c.dr);
+                anyWc |= c.hasWc;
+            }
+        }
+        if (tg.isEmpty()) {
+            Ui.toast(this, k <= 1 ? "No air-conditioned rooms with a load yet (set the scale, draw rooms)"
+                    : "No rooms with fixtures (toilets, kitchens\u2026) on this page");
+            return;
+        }
+        float[] loads = new float[ld.size()];
+        for (int i = 0; i < loads.length; i++) loads[i] = ld.get(i);
+        final boolean wc = anyWc;
+        PageView.Sizer main;
+        int sys;
+        if (k == 0) {
+            sys = 11;
+            main = (l, c) -> Design.mainCu(l);
+        } else if (k == 1) {
+            sys = 6;
+            main = (l, c) -> Design.cdp(c);
+        } else if (k == 2) {
+            sys = 0;
+            main = (l, c) -> Design.waterPipe(Design.flowLps(l), 25);
+        } else {
+            sys = 2;
+            main = (l, c) -> Design.drainMain(l, wc);
+        }
+        page.route(Marks.Run.PIPE, sys, sx, sy, tg.toArray(new RectF[0]), loads, main, bs.toArray(new String[0]));
+        marks.squash(mark);
+        page.refresh();
+        marksChangedUi();
+        saveMarks();
+        Ui.toast(this, tg.size() + " branches laid" + (placed > 0 ? ", " + placed + " indoor units placed" : "")
+                + ". Undo removes the whole route.");
     }
 }

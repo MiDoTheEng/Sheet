@@ -192,6 +192,41 @@ final class Store {
         p(c).edit().putInt("syscol_" + kind + "_" + sys, color).apply();
     }
 
+    /** Design: a public building (not a villa / private use), for fixture units. */
+    static boolean designPublic(Context c) {
+        return p(c).getBoolean("design_pub", false);
+    }
+
+    static void setDesignPublic(Context c, boolean v) {
+        p(c).edit().putBoolean("design_pub", v).apply();
+    }
+
+    static int roomType(Context c) {
+        return p(c).getInt("room_type", 0);
+    }
+
+    static void setRoomType(Context c, int v) {
+        p(c).edit().putInt("room_type", v).apply();
+    }
+
+    /** Which kind of indoor unit the AC route puts in each room: 0 ducted, 1 cassette, 2 wall. */
+    static int unitKind(Context c) {
+        return p(c).getInt("unit_kind", 0);
+    }
+
+    static void setUnitKind(Context c, int v) {
+        p(c).edit().putInt("unit_kind", v).apply();
+    }
+
+    /** The mode last chosen on the start screen: 0 draw, 1 design, -1 not yet. */
+    static int homeMode(Context c) {
+        return p(c).getInt("home_mode", -1);
+    }
+
+    static void setHomeMode(Context c, int v) {
+        p(c).edit().putInt("home_mode", v).apply();
+    }
+
     static boolean ortho45(Context c) {
         return p(c).getBoolean("ortho45", false);
     }

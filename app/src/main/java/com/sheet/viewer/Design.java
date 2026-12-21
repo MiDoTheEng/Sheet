@@ -1,0 +1,570 @@
+package com.sheet.viewer;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.pdf.PdfDocument;
+
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Design mode: rooms drawn on the plan, their quick cooling loads (W/m\u00B2 by room type plus
+ * people), fresh air and exhaust, the VRF indoor unit each needs, and the water supply and
+ * drainage that follow from their fixtures.
+ */
+final class Design {
+    private Design() {}
+
+    // ---- room types ----
+    static final String[] TYPES = {"Bedroom", "Living / family", "Majlis", "Dining", "Kitchen",
+            "Maid room", "Office", "Meeting room", "Classroom", "Corridor / lobby", "Shop / retail",
+            "Restaurant", "Prayer room", "Gym", "Clinic", "Toilet", "Bathroom", "Laundry", "Store",
+            "Electrical / IT room"};
+    /** Walls, glass, roof, lights and equipment, W/m\u00B2 (people are added on top). UAE summer, quick method. */
+    static final float[] WPM2 = {110, 130, 130, 120, 180, 110, 120, 120, 110, 90, 150, 150, 110, 140, 130,
+            0, 0, 0, 0, 350};
+    /** Floor area per person, m\u00B2 (0: a bedroom has 2, a maid room 1, the rest none). */
+    static final float[] M2PP = {0, 6, 3, 3, 10, 0, 10, 2, 2, 0, 7, 1.5f, 1, 10, 5, 0, 0, 0, 0, 0};
+    /** Heat from each person, W (sensible + latent). */
+    static final float[] HEAT_PP = {130, 130, 130, 130, 150, 130, 130, 130, 130, 130, 130, 150, 120, 250,
+            130, 0, 0, 0, 0, 0};
+    /** ASHRAE 62.1 outdoor air: L/s per person, L/s per m\u00B2. */
+    static final float[] RP = {2.5f, 2.5f, 2.5f, 3.8f, 2.5f, 2.5f, 2.5f, 2.5f, 5f, 0, 3.8f, 3.8f, 2.5f,
+            10f, 2.5f, 0, 0, 0, 0, 0};
+    static final float[] RA = {0.3f, 0.3f, 0.3f, 0.9f, 0.6f, 0.3f, 0.3f, 0.3f, 0.6f, 0.3f, 0.6f, 0.9f,
+            0.3f, 0.3f, 0.6f, 0, 0, 0, 0, 0.3f};
+    static final int[] TYPE_COLOR = {0xFF5C6BC0, 0xFF26A69A, 0xFF8D6E63, 0xFFFFA726, 0xFFEF5350,
+            0xFF7E57C2, 0xFF42A5F5, 0xFF29B6F6, 0xFF66BB6A, 0xFF9E9E9E, 0xFFEC407A, 0xFFFF7043,
+            0xFF9CCC65, 0xFFAB47BC, 0xFF26C6DA, 0xFF1E88E5, 0xFF1565C0, 0xFF00897B, 0xFF795548,
+            0xFFF9A825};
+
+    // ---- fixtures (water supply and drainage) ----
+    static final String[] FIX = {"WC", "Wash basin", "Shower", "Kitchen sink", "Urinal", "Bathtub",
+            "Floor drain", "Washing machine"};
+    /** Water supply fixture units (IPC, flush tanks): private use, public use. */
+    static final float[] WSFU_PRI = {2.2f, 0.7f, 1.4f, 1.4f, 3f, 1.4f, 0, 1.4f};
+    static final float[] WSFU_PUB = {5f, 2f, 4f, 4f, 3f, 4f, 0, 4f};
+    /** Drainage fixture units (IPC): private, public. */
+    static final float[] DFU_PRI = {3, 1, 2, 2, 4, 2, 2, 2};
+    static final float[] DFU_PUB = {4, 1, 2, 2, 4, 2, 2, 3};
+    /** Fixtures each room type starts with. */
+    static int[] defaultFix(int type) {
+        int[] f = new int[FIX.length];
+        switch (type) {
+            case 4: // kitchen
+                f[3] = 1;
+                f[6] = 1;
+                break;
+            case 15: // toilet
+                f[0] = 1;
+                f[1] = 1;
+                f[6] = 1;
+                break;
+            case 16: // bathroom
+                f[0] = 1;
+                f[1] = 1;
+                f[2] = 1;
+                f[6] = 1;
+                break;
+            case 17: // laundry
+                f[6] = 1;
+                f[7] = 1;
+                break;
+            default:
+                break;
+        }
+        return f;
+    }
+
+    static String typeName(int t) {
+        return TYPES[clampType(t)];
+    }
+
+    static int clampType(int t) {
+        return Math.max(0, Math.min(TYPES.length - 1, t));
+    }
+
+    static int[] fixOf(Marks.Stamp s) {
+        return s.fix != null ? s.fix : defaultFix(s.sym);
+    }
+
+    // ---- the numbers for one room ----
+
+    static final class R {
+        boolean scaled, cooled;
+        float area, vol, watts, fa, sa, ex, unitKw, wsfu, dfu, lps;
+        int people, units, unitsDrain;
+        boolean hasWc;
+        String cw = "", dr = "", cu = "";
+
+        float kw() {
+            return watts / 1000f;
+        }
+
+        float tr() {
+            return watts / 3517f;
+        }
+    }
+
+    /** mm: real millimetres per page unit (0 = no scale). pub: public building (not a villa). */
+    static R calc(Marks.Stamp s, float mm, boolean pub) {
+        R r = new R();
+        int t = clampType(s.sym);
+        r.scaled = mm > 0;
+        if (r.scaled) r.area = Math.abs(s.rect.width() * s.rect.height()) * mm * mm / 1e6f;
+        r.vol = r.area * s.rh;
+        if (s.ppl >= 0) r.people = s.ppl;
+        else if (t == 0) r.people = 2;
+        else if (t == 5) r.people = 1;
+        else if (M2PP[t] > 0 && r.area > 0) r.people = Math.max(1, (int) Math.ceil(r.area / M2PP[t]));
+        float q = s.qo > 0 ? s.qo : WPM2[t];
+        r.cooled = q > 0;
+        if (r.cooled) {
+            r.watts = r.area * q + r.people * (HEAT_PP[t] > 0 ? HEAT_PP[t] : 130);
+            r.sa = r.tr() * 189f; // 400 cfm per TR
+            r.fa = RP[t] * r.people + RA[t] * r.area;
+            float kw = r.kw();
+            if (kw > 0) {
+                r.units = (int) Math.max(1, Math.ceil(kw / 22.4f));
+                r.unitKw = unitSize(kw / r.units);
+                r.cu = branchCu(r.unitKw);
+            }
+        }
+        float ach10 = r.vol * 10f / 3.6f;
+        int[] f = fixOf(s);
+        if (t == 15 || t == 16) r.ex = Math.max(ach10, 25f * (f[0] + f[4]));
+        else if (t == 4) r.ex = Math.max(ach10, 50f);
+        else if (t == 17) r.ex = ach10;
+        for (int i = 0; i < FIX.length; i++) {
+            r.wsfu += f[i] * (pub ? WSFU_PUB[i] : WSFU_PRI[i]);
+            r.dfu += f[i] * (pub ? DFU_PUB[i] : DFU_PRI[i]);
+        }
+        r.hasWc = f[0] > 0;
+        if (r.wsfu > 0) {
+            r.lps = flowLps(r.wsfu);
+            r.cw = waterPipe(r.lps, 20);
+        }
+        if (r.dfu > 0) r.dr = drainBranch(r.dfu, r.hasWc);
+        return r;
+    }
+
+    // ---- VRF ----
+    static final float[] VRF_KW = {2.2f, 2.8f, 3.6f, 4.5f, 5.6f, 7.1f, 8.0f, 9.0f, 11.2f, 14.0f, 16.0f, 22.4f};
+
+    static float unitSize(float kw) {
+        for (float v : VRF_KW) if (v >= kw * 0.98f) return v;
+        return VRF_KW[VRF_KW.length - 1];
+    }
+
+    /** Liquid + gas copper to one indoor unit. */
+    static String branchCu(float kw) {
+        if (kw <= 5.6f) return "1/4\"+1/2\"";
+        if (kw <= 16f) return "3/8\"+5/8\"";
+        return "3/8\"+3/4\"";
+    }
+
+    /** Liquid + gas copper for a main carrying this much indoor capacity. */
+    static String mainCu(float kw) {
+        if (kw < 15f) return "3/8\"+5/8\"";
+        if (kw < 22.4f) return "3/8\"+3/4\"";
+        if (kw < 29f) return "3/8\"+7/8\"";
+        if (kw < 47f) return "1/2\"+1-1/8\"";
+        if (kw < 71f) return "5/8\"+1-1/8\"";
+        if (kw < 104f) return "5/8\"+1-3/8\"";
+        if (kw < 140f) return "3/4\"+1-5/8\"";
+        return "7/8\"+1-5/8\"";
+    }
+
+    /** Outdoor unit, HP, for this much indoor capacity. */
+    static int outdoorHp(float kw) {
+        float hp = kw / 2.8f;
+        int[] std = {4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48};
+        for (int v : std) if (v >= hp * 0.98f) return v;
+        return (int) Math.ceil(hp / 2f) * 2;
+    }
+
+    /** AC condensate drain for this many units. */
+    static String cdp(int units) {
+        if (units <= 1) return "\u00D820";
+        if (units <= 3) return "\u00D825";
+        if (units <= 8) return "\u00D832";
+        if (units <= 15) return "\u00D840";
+        return "\u00D850";
+    }
+
+    // ---- water supply ----
+    private static final float[][] HUNTER = {{0, 0}, {1, 3}, {2, 5}, {3, 6.5f}, {4, 8}, {5, 9.4f}, {6, 10.7f},
+            {7, 11.8f}, {8, 12.8f}, {9, 13.7f}, {10, 14.6f}, {12, 16}, {15, 17.5f}, {20, 19.6f}, {25, 21.5f},
+            {30, 23.3f}, {40, 26.3f}, {50, 29.1f}, {60, 32}, {80, 38}, {100, 43.5f}, {120, 48}, {140, 52.5f},
+            {160, 57}, {200, 65}, {250, 75}, {300, 85}, {400, 105}, {500, 124}, {750, 170}, {1000, 208},
+            {2000, 325}, {3000, 435}};
+
+    /** Peak flow (L/s) for these fixture units: Hunter's curve, flush tanks. */
+    static float flowLps(float wsfu) {
+        if (wsfu <= 0) return 0;
+        for (int i = 1; i < HUNTER.length; i++) {
+            if (wsfu <= HUNTER[i][0]) {
+                float a = HUNTER[i - 1][0], b = HUNTER[i][0];
+                float g = HUNTER[i - 1][1] + (HUNTER[i][1] - HUNTER[i - 1][1]) * (wsfu - a) / (b - a);
+                return g * 0.0631f;
+            }
+        }
+        return HUNTER[HUNTER.length - 1][1] * 0.0631f;
+    }
+
+    private static final int[] DN = {15, 20, 25, 32, 40, 50, 65, 80, 100, 125, 150};
+    private static final float[] ID = {15.8f, 20.9f, 26.6f, 35.1f, 40.9f, 52.5f, 62.7f, 77.9f, 102.3f, 128.2f, 154.1f};
+
+    /** Smallest pipe that keeps this flow at or under 1.5 m/s (2 m/s from \u00D865), not under minDn. */
+    static String waterPipe(float lps, int minDn) {
+        for (int i = 0; i < DN.length; i++) {
+            if (DN[i] < minDn) continue;
+            float a = (float) (Math.PI * Math.pow(ID[i] / 1000f, 2) / 4);
+            float v = lps / 1000f / a;
+            if (v <= (DN[i] >= 65 ? 2.0f : 1.5f)) return "\u00D8" + DN[i];
+        }
+        return "\u00D8" + DN[DN.length - 1];
+    }
+
+    // ---- drainage ----
+    private static final int[] BR_DN = {40, 50, 65, 80, 100, 125, 150};
+    private static final float[] BR_DFU = {3, 6, 12, 20, 160, 360, 620};
+    private static final int[] MAIN_DN = {50, 65, 80, 100, 125, 150, 200, 250};
+    private static final float[] MAIN_DFU = {21, 24, 42, 216, 480, 840, 1920, 3500};
+
+    /** A horizontal fixture branch (IPC 710.1(2)); a WC needs \u00D8100. */
+    static String drainBranch(float dfu, boolean wc) {
+        for (int i = 0; i < BR_DN.length; i++) {
+            if (wc && BR_DN[i] < 100) continue;
+            if (dfu <= BR_DFU[i]) return "\u00D8" + BR_DN[i];
+        }
+        return "\u00D8150";
+    }
+
+    /** A building drain at 2% (IPC 710.1(1)). */
+    static String drainMain(float dfu, boolean wc) {
+        for (int i = 0; i < MAIN_DN.length; i++) {
+            if (wc && MAIN_DN[i] < 100) continue;
+            if (dfu <= MAIN_DFU[i]) return "\u00D8" + MAIN_DN[i];
+        }
+        return "\u00D8250";
+    }
+
+    // ---- the whole floor ----
+
+    static final class Total {
+        float area, watts, fa, ex, wsfu, dfu, unitKw;
+        int people, rooms, units;
+        boolean wc;
+
+        float kw() {
+            return watts / 1000f;
+        }
+
+        float tr() {
+            return watts / 3517f;
+        }
+    }
+
+    static Total total(List<Marks.Stamp> rooms, float mm, boolean pub) {
+        Total t = new Total();
+        for (Marks.Stamp s : rooms) {
+            R r = calc(s, mm, pub);
+            t.rooms++;
+            t.area += r.area;
+            t.watts += r.watts;
+            t.fa += r.fa;
+            t.ex += r.ex;
+            t.wsfu += r.wsfu;
+            t.dfu += r.dfu;
+            t.people += r.people;
+            t.units += r.units;
+            t.unitKw += r.unitKw * r.units;
+            t.wc |= r.hasWc;
+        }
+        return t;
+    }
+
+    static String f1(float v) {
+        return String.format(Locale.US, "%.1f", v);
+    }
+
+    static String f2(float v) {
+        return String.format(Locale.US, "%.2f", v);
+    }
+
+    static String f0(float v) {
+        return String.format(Locale.US, "%.0f", v);
+    }
+
+    /** What is written in the middle of a room on the drawing. */
+    static String[] labelLines(Marks.Stamp s, float mm, boolean pub) {
+        R r = calc(s, mm, pub);
+        String name = s.text == null || s.text.trim().isEmpty() ? typeName(s.sym) : s.text.trim();
+        ArrayList<String> l = new ArrayList<>();
+        l.add(name);
+        if (!r.scaled) {
+            l.add("set the scale");
+        } else {
+            l.add(f1(r.area) + " m\u00B2");
+            if (r.cooled) l.add(f1(r.kw()) + " kW \u00B7 " + f2(r.tr()) + " TR");
+            else if (r.ex > 0) l.add("Exhaust " + f0(r.ex) + " L/s");
+        }
+        return l.toArray(new String[0]);
+    }
+
+    // ---- drawing a room ----
+
+    private static final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    static int color(Marks.Stamp s) {
+        return TYPE_COLOR[clampType(s.sym)];
+    }
+
+    static float edgeWidth(Marks.Stamp s) {
+        return Math.max(s.th * 0.14f, 0.4f);
+    }
+
+    /** The room in page units: a light wash of its type's colour, a dashed edge and its label. */
+    static void drawRoom(Canvas c, Marks.Stamp s, float mm, boolean pub) {
+        int col = color(s);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor((col & 0x00FFFFFF) | 0x1F000000);
+        c.drawRect(s.rect, fill);
+        edge.setStyle(Paint.Style.STROKE);
+        edge.setColor(col);
+        float ew = edgeWidth(s);
+        edge.setStrokeWidth(ew);
+        edge.setPathEffect(new DashPathEffect(new float[]{ew * 6, ew * 3}, 0));
+        c.drawRect(s.rect.left + ew / 2, s.rect.top + ew / 2, s.rect.right - ew / 2, s.rect.bottom - ew / 2, edge);
+        drawLabel(c, s, labelLines(s, mm, pub), s.rect.centerX(), s.rect.centerY(), col);
+    }
+
+    /** Text height used for a room's label, fitted inside it. */
+    static float labelSize(Marks.Stamp s, String[] lines) {
+        float th = s.th;
+        txt.setTypeface(Typeface.DEFAULT_BOLD);
+        txt.setTextSize(100);
+        float wMax = 0;
+        for (String l : lines) wMax = Math.max(wMax, txt.measureText(l));
+        float fitW = s.rect.width() * 0.9f / (wMax / 100f);
+        float fitH = s.rect.height() * 0.85f / (lines.length * 1.25f);
+        return Math.max(0.5f, Math.min(th, Math.min(fitW, fitH)));
+    }
+
+    static void drawLabel(Canvas c, Marks.Stamp s, String[] lines, float cx, float cy, int col) {
+        float th = labelSize(s, lines);
+        float lh = th * 1.25f;
+        float y = cy - lh * lines.length / 2 + th * 0.95f;
+        txt.setTextAlign(Paint.Align.CENTER);
+        for (int i = 0; i < lines.length; i++) {
+            txt.setTypeface(i == 0 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            txt.setTextSize(i == 0 ? th : th * 0.85f);
+            txt.setColor(i == 0 ? darker(col) : 0xFF37474F);
+            c.drawText(lines[i], cx, y, txt);
+            y += lh;
+        }
+    }
+
+    private static int darker(int c) {
+        int r = (int) (((c >> 16) & 0xff) * 0.7f), g = (int) (((c >> 8) & 0xff) * 0.7f), b = (int) ((c & 0xff) * 0.7f);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    /** The label as a picture, for the PDF: the bitmap and its size in page units. */
+    static Bitmap labelBitmap(Marks.Stamp s, float mm, boolean pub, float[] outSize) {
+        String[] lines = labelLines(s, mm, pub);
+        float th = labelSize(s, lines);
+        txt.setTypeface(Typeface.DEFAULT_BOLD);
+        txt.setTextSize(th);
+        float w = 0;
+        for (String l : lines) w = Math.max(w, txt.measureText(l));
+        w *= 1.08f;
+        float h = th * 1.25f * lines.length + th * 0.3f;
+        float k = Math.min(8f, 1400f / Math.max(w, 1f));
+        Bitmap b = Bitmap.createBitmap(Math.max(1, (int) (w * k)), Math.max(1, (int) (h * k)), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.scale(k, k);
+        drawLabel(c, s, lines, w / 2, h / 2, color(s));
+        outSize[0] = w;
+        outSize[1] = h;
+        return b;
+    }
+
+    /** Is (px, py) on a room's edge or its label (so the drawing inside stays free to work on)? */
+    static boolean grab(Marks.Stamp s, float px, float py, float tol, boolean whole) {
+        android.graphics.RectF r = s.rect;
+        if (px < r.left - tol || px > r.right + tol || py < r.top - tol || py > r.bottom + tol) return false;
+        if (whole) return true;
+        boolean nearEdge = px < r.left + tol || px > r.right - tol || py < r.top + tol || py > r.bottom - tol;
+        if (nearEdge) return true;
+        String[] lines = {typeName(s.sym), "000.0 m\u00B2", "00.0 kW"};
+        float th = labelSize(s, lines);
+        return Math.abs(px - r.centerX()) < Math.max(th * 4, tol) && Math.abs(py - r.centerY()) < Math.max(th * 2.2f, tol);
+    }
+
+    // ---- the schedule (PDF / Excel) ----
+
+    static final String[] HEADS = {"Room", "Type", "Area m\u00B2", "People", "Load kW", "TR", "Supply L/s",
+            "Fresh air L/s", "Exhaust L/s", "Indoor unit", "Copper", "WSFU", "CW", "DFU", "Drain"};
+
+    static List<String[]> table(List<Marks.Stamp> rooms, float mm, boolean pub) {
+        ArrayList<String[]> out = new ArrayList<>();
+        for (Marks.Stamp s : rooms) {
+            R r = calc(s, mm, pub);
+            String name = s.text == null || s.text.trim().isEmpty() ? typeName(s.sym) : s.text.trim();
+            out.add(new String[]{name, typeName(s.sym), f1(r.area), String.valueOf(r.people),
+                    r.cooled ? f2(r.kw()) : "", r.cooled ? f2(r.tr()) : "", r.cooled ? f0(r.sa) : "",
+                    r.fa > 0 ? f0(r.fa) : "", r.ex > 0 ? f0(r.ex) : "",
+                    r.units > 0 ? (r.units > 1 ? r.units + " \u00D7 " : "") + f1(r.unitKw) + " kW" : "",
+                    r.cu, r.wsfu > 0 ? f1(r.wsfu) : "", r.cw, r.dfu > 0 ? f0(r.dfu) : "", r.dr});
+        }
+        return out;
+    }
+
+    static List<String[]> totals(List<Marks.Stamp> rooms, float mm, boolean pub) {
+        Total t = total(rooms, mm, pub);
+        ArrayList<String[]> l = new ArrayList<>();
+        l.add(new String[]{"Rooms", String.valueOf(t.rooms)});
+        l.add(new String[]{"Floor area", f1(t.area) + " m\u00B2"});
+        l.add(new String[]{"People", String.valueOf(t.people)});
+        l.add(new String[]{"Cooling load", f1(t.kw()) + " kW  \u00B7  " + f1(t.tr()) + " TR  \u00B7  "
+                + f0(t.watts * 3.412f) + " BTU/h"});
+        if (t.units > 0) {
+            l.add(new String[]{"Indoor units", t.units + "  (" + f1(t.unitKw) + " kW in total)"});
+            l.add(new String[]{"VRF outdoor", "\u2248 " + outdoorHp(t.unitKw) + " HP  (main copper " + mainCu(t.unitKw) + ")"});
+            l.add(new String[]{"AC condensate main", cdp(t.units)});
+        }
+        l.add(new String[]{"Fresh air", f0(t.fa) + " L/s"});
+        if (t.ex > 0) l.add(new String[]{"Exhaust", f0(t.ex) + " L/s"});
+        if (t.wsfu > 0) {
+            float q = flowLps(t.wsfu);
+            l.add(new String[]{"Cold water", f1(t.wsfu) + " WSFU  \u00B7  " + f2(q) + " L/s  \u00B7  main " + waterPipe(q, 25)});
+        }
+        if (t.dfu > 0) l.add(new String[]{"Drainage", f0(t.dfu) + " DFU  \u00B7  main " + drainMain(t.dfu, t.wc)});
+        return l;
+    }
+
+    static final String METHOD = "Quick method: W/m\u00B2 by room type (UAE summer) + people; supply air 400 cfm/TR; "
+            + "fresh air ASHRAE 62.1; water Hunter's curve (IPC, flush tanks), \u2264 1.5 m/s; drainage IPC DFU tables. "
+            + "Preliminary figures \u2014 check against a full load calculation.";
+
+    static void writePdf(OutputStream os, List<Marks.Stamp> rooms, String title, float mm, boolean pub) throws Exception {
+        PdfDocument doc = new PdfDocument();
+        final int W = 842, H = 595, M = 30;
+        float[] cw = {92, 70, 38, 34, 38, 30, 44, 46, 42, 56, 62, 34, 32, 30, 36};
+        Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tp.setTextSize(7.5f);
+        tp.setColor(0xFF202124);
+        Paint bold = new Paint(tp);
+        bold.setTypeface(Typeface.DEFAULT_BOLD);
+        Paint head = new Paint(bold);
+        head.setColor(0xFF5F6368);
+        Paint rule = new Paint();
+        rule.setColor(0xFFDADCE0);
+        rule.setStrokeWidth(0.5f);
+        String date = new java.text.SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(new java.util.Date());
+        List<String[]> rows = table(rooms, mm, pub);
+        int pageNo = 0;
+        float y = 0;
+        PdfDocument.Page page = null;
+        Canvas c = null;
+        for (int i = 0; i <= rows.size(); i++) {
+            if (page == null || y > H - M - 20) {
+                if (page != null) doc.finishPage(page);
+                page = doc.startPage(new PdfDocument.PageInfo.Builder(W, H, ++pageNo).create());
+                c = page.getCanvas();
+                Paint t = new Paint(bold);
+                t.setTextSize(16);
+                c.drawText("Loads & services schedule", M, M + 12, t);
+                Paint sub = new Paint(tp);
+                sub.setColor(0xFF5F6368);
+                sub.setTextSize(8.5f);
+                c.drawText(title + "   \u00B7   " + (pub ? "public building" : "villa / private") + "   \u00B7   " + date
+                        + (pageNo > 1 ? "   \u00B7   continued" : ""), M, M + 28, sub);
+                y = M + 48;
+                float x = M;
+                for (int k = 0; k < HEADS.length; k++) {
+                    c.drawText(HEADS[k], x, y, head);
+                    x += cw[k];
+                }
+                y += 5;
+                c.drawLine(M, y, W - M, y, rule);
+                y += 11;
+            }
+            if (i == rows.size()) break;
+            String[] r = rows.get(i);
+            float x = M;
+            for (int k = 0; k < r.length; k++) {
+                c.drawText(fit(r[k], tp, cw[k] - 4), x, y, k == 0 ? bold : tp);
+                x += cw[k];
+            }
+            y += 4;
+            c.drawLine(M, y, W - M, y, rule);
+            y += 10;
+        }
+        // totals
+        List<String[]> tot = totals(rooms, mm, pub);
+        if (y + tot.size() * 13 + 50 > H - M) {
+            doc.finishPage(page);
+            page = doc.startPage(new PdfDocument.PageInfo.Builder(W, H, ++pageNo).create());
+            c = page.getCanvas();
+            y = M + 10;
+        }
+        y += 10;
+        Paint t2 = new Paint(bold);
+        t2.setTextSize(11);
+        c.drawText("Totals", M, y, t2);
+        y += 16;
+        Paint tv = new Paint(tp);
+        tv.setTextSize(9);
+        Paint tb = new Paint(tv);
+        tb.setTypeface(Typeface.DEFAULT_BOLD);
+        for (String[] r : tot) {
+            c.drawText(r[0], M, y, tb);
+            c.drawText(r[1], M + 130, y, tv);
+            y += 13;
+        }
+        y += 8;
+        Paint n = new Paint(tp);
+        n.setColor(0xFF5F6368);
+        c.drawText(fit(METHOD, n, W - 2 * M), M, y, n);
+        if (mm <= 0) {
+            Paint w = new Paint(tp);
+            w.setColor(0xFFB3261E);
+            c.drawText("This page has no scale: areas and loads need it (Scale tool).", M, y + 12, w);
+        }
+        doc.finishPage(page);
+        doc.writeTo(os);
+        doc.close();
+    }
+
+    private static String fit(String s, Paint p, float w) {
+        if (s == null) return "";
+        if (p.measureText(s) <= w) return s;
+        while (s.length() > 1 && p.measureText(s + "\u2026") > w) s = s.substring(0, s.length() - 1);
+        return s + "\u2026";
+    }
+
+    static void writeXlsx(OutputStream os, List<Marks.Stamp> rooms, String title, float mm, boolean pub) throws Exception {
+        ArrayList<String[]> all = new ArrayList<>();
+        all.add(new String[]{"Loads & services schedule \u2013 " + title + " (" + (pub ? "public building" : "villa / private") + ")"});
+        if (mm <= 0) all.add(new String[]{"This page has no scale: areas and loads need it (Scale tool)."});
+        all.add(new String[0]);
+        all.add(HEADS);
+        all.addAll(table(rooms, mm, pub));
+        all.add(new String[0]);
+        all.add(new String[]{"Totals"});
+        all.addAll(totals(rooms, mm, pub));
+        all.add(new String[0]);
+        all.add(new String[]{METHOD});
+        Qs.writeTable(os, "Loads", all, 3);
+    }
+}

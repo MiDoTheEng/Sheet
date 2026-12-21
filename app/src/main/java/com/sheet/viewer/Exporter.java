@@ -491,6 +491,8 @@ final class Exporter {
                           try {
                           if (stp.kind == Marks.Stamp.SYM) {
                             sym(doc, cs, stp, n);
+                          } else if (stp.kind == Marks.Stamp.ROOM) {
+                            room(doc, cs, stp, marks.scaleOf(index), Store.designPublic(ctx));
                           } else if (stp.kind == Marks.Stamp.RECT || stp.kind == Marks.Stamp.OVAL) {
                             shape(cs, stp);
                           } else {
@@ -561,6 +563,29 @@ final class Exporter {
     }
 
     /** Rectangles and ovals go into the PDF as real shapes, sharp at any zoom. */
+    /** A room: a see-through wash of its type's colour, a dashed edge, and its label. */
+    private static void room(PDDocument doc, PDPageContentStream cs, Marks.Stamp s, float mm, boolean pub) throws Exception {
+        int col = Design.color(s);
+        cs.saveGraphicsState();
+        PDExtendedGraphicsState gs = new PDExtendedGraphicsState();
+        gs.setNonStrokingAlphaConstant(0.12f);
+        cs.setGraphicsStateParameters(gs);
+        rgb(cs, col, false);
+        cs.addRect(s.rect.left, s.rect.top, s.rect.width(), s.rect.height());
+        cs.fill();
+        cs.restoreGraphicsState();
+        cs.saveGraphicsState();
+        float ew = Design.edgeWidth(s);
+        rgb(cs, col, true);
+        cs.setLineWidth(ew);
+        cs.setLineDashPattern(new float[]{ew * 6, ew * 3}, 0);
+        cs.addRect(s.rect.left + ew / 2, s.rect.top + ew / 2, s.rect.width() - ew, s.rect.height() - ew);
+        cs.stroke();
+        cs.restoreGraphicsState();
+        float[] sz = new float[2];
+        image(doc, cs, Design.labelBitmap(s, mm, pub, sz), s.rect.centerX(), s.rect.centerY(), 0, sz[0], sz[1]);
+    }
+
     private static void shape(PDPageContentStream cs, Marks.Stamp s) throws Exception {
         float sw = s.shapeWidth();
         float in = sw / 2f;

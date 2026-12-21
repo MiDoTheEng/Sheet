@@ -14,51 +14,119 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 
-/** Home screen: open a PDF, or pick one opened before. */
+/** Start screen: first choose Draw (markup) or Design (rooms, loads, routes), then the drawing. */
 public final class MainActivity extends Activity {
     private static final int REQ_OPEN = 1;
-    private LinearLayout list;
+    private LinearLayout list, files;
+    private LinearLayout drawCard, designCard;
+    private TextView openBtn;
+    /** 0 draw, 1 design, -1 not chosen yet (asked every time the app opens). */
+    private int mode = -1;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         int p = Ui.dp(this, 20);
+        if (b != null) mode = b.getInt("mode", -1);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.BG);
         root.setPadding(p, Ui.dp(this, 36), p, 0);
 
-        TextView title = Ui.label(this, "Sheet", 30, Ui.TEXT);
+        TextView title = Ui.label(this, "MEP Desk", 30, Ui.TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         root.addView(title);
-        TextView sub = Ui.label(this, "PDF & DXF drawings · markup · signature · stamps", 14, Ui.DIM);
+        TextView sub = Ui.label(this, "Drawings, site markup and MEP design", 14, Ui.DIM);
         root.addView(sub);
 
-        TextView open = Ui.label(this, "Open file", 17, 0xFF15161A);
-        open.setTypeface(Typeface.DEFAULT_BOLD);
-        open.setGravity(Gravity.CENTER);
-        open.setBackground(Ui.round(Ui.ACCENT, Ui.dp(this, 14)));
+        TextView ask = Ui.label(this, "WHAT DO YOU WANT TO DO?", 12, Ui.DIM);
+        ask.setTypeface(Typeface.DEFAULT_BOLD);
+        ask.setLetterSpacing(0.12f);
+        ask.setPadding(0, Ui.dp(this, 24), 0, Ui.dp(this, 8));
+        root.addView(ask);
+
+        LinearLayout cards = new LinearLayout(this);
+        cards.setOrientation(LinearLayout.HORIZONTAL);
+        drawCard = card("\u270E  Draw", "Mark up PDF & DXF drawings: pipes, ducts, equipment, notes, signature, quantities");
+        designCard = card("\u25A6  Design", "Draw the rooms: cooling loads, fresh air, water & drainage, and routes laid for you");
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cl.rightMargin = Ui.dp(this, 6);
+        cards.addView(drawCard, cl);
+        LinearLayout.LayoutParams cr = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cr.leftMargin = Ui.dp(this, 6);
+        cards.addView(designCard, cr);
+        root.addView(cards);
+        drawCard.setOnClickListener(v -> choose(0));
+        designCard.setOnClickListener(v -> choose(1));
+
+        files = new LinearLayout(this);
+        files.setOrientation(LinearLayout.VERTICAL);
+        openBtn = Ui.label(this, "Open drawing", 17, 0xFF15161A);
+        openBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        openBtn.setGravity(Gravity.CENTER);
+        openBtn.setBackground(Ui.round(Ui.ACCENT, Ui.dp(this, 14)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 54));
-        lp.topMargin = Ui.dp(this, 24);
-        root.addView(open, lp);
-        open.setOnClickListener(v -> pick());
+        lp.topMargin = Ui.dp(this, 20);
+        files.addView(openBtn, lp);
+        openBtn.setOnClickListener(v -> pick());
 
         TextView recent = Ui.label(this, "RECENT", 12, Ui.DIM);
         recent.setTypeface(Typeface.DEFAULT_BOLD);
         recent.setLetterSpacing(0.12f);
-        recent.setPadding(0, Ui.dp(this, 28), 0, Ui.dp(this, 8));
-        root.addView(recent);
+        recent.setPadding(0, Ui.dp(this, 24), 0, Ui.dp(this, 8));
+        files.addView(recent);
 
         ScrollView sv = new ScrollView(this);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list);
-        root.addView(sv, new LinearLayout.LayoutParams(
+        files.addView(sv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(files, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+        styleCards();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("mode", mode);
+    }
+
+    private LinearLayout card(String head, String body) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(this, 14);
+        c.setPadding(pad, pad, pad, pad);
+        TextView h = Ui.label(this, head, 19, Ui.TEXT);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        c.addView(h);
+        TextView t = Ui.label(this, body, 12.5f, Ui.DIM);
+        t.setPadding(0, Ui.dp(this, 6), 0, 0);
+        c.addView(t);
+        c.setClickable(true);
+        return c;
+    }
+
+    private void choose(int m) {
+        mode = m;
+        styleCards();
+        fill();
+    }
+
+    private void styleCards() {
+        android.graphics.drawable.GradientDrawable a = Ui.round(mode == 0 ? 0x33FFB020 : Ui.CARD, Ui.dp(this, 14));
+        if (mode == 0) a.setStroke(Ui.dp(this, 2), Ui.ACCENT);
+        drawCard.setBackground(a);
+        android.graphics.drawable.GradientDrawable d = Ui.round(mode == 1 ? 0x33FFB020 : Ui.CARD, Ui.dp(this, 14));
+        if (mode == 1) d.setStroke(Ui.dp(this, 2), Ui.ACCENT);
+        designCard.setBackground(d);
+        files.setVisibility(mode < 0 ? View.GONE : View.VISIBLE);
+        openBtn.setText(mode == 1 ? "Open a plan to design on" : "Open drawing");
     }
 
     @Override
@@ -69,6 +137,7 @@ public final class MainActivity extends Activity {
 
     private void fill() {
         list.removeAllViews();
+        if (mode < 0) return;
         ArrayList<String[]> recents = Store.recents(this);
         if (recents.isEmpty()) {
             list.addView(Ui.label(this, "Files you open will show here.", 14, Ui.DIM));
@@ -135,6 +204,7 @@ public final class MainActivity extends Activity {
     private void view(Uri u) {
         Intent i = new Intent(this, ViewerActivity.class);
         i.setData(u);
+        i.putExtra("design", mode == 1);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         startActivity(i);
     }
