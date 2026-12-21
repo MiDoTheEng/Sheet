@@ -3612,7 +3612,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             box.addView(w);
         }
         LinearLayout acts = flowRow();
-        miniChip(acts, "\u2192 Calcs", Ui.ACCENT, v -> sendToCalcs());
+        miniChip(acts, "\u2192 Calculations", Ui.ACCENT, v -> sendToCalcs());
         miniChip(acts, "\u2B07 PDF", Ui.ACCENT, v -> loadsSave(false));
         miniChip(acts, "\u2B07 Excel", Ui.ACCENT, v -> loadsSave(true));
         box.addView(acts);
@@ -4393,7 +4393,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             i.putExtra("mep", o.toString());
             startActivity(i);
         } catch (Exception e) {
-            Ui.toast(this, "Couldn't send to Calcs: " + e.getMessage());
+            Ui.toast(this, "Couldn't send to Calculations: " + e.getMessage());
         }
     }
 }

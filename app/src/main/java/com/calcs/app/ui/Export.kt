@@ -119,7 +119,7 @@ object Exporter {
             else -> branches[0].title
         }
         val slug = { s: String -> s.replace(Regex("[^A-Za-z0-9\\u0600-\\u06FF]+"), "_").trim('_').take(40) }
-        val name = listOf("Calcs", slug(app.project.name).ifEmpty { "Project" }, slug(title), today).joinToString("_") + if (pdf) ".pdf" else ".xlsx"
+        val name = listOf("Calculations", slug(app.project.name).ifEmpty { "Project" }, slug(title), today).joinToString("_") + if (pdf) ".pdf" else ".xlsx"
         val bytes = if (pdf) {
             val painter = AndroidPainter(ctx)
             val accent = if (branches.size > 1) 0xFF27364A.toInt() else branches[0].accent.toInt()
@@ -134,7 +134,7 @@ object Exporter {
         project.replace(Regex("[\\\\/:*?\"<>|]"), " ").replace(Regex("\\s+"), " ").trim().trim('.').take(60).ifEmpty { "Untitled project" }
 
     fun save(ctx: Context, name: String, bytes: ByteArray, project: String): Saved {
-        val folder = "Calcs/" + projectFolder(project)
+        val folder = "MEP Calculations/" + projectFolder(project)
         val mime = if (name.endsWith(".pdf")) "application/pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         val cr = ctx.contentResolver
         val v = ContentValues().apply {
@@ -152,7 +152,7 @@ object Exporter {
     /** Writes <project>.calcs into the project's folder (replaces the older backup of the same project). */
     fun saveBackup(ctx: Context, app: AppState): Saved {
         val folderName = projectFolder(app.project.name)
-        val rel = Environment.DIRECTORY_DOWNLOADS + "/Calcs/" + folderName + "/"
+        val rel = Environment.DIRECTORY_DOWNLOADS + "/MEP Calculations/" + folderName + "/"
         val name = "$folderName.calcs"
         val mime = "application/octet-stream"
         val bytes = app.backupText().toByteArray(Charsets.UTF_8)
@@ -167,7 +167,7 @@ object Exporter {
         val existing = uri
         if (existing != null) {
             cr.openOutputStream(existing, "wt")?.use { it.write(bytes) } ?: error("Could not write the backup")
-            return Saved(existing, mime, name, "Downloads/Calcs/$folderName")
+            return Saved(existing, mime, name, "Downloads/MEP Calculations/$folderName")
         }
         val v = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -178,7 +178,7 @@ object Exporter {
         val created = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("Could not create the backup")
         cr.openOutputStream(created)?.use { it.write(bytes) } ?: error("Could not write the backup")
         cr.update(created, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-        return Saved(created, mime, name, "Downloads/Calcs/$folderName")
+        return Saved(created, mime, name, "Downloads/MEP Calculations/$folderName")
     }
 
     fun open(ctx: Context, s: Saved) {

@@ -226,7 +226,7 @@ fun HomeScreen(app: AppState) {
         if (uri != null) {
             val text = try { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } } catch (_: Exception) { null }
             val name = text?.let { app.importBackup(it) }
-            msg = if (name != null) "Opened “$name”. The project you had open is kept in Old projects." else "That file is not a Calcs backup (.calcs)."
+            msg = if (name != null) "Opened “$name”. The project you had open is kept in Old projects." else "That file is not a Calculations backup (.calcs)."
         }
     }
     fun backup() {
@@ -239,7 +239,7 @@ fun HomeScreen(app: AppState) {
         containerColor = cc.bg,
         topBar = {
             TopAppBar(
-                title = { Column { Text("Calcs", fontWeight = FontWeight.ExtraBold); Text("MEP design calculations · v" + appVersion(), style = T.small, color = cc.muted) } },
+                title = { Column { Text("Calculations", fontWeight = FontWeight.ExtraBold); Text("MEP design calculations · v" + appVersion(), style = T.small, color = cc.muted) } },
                 actions = { ExportActions(app, Catalog.BRANCHES) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = cc.surface)
             )
@@ -280,7 +280,7 @@ fun HomeScreen(app: AppState) {
     msg?.let { m -> AlertDialog(onDismissRequest = { msg = null }, text = { Text(m) }, confirmButton = { TextButton(onClick = { msg = null }) { Text("OK") } }) }
     backupSaved?.let { b ->
         AlertDialog(onDismissRequest = { backupSaved = null }, title = { Text("Backup saved") },
-            text = { Text("${b.name}\nin ${b.folder}\n\nOpen this file on any device with Calcs installed (Open backup file) to get the whole project back. Share it to Drive or WhatsApp to keep a copy.") },
+            text = { Text("${b.name}\nin ${b.folder}\n\nOpen this file on any device with MEP installed (Calculations → Open backup file) to get the whole project back. Share it to Drive or WhatsApp to keep a copy.") },
             confirmButton = { TextButton(onClick = { backupSaved = null; Exporter.share(ctx, b) }) { Text("Share") } },
             dismissButton = { TextButton(onClick = { backupSaved = null }) { Text("Done") } })
     }

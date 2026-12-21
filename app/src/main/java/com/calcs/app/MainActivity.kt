@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
         val uri = intent.data ?: return
         val text = try { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } } catch (_: Exception) { null }
         val name = text?.let { app.importBackup(it) }
-        Toast.makeText(this, if (name != null) "Opened “$name”. The previous project is in Old projects." else "This file is not a Calcs backup.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, if (name != null) "Opened “$name”. The previous project is in Old projects." else "This file is not a Calculations backup.", Toast.LENGTH_LONG).show()
         app.screen = com.calcs.app.ui.Screen.Home
     }
 

@@ -110,7 +110,7 @@ object Xlsx {
         val p = m.project
         val sum = Sheet(safe("Summary"), st); sheets.add(sum)
         var r = 0
-        sum.set(r, 0, "Calcs – MEP calculation summary", "title"); sum.heights[r] = 22.0; r++
+        sum.set(r, 0, "MEP Calculations – summary", "title"); sum.heights[r] = 22.0; r++
         sum.set(r++, 0, "Educational tool – verify every value against the governing code edition and authority requirements.", "sub"); r++
         listOf("Project" to p.name, "Location" to p.location, "Prepared by" to p.engineer, "Client / reference" to p.client, "Date" to p.date.ifBlank { m.date })
             .filter { it.second.isNotBlank() }.forEach { sum.set(r, 0, it.first, "label"); sum.set(r, 1, it.second, "normal"); r++ }

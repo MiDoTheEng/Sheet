@@ -22,14 +22,14 @@
         <!-- Calcs: the calculations section (water, drainage, rain, fire, HVAC) -->
         <activity
             android:name="com.calcs.app.MainActivity"
-            android:label="Calcs"
+            android:label="Calculations"
             android:theme="@style/CalcsTheme"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <!-- open a .calcs project backup from a file manager, Drive, WhatsApp… -->
-            <intent-filter android:label="Open in Calcs">
+            <intent-filter android:label="Open in MEP Calculations">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />

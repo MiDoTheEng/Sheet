@@ -62,7 +62,7 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         rl.topMargin = Ui.dp(this, 12);
         root.addView(reviewCard, rl);
-        calcsCard = card("\u2211  Calcs", "Water supply, drainage, rainwater, fire fighting, HVAC \u2014 calculations with PDF & Excel reports");
+        calcsCard = card("\u2211  Calculations", "Water supply, drainage, rainwater, fire fighting, HVAC \u2014 calculations with PDF & Excel reports");
         LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         kl.topMargin = Ui.dp(this, 12);
