@@ -1,5 +1,7 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
 }
 
 android {
@@ -8,10 +10,10 @@ android {
 
     defaultConfig {
         applicationId 'com.sheet.viewer'
-        minSdk 26
+        minSdk 29
         targetSdk 34
-        versionCode 83
-        versionName '2.2'
+        versionCode 84
+        versionName '3.0'
     }
 
     // A fixed key kept in the project, so every new build installs over the previous one
@@ -35,10 +37,14 @@ android {
         }
     }
 
+    // Calcs (the calculations section) is written with Jetpack Compose.
+    buildFeatures { compose true }
+
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_11
-        targetCompatibility JavaVersion.VERSION_11
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
+    kotlinOptions { jvmTarget = '17' }
 
     packaging {
         resources {
@@ -56,4 +62,14 @@ android {
 dependencies {
     // Writes the doodles, signature and stamps into the PDF file when saving.
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+
+    // Calcs
+    implementation platform('androidx.compose:compose-bom:2024.10.01')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-core'
+    implementation 'androidx.activity:activity-compose:1.9.3'
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.profileinstaller:profileinstaller:1.4.1'
 }

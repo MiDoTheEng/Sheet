@@ -18,7 +18,7 @@ import java.util.ArrayList;
 public final class MainActivity extends Activity {
     private static final int REQ_OPEN = 1;
     private LinearLayout list, files;
-    private LinearLayout drawCard, designCard, reviewCard;
+    private LinearLayout drawCard, designCard, reviewCard, calcsCard;
     private TextView openBtn;
     /** 0 draw, 1 design, -1 not chosen yet (asked every time the app opens). */
     private int mode = -1;
@@ -62,6 +62,13 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         rl.topMargin = Ui.dp(this, 12);
         root.addView(reviewCard, rl);
+        calcsCard = card("\u2211  Calcs", "Water supply, drainage, rainwater, fire fighting, HVAC \u2014 calculations with PDF & Excel reports");
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        kl.topMargin = Ui.dp(this, 12);
+        root.addView(calcsCard, kl);
+        calcsCard.setBackground(Ui.round(Ui.CARD, Ui.dp(this, 14)));
+        calcsCard.setOnClickListener(v -> startActivity(new Intent(this, com.calcs.app.MainActivity.class)));
         drawCard.setOnClickListener(v -> choose(0));
         designCard.setOnClickListener(v -> choose(1));
         reviewCard.setOnClickListener(v -> choose(2));

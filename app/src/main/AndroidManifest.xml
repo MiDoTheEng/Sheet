@@ -19,6 +19,25 @@
             </intent-filter>
         </activity>
 
+        <!-- Calcs: the calculations section (water, drainage, rain, fire, HVAC) -->
+        <activity
+            android:name="com.calcs.app.MainActivity"
+            android:label="Calcs"
+            android:theme="@style/CalcsTheme"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <!-- open a .calcs project backup from a file manager, Drive, WhatsApp… -->
+            <intent-filter android:label="Open in Calcs">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".CropActivity"
             android:exported="false" />

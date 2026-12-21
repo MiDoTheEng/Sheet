@@ -3612,6 +3612,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             box.addView(w);
         }
         LinearLayout acts = flowRow();
+        miniChip(acts, "\u2192 Calcs", Ui.ACCENT, v -> sendToCalcs());
         miniChip(acts, "\u2B07 PDF", Ui.ACCENT, v -> loadsSave(false));
         miniChip(acts, "\u2B07 Excel", Ui.ACCENT, v -> loadsSave(true));
         box.addView(acts);
@@ -4337,5 +4338,62 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             final String m = msg;
             runOnUiThread(() -> Ui.toast(this, m));
         }, "sheet-comments").start();
+    }
+
+    /**
+     * Opens Calcs with a new project made from this page: the rooms (area, type, people, height,
+     * fixtures) and the drawn ducts and pipes (size, length).
+     */
+    private void sendToCalcs() {
+        try {
+            float mm = marks.scaleOf(pageIndex);
+            boolean pub = Store.designPublic(this);
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("name", name + " \u00B7 p." + (pageIndex + 1));
+            o.put("pub", pub);
+            org.json.JSONArray rooms = new org.json.JSONArray();
+            for (Marks.Stamp s : roomsOnPage()) {
+                Design.R r = Design.calc(s, mm, pub);
+                org.json.JSONObject j = new org.json.JSONObject();
+                j.put("name", roomName(s));
+                j.put("type", Design.clampType(s.sym));
+                j.put("area", r.area);
+                j.put("people", r.people);
+                j.put("height", s.rh);
+                j.put("cooled", r.cooled);
+                org.json.JSONArray fx = new org.json.JSONArray();
+                for (int v : Design.fixOf(s)) fx.put(v);
+                j.put("fix", fx);
+                rooms.put(j);
+            }
+            o.put("rooms", rooms);
+            org.json.JSONArray ducts = new org.json.JSONArray(), water = new org.json.JSONArray(), drain = new org.json.JSONArray();
+            for (Marks.Item it : marks.list(pageIndex)) {
+                if (!(it instanceof Marks.Run)) continue;
+                Marks.Run r = (Marks.Run) it;
+                float len = 0;
+                for (int i = 2; i + 1 < r.n; i += 2) len += (float) Math.hypot(r.pts[i] - r.pts[i - 2], r.pts[i + 1] - r.pts[i - 1]);
+                org.json.JSONObject j = new org.json.JSONObject();
+                j.put("size", r.size == null ? "" : r.size.trim());
+                j.put("tag", r.tag == null ? "" : r.tag.trim());
+                j.put("len", mm > 0 ? len * mm / 1000f : 0);
+                j.put("flex", r.flex);
+                if (r.kind == Marks.Run.DUCT) ducts.put(j);
+                else if (r.sys == 0 || r.sys == 1) water.put(j);
+                else if (r.sys == 2) drain.put(j);
+            }
+            o.put("ducts", ducts);
+            o.put("water", water);
+            o.put("drain", drain);
+            if (rooms.length() == 0 && ducts.length() + water.length() + drain.length() == 0) {
+                Ui.toast(this, "Nothing on this page to send: draw rooms (Design) or ducts and pipes first");
+                return;
+            }
+            Intent i = new Intent(this, com.calcs.app.MainActivity.class);
+            i.putExtra("mep", o.toString());
+            startActivity(i);
+        } catch (Exception e) {
+            Ui.toast(this, "Couldn't send to Calcs: " + e.getMessage());
+        }
     }
 }
