@@ -1307,6 +1307,30 @@ final class PageView extends View {
      */
     void commitRun(Marks.Run done, boolean dim) {
         if (done.points() < 2) return;
+        // joined to a pipe / duct given its own colour: the new one takes that colour too
+        if (done.col == 0 && items != null) {
+            float tol = Math.max(done.w, Ui.dp(getContext(), 4) / scale);
+            outer:
+            for (int e = 0; e < 2; e++) {
+                int i = e == 0 ? 0 : done.n - 2;
+                for (Marks.Item it : items) {
+                    if (!(it instanceof Marks.Run) || it == done) continue;
+                    Marks.Run o = (Marks.Run) it;
+                    if (o.col != 0 && o.kind == done.kind && o.near(done.pts[i], done.pts[i + 1], tol + o.w / 2)) {
+                        done.col = o.col;
+                        break outer;
+                    }
+                }
+                for (Marks.Item it : items) {
+                    if (!(it instanceof Marks.Fit)) continue;
+                    Marks.Fit f = (Marks.Fit) it;
+                    if (f.col != 0 && f.kind == done.kind && f.near(done.pts[i], done.pts[i + 1], tol)) {
+                        done.col = f.col;
+                        break outer;
+                    }
+                }
+            }
+        }
         if (done.flex) {
             flexSystem(done);
             flexEnds(done);
@@ -1366,6 +1390,13 @@ final class PageView extends View {
         }
         if (absorbed.isEmpty()) marks.add(pageIndex, cur);
         else marks.replace(pageIndex, absorbed, cur);
+        // fittings made at its joints wear its colour
+        if (cur.col != 0) {
+            for (Marks.Item fi : fitsOf(cur)) {
+                Marks.Fit f = (Marks.Fit) fi;
+                if (f.col == 0) f.col = cur.col;
+            }
+        }
         // Joined straight on to one of another size: a reducer.
         updateReducers(cur, false);
         if ((dim || hadDim) && !cur.flex) selDim = addDimFor(cur, false); // a curve gets no straight dimension
@@ -1538,6 +1569,7 @@ final class PageView extends View {
         m.w = a.w;
         m.th = a.th;
         m.flex = a.flex;
+        m.col = a.col != 0 ? a.col : b.col;
         m.t0 = aLast ? a.t0 : a.t1 + 180;
         m.t1 = bLast ? b.t0 + 180 : b.t1;
         // a, ending at the joint (the joint point itself dropped: it is a straight run)
@@ -3735,6 +3767,7 @@ final class PageView extends View {
                             Marks.Run from = runThrough(s[0], s[1], draft.kind);
                             if (from != null) {
                                 draft.th = from.th;
+                                draft.col = from.col;
                                 if (sizePicked && !runSize.isEmpty() && !runSize.equalsIgnoreCase(from.size.trim())) {
                                     // a new size picked while drawing: this piece is that size (a reducer joins them)
                                     draft.size = runSize;
@@ -4098,6 +4131,7 @@ final class PageView extends View {
                         Marks.Run r = newDraft(f.kind, f.sys);
                         r.w = f.type == Marks.Fit.TEE ? f.mw : f.w;
                         r.th = f.th;
+                        r.col = f.col;
                         String sz = f.size.trim();
                         int cut = sz.indexOf('\u00D7');
                         r.size = cut > 0 ? sz.substring(0, cut) : sz;
@@ -4135,6 +4169,7 @@ final class PageView extends View {
                         r.size = from.size;
                         r.w = from.w;
                         r.th = from.th;
+                        r.col = from.col;
                         r.add(lsx, lsy);
                         r.add(lex, ley);
                         commitRun(r, autoDim && !r.flex);
