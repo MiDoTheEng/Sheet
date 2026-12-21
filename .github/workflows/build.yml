@@ -1,4 +1,4 @@
-name: Build MEP Desk APK
+name: Build MEP APK
 
 on:
   push:
@@ -30,9 +30,9 @@ jobs:
           cd "$(dirname "$settings")"
           gradle assembleDebug --no-daemon --stacktrace
           mkdir -p "$GITHUB_WORKSPACE/out"
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/MEP-Desk.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/MEP.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MEP-Desk-APK
-          path: out/MEP-Desk.apk
+          name: MEP-APK
+          path: out/MEP.apk

@@ -34,7 +34,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Ui.BG);
         root.setPadding(p, Ui.dp(this, 36), p, 0);
 
-        TextView title = Ui.label(this, "MEP Desk", 30, Ui.TEXT);
+        TextView title = Ui.label(this, "MEP", 30, Ui.TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         root.addView(title);
         TextView sub = Ui.label(this, "Drawings, site markup and MEP design", 14, Ui.DIM);
