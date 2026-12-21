@@ -1651,6 +1651,8 @@ final class PageView extends View {
         m.th = a.th;
         m.flex = a.flex;
         m.col = a.col != 0 ? a.col : b.col;
+        m.lk = a.lk != 0 ? a.lk : b.lk;
+        m.load = Math.max(a.load, b.load);
         m.t0 = aLast ? a.t0 : a.t1 + 180;
         m.t1 = bLast ? b.t0 + 180 : b.t1;
         // a, ending at the joint (the joint point itself dropped: it is a straight run)
@@ -1709,6 +1711,10 @@ final class PageView extends View {
         return r;
     }
 
+    /** While a route is laid: what each new run carries (see Marks.Run.lk). */
+    private int routeLk;
+    private float routeLoad;
+
     interface Sizer {
         /** The size for a run carrying this much load to this many outlets. */
         String size(float load, int count);
@@ -1720,7 +1726,17 @@ final class PageView extends View {
      * that faces the trunk). Each stretch of trunk is sized for what is still downstream of it,
      * with the step down just past each branch; tees, elbows and reducers come as when drawn by hand.
      */
-    void route(int kind, int sys, float sx, float sy, RectF[] tg, float[] load, Sizer main, String[] branch) {
+    void route(int kind, int sys, float sx, float sy, RectF[] tg, float[] load, Sizer main, String[] branch, int lk) {
+        routeLk = lk;
+        try {
+            route0(kind, sys, sx, sy, tg, load, main, branch);
+        } finally {
+            routeLk = 0;
+            routeLoad = 0;
+        }
+    }
+
+    private void route0(int kind, int sys, float sx, float sy, RectF[] tg, float[] load, Sizer main, String[] branch) {
         int m = tg.length;
         if (m == 0 || items == null) return;
         float mm = marks.scaleOf(pageIndex);
@@ -1757,6 +1773,7 @@ final class PageView extends View {
             if (Math.abs(u[i] - su) < d * 1.5f) u[i] = su + (u[i] >= su ? 1 : -1) * d * 1.5f;
         }
         String keep = runSize;
+        routeLoad = all;
         if (Math.abs(sv - tv) > d * 0.2f) seg(kind, sys, horiz, su, sv, su, tv, main.size(all, m));
         for (int dir = 1; dir >= -1; dir -= 2) {
             ArrayList<Integer> idx = new ArrayList<>();
@@ -1775,12 +1792,14 @@ final class PageView extends View {
                 rem -= load[i];
                 cnt--;
                 if (k == idx.size() - 1) {
+                    routeLoad = segLoad;
                     seg(kind, sys, horiz, from, tv, u[i], tv, main.size(segLoad, segCnt));
                     break;
                 }
                 float next = u[idx.get(k + 1)];
                 if (Math.abs(next - u[i]) < d * 2) continue;
                 float to = u[i] + dir * d;
+                routeLoad = segLoad;
                 seg(kind, sys, horiz, from, tv, to, tv, main.size(segLoad, segCnt));
                 from = to;
                 segLoad = rem;
@@ -1790,6 +1809,7 @@ final class PageView extends View {
         for (int i = 0; i < m; i++) {
             float endV = v[i] + (tv > v[i] ? hv[i] : -hv[i]);
             String bs = branch[i];
+            routeLoad = load[i];
             if (Math.abs(endV - tv) < d * 0.2f) continue;
             if (Math.abs(ou[i] - u[i]) > 1e-3f) {
                 float[] p = horiz ? new float[]{u[i], tv, u[i], endV, ou[i], endV}
@@ -2411,6 +2431,8 @@ final class PageView extends View {
         d.kind = kind;
         d.sys = sys;
         d.size = runSize;
+        d.lk = routeLk;
+        d.load = routeLoad;
         d.flex = runFlex && kind == Marks.Run.DUCT;
         // the thickness last chosen for this kind (page units), else a normal look at this zoom
         d.w = widthForSize(kind, d.size, null, newRunW(kind));

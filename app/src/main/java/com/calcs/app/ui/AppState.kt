@@ -184,8 +184,9 @@ class AppState(private val ctx: Context) {
             val ppl = r.optInt("people", 0); val h = r.optDouble("height", 3.0)
             if (r.optBoolean("cooled")) {
                 val equip = when (type) { 4 -> 40; 19 -> 300; 6, 7, 8, 14 -> 15; 10, 11 -> 20; else -> 10 }
-                cool.add(com.calcs.app.core.row("name" to name, "area" to round1(area), "people" to ppl, "orient" to "N", "wall" to "", "glass" to "",
-                    "roof" to "", "light" to 10, "equip" to equip, "oa" to ""))
+                fun opt(k: String) = if (r.has(k)) round1(r.optDouble(k, 0.0)) else ""
+                cool.add(com.calcs.app.core.row("name" to name, "area" to round1(area), "people" to ppl, "orient" to r.optString("orient", "N").ifEmpty { "N" },
+                    "wall" to opt("wall"), "glass" to opt("glass"), "roof" to opt("roof"), "light" to 10, "equip" to equip, "oa" to ""))
                 val cat = OCC_OF.getOrNull(type)
                 if (cat != null) spaces.add(com.calcs.app.core.row("name" to name, "cat" to cat, "area" to round1(area), "people" to ppl, "ez" to 1))
             }
@@ -218,16 +219,17 @@ class AppState(private val ctx: Context) {
             val d = ducts!!.optJSONObject(i) ?: continue
             val size = d.optString("size")
             dRows.add(com.calcs.app.core.row("name" to label(d, "Duct", i), "type" to if (d.optBoolean("flex")) "Run-out" else if (i == 0) "Main" else "Branch",
-                "shape" to if (size.contains("Ø") || d.optBoolean("flex")) "Round" else "Rectangular", "q" to "", "len" to round1(d.optDouble("len", 0.0)),
+                "shape" to if (size.contains("Ø") || d.optBoolean("flex")) "Round" else "Rectangular",
+                "q" to if (d.has("q")) round1(d.optDouble("q", 0.0)) else "", "len" to round1(d.optDouble("len", 0.0)),
                 "k" to "", "crit" to "No", "depth" to ""))
         }
         for (i in 0 until (water?.length() ?: 0)) {
             val d = water!!.optJSONObject(i) ?: continue
-            wRows.add(com.calcs.app.core.row("name" to label(d, "Pipe", i), "gpm" to "", "vt" to 1.5, "id" to "", "len" to round1(d.optDouble("len", 0.0)), "fpct" to 30))
+            wRows.add(com.calcs.app.core.row("name" to label(d, "Pipe", i), "gpm" to if (d.has("gpm")) round1(d.optDouble("gpm", 0.0)) else "", "vt" to 1.5, "id" to "", "len" to round1(d.optDouble("len", 0.0)), "fpct" to 30))
         }
         for (i in 0 until (drain?.length() ?: 0)) {
             val d = drain!!.optJSONObject(i) ?: continue
-            drRows.add(com.calcs.app.core.row("name" to label(d, "Drain", i), "type" to "Horizontal branch", "dfu" to "", "intervals" to "", "atInterval" to "",
+            drRows.add(com.calcs.app.core.row("name" to label(d, "Drain", i), "type" to "Horizontal branch", "dfu" to if (d.has("dfu")) round1(d.optDouble("dfu", 0.0)) else "", "intervals" to "", "atInterval" to "",
                 "slope" to "", "wc" to if (d.optString("size").contains("100") || d.optString("size").contains("110")) "Yes" else "No", "selected" to inchOf(d.optString("size"))))
         }
         if (dRows.isNotEmpty()) st("hvac-duct").lists["seg"] = dRows

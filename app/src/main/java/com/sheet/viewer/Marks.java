@@ -96,6 +96,12 @@ final class Marks {
         static final int PIPE = 0, DUCT = 1;
         int kind, sys;
         String size = "", tag = "", note = "";
+        /**
+         * What a laid route says this run carries (lk: 0 nothing, 1 kW of indoor units, 2 WSFU,
+         * 3 DFU, 4 L/s of air, 5 units). For Calculations.
+         */
+        float load;
+        int lk;
         /** Line thickness (pipe) or body width (duct), and label text height, in page units. */
         float w, th;
         /** A flexible duct: drawn as a smooth, corrugated curve through its points. */
@@ -363,6 +369,10 @@ final class Marks {
         int ppl = -1;
         float qo;
         int[] fix;
+        /** Room envelope: facing (-1 none, 0..7 = N, NE \u2026 NW), external wall length (m), glass (m\u00B2), roof above. */
+        int face = -1;
+        float extW, glass;
+        boolean roof;
         /** For SYM: which fixture or piece of equipment (see Mep), and what is written on it. */
         int sym;
         String tag = "", size = "", note = "";
@@ -851,6 +861,10 @@ final class Marks {
                     o.put("th", r.th);
                     if (r.flex) o.put("fx", true);
                     if (r.col != 0) o.put("co", r.col);
+                    if (r.lk != 0) {
+                        o.put("lk", r.lk);
+                        o.put("lq", r.load);
+                    }
                     if (!Float.isNaN(r.t0)) o.put("a0", r.t0);
                     if (!Float.isNaN(r.t1)) o.put("a1", r.t1);
                     JSONArray p = new JSONArray();
@@ -887,6 +901,10 @@ final class Marks {
                         o.put("rh", s.rh);
                         o.put("pp", s.ppl);
                         o.put("qo", s.qo);
+                        o.put("fc", s.face);
+                        o.put("ew", s.extW);
+                        o.put("gl", s.glass);
+                        o.put("rf", s.roof);
                         if (s.fix != null) {
                             JSONArray fx = new JSONArray();
                             for (int v : s.fix) fx.put(v);
@@ -1007,6 +1025,8 @@ final class Marks {
                     r.th = (float) o.optDouble("th", 8);
                     r.flex = o.optBoolean("fx", false);
                     r.col = o.optInt("co", 0);
+                    r.lk = o.optInt("lk", 0);
+                    r.load = (float) o.optDouble("lq", 0);
                     if (o.has("a0")) r.t0 = (float) o.optDouble("a0", 0);
                     if (o.has("a1")) r.t1 = (float) o.optDouble("a1", 0);
                     JSONArray p = o.getJSONArray("p");
@@ -1023,6 +1043,10 @@ final class Marks {
                         s.rh = (float) o.optDouble("rh", 3);
                         s.ppl = o.optInt("pp", -1);
                         s.qo = (float) o.optDouble("qo", 0);
+                        s.face = o.optInt("fc", -1);
+                        s.extW = (float) o.optDouble("ew", 0);
+                        s.glass = (float) o.optDouble("gl", 0);
+                        s.roof = o.optBoolean("rf", false);
                         JSONArray fx = o.optJSONArray("fx");
                         if (fx != null) {
                             s.fix = new int[Design.FIX.length];

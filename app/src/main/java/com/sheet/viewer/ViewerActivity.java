@@ -3525,6 +3525,33 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             show.run();
         });
         he.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        box.addView(dialogCaption("Envelope \u2014 goes to Calculations' detailed cooling load"));
+        box.addView(chipRow(new String[]{"\u2014", "N", "NE", "E", "SE", "S", "SW", "W", "NW"}, s.face + 1, v -> {
+            s.face = v - 1;
+            changed(s);
+        }));
+        box.addView(dialogCaption("External wall length, m"));
+        EditText ew = liveField(box, s.extW > 0 ? Design.f1(s.extW) : "", "0", false, t -> {
+            try {
+                s.extW = t.trim().isEmpty() ? 0 : Math.max(0, Float.parseFloat(t.trim()));
+            } catch (Exception ignored) {
+            }
+            changed(s);
+        });
+        ew.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        box.addView(dialogCaption("Glass (windows), m\u00B2"));
+        EditText gl = liveField(box, s.glass > 0 ? Design.f1(s.glass) : "", "0", false, t -> {
+            try {
+                s.glass = t.trim().isEmpty() ? 0 : Math.max(0, Float.parseFloat(t.trim()));
+            } catch (Exception ignored) {
+            }
+            changed(s);
+        });
+        gl.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        box.addView(chipRow(new String[]{"Floor above", "Roof above"}, s.roof ? 1 : 0, v -> {
+            s.roof = v == 1;
+            changed(s);
+        }));
         box.addView(dialogCaption("Fixtures (water & drainage)"));
         for (int i = 0; i < Design.FIX.length; i++) {
             final int fi = i;
@@ -3595,24 +3622,63 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         return b.toString();
     }
 
-    /** Loads: totals for the page and room by room, with PDF / Excel. */
+    /** Loads over the whole building (every page) rather than this page. */
+    private boolean loadsAll;
+
+    /** The rooms in scope, the scale of each one's page, and its page label. */
+    private final java.util.ArrayList<Float> scopeMm = new java.util.ArrayList<>();
+    private final java.util.ArrayList<String> scopeWhere = new java.util.ArrayList<>();
+
+    private java.util.List<Marks.Stamp> scopeRooms(boolean all) {
+        java.util.ArrayList<Marks.Stamp> out = new java.util.ArrayList<>();
+        scopeMm.clear();
+        scopeWhere.clear();
+        int from = all ? 0 : pageIndex, to = all ? Math.max(pageCount, 1) - 1 : pageIndex;
+        for (int p = from; p <= to; p++) {
+            for (Marks.Item it : marks.list(p)) {
+                if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM) {
+                    out.add((Marks.Stamp) it);
+                    scopeMm.add(marks.scaleOf(p));
+                    scopeWhere.add(all ? "p." + (p + 1) : null);
+                }
+            }
+        }
+        return out;
+    }
+
+    private float[] scopeMms() {
+        float[] f = new float[scopeMm.size()];
+        for (int i = 0; i < f.length; i++) f[i] = scopeMm.get(i);
+        return f;
+    }
+
+    private String[] scopeWheres() {
+        return scopeWhere.toArray(new String[0]);
+    }
+
+    /** Loads: totals for the page (or the building) and room by room, with PDF / Excel. */
     private void loadsPanel() {
         LinearLayout box = panelBox();
-        java.util.List<Marks.Stamp> rooms = roomsOnPage();
+        java.util.List<Marks.Stamp> rooms = scopeRooms(loadsAll);
+        final float[] mms = scopeMms();
+        final String[] wh = scopeWheres();
+        box.addView(chipRow(new String[]{"This page", "Whole building (all pages)"}, loadsAll ? 1 : 0, v -> {
+            loadsAll = v == 1;
+            loadsPanel();
+        }));
         if (rooms.isEmpty()) {
             box.addView(dialogCaption("No rooms on this page yet. Use Rooms to draw them."));
             panelRow(box, "\u25A6  Draw rooms", Ui.ACCENT, v -> roomsPanel());
             showToolPanel("loads", "Loads", box);
             return;
         }
-        float mm = marks.scaleOf(pageIndex);
-        if (mm <= 0) {
-            TextView w = Ui.label(this, "No scale on this page: set it (Scale) to get areas and loads.", 12, 0xFFE57373);
+        if (Design.unscaled(mms)) {
+            TextView w = Ui.label(this, "A page here has no scale: set it (Scale) to get areas and loads.", 12, 0xFFE57373);
             w.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
             box.addView(w);
         }
         LinearLayout acts = flowRow();
-        miniChip(acts, "\u2192 Calculations", Ui.ACCENT, v -> sendToCalcs());
+        miniChip(acts, "\u2192 Calculations", Ui.ACCENT, v -> sendToCalcs(loadsAll));
         miniChip(acts, "\u2B07 PDF", Ui.ACCENT, v -> loadsSave(false));
         miniChip(acts, "\u2B07 Excel", Ui.ACCENT, v -> loadsSave(true));
         box.addView(acts);
@@ -3624,11 +3690,12 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             loadsPanel();
         }));
         box.addView(dialogCaption("TOTAL"));
-        for (String[] t : Design.totals(rooms, mm, page.designPublic)) box.addView(kv(t[0], t[1]));
+        for (String[] t : Design.totals(rooms, mms, page.designPublic)) box.addView(kv(t[0], t[1]));
         box.addView(dialogCaption("ROOM BY ROOM (tap to edit)"));
-        for (final Marks.Stamp r : rooms) {
-            Design.R c = Design.calc(r, mm, page.designPublic);
-            StringBuilder b = new StringBuilder(roomName(r));
+        for (int ri = 0; ri < rooms.size(); ri++) {
+            final Marks.Stamp r = rooms.get(ri);
+            Design.R c = Design.calc(r, mms[ri], page.designPublic);
+            StringBuilder b = new StringBuilder(wh[ri] != null ? wh[ri] + " \u00B7 " + roomName(r) : roomName(r));
             b.append("\n").append(Design.f1(c.area)).append(" m\u00B2");
             if (c.cooled) b.append(" \u00B7 ").append(Design.f2(c.kw())).append(" kW \u00B7 ").append(Design.f2(c.tr()))
                     .append(" TR \u00B7 FA ").append(Design.f0(c.fa)).append(" L/s");
@@ -3636,7 +3703,14 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             if (c.ex > 0) b.append(" \u00B7 EA ").append(Design.f0(c.ex)).append(" L/s");
             if (c.wsfu > 0) b.append(" \u00B7 CW ").append(c.cw);
             if (c.dfu > 0) b.append(" \u00B7 D ").append(c.dr);
-            TextView row = panelRow(box, b.toString(), Ui.TEXT, v -> editPanel(r));
+            final boolean here = marks.list(pageIndex).contains(r);
+            TextView row = panelRow(box, b.toString(), Ui.TEXT, v -> {
+                if (!here) {
+                    Ui.toast(this, "It's on another page");
+                    return;
+                }
+                editPanel(r);
+            });
             row.setTextSize(12);
             row.setTypeface(Typeface.DEFAULT);
         }
@@ -3662,7 +3736,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType(excel ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf");
-        i.putExtra(Intent.EXTRA_TITLE, base + " - loads" + (excel ? ".xlsx" : ".pdf"));
+        i.putExtra(Intent.EXTRA_TITLE, base + (loadsAll ? " - building loads" : " - loads") + (excel ? ".xlsx" : ".pdf"));
         try {
             startActivityForResult(i, excel ? REQ_DS_XLSX : REQ_DS_PDF);
         } catch (Exception e) {
@@ -3671,15 +3745,16 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     private void loadsWrite(android.net.Uri out, boolean excel) {
-        final java.util.List<Marks.Stamp> rooms = roomsOnPage();
-        final String title = name + "  \u00B7  page " + (pageIndex + 1);
-        final float mm = marks.scaleOf(pageIndex);
+        final java.util.List<Marks.Stamp> rooms = scopeRooms(loadsAll);
+        final float[] mm = scopeMms();
+        final String[] wh = scopeWheres();
+        final String title = name + (loadsAll ? "  \u00B7  whole building" : "  \u00B7  page " + (pageIndex + 1));
         final boolean pub = page.designPublic;
         new Thread(() -> {
             String msg;
             try (java.io.OutputStream os = getContentResolver().openOutputStream(out)) {
-                if (excel) Design.writeXlsx(os, rooms, title, mm, pub);
-                else Design.writePdf(os, rooms, title, mm, pub);
+                if (excel) Design.writeXlsx(os, rooms, title, mm, wh, pub);
+                else Design.writePdf(os, rooms, title, mm, wh, pub);
                 msg = excel ? "Excel sheet saved" : "PDF saved";
             } catch (Exception e) {
                 msg = "Couldn't save: " + e.getMessage();
@@ -3690,7 +3765,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     private static final String[] ROUTES = {"\u2744  AC refrigerant (VRF copper)", "\u2614  AC condensate (CDP)",
-            "\u25CF  Cold water", "\u25BC  Drainage"};
+            "\u25CF  Cold water", "\u25BC  Drainage", "\u25AD  Supply air duct (from a ducted unit)"};
     private static final int[] UNIT_SYMS = {27, 26, 28};
 
     /** Routes: lay a whole system from where it starts to every room that needs it. */
@@ -3707,6 +3782,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             final int k = i;
             panelRow(box, ROUTES[i], Ui.TEXT, v -> startRoute(k));
         }
+        box.addView(dialogCaption("Supply air duct: pick the rooms the unit serves with Select first (otherwise every air-conditioned room); "
+                + "each gets a diffuser and a branch sized for its supply air."));
         box.addView(dialogCaption("Indoor units the AC routes put in rooms that have none"));
         box.addView(chipRow(new String[]{"Ducted", "Cassette", "Wall-mounted"}, Store.unitKind(this), v -> Store.setUnitKind(this, v)));
         box.addView(dialogCaption("A trunk runs across, with a branch to each room; sizes step down after each branch. "
@@ -3719,7 +3796,19 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         setTool(PageView.HAND);
         page.pointPick = (px, py) -> doRoute(k, px, py);
         Ui.toast(this, "Tap where the " + (k == 0 ? "refrigerant starts (outdoor unit)" : k == 1 ? "condensate goes (drain point)"
-                : k == 2 ? "water comes from (riser / tank)" : "drainage goes (soil stack / manhole)"));
+                : k == 2 ? "water comes from (riser / tank)" : k == 3 ? "drainage goes (soil stack / manhole)"
+                : "supply duct starts (the ducted unit)"));
+    }
+
+    /** A supply diffuser already in this room, or null. */
+    private Marks.Stamp diffuserIn(Marks.Stamp room) {
+        for (Marks.Item it : marks.list(pageIndex)) {
+            if (!(it instanceof Marks.Stamp)) continue;
+            Marks.Stamp u = (Marks.Stamp) it;
+            if (u.kind == Marks.Stamp.SYM && (u.sym == 8 || u.sym == 32 || u.sym == 33)
+                    && room.rect.contains(u.rect.centerX(), u.rect.centerY())) return u;
+        }
+        return null;
     }
 
     /** The indoor unit already in this room, or null. */
@@ -3744,8 +3833,38 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         java.util.ArrayList<String> bs = new java.util.ArrayList<>();
         boolean anyWc = false;
         int placed = 0, n = 0;
+        if (k == 4) {
+            // the rooms picked with Select, if any: one ducted unit seldom serves every room
+            java.util.ArrayList<Marks.Stamp> chosen = new java.util.ArrayList<>();
+            for (Marks.Item it : page.picked) {
+                if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM) chosen.add((Marks.Stamp) it);
+            }
+            if (!chosen.isEmpty()) rooms = chosen;
+        }
         for (Marks.Stamp r : rooms) {
             Design.R c = Design.calc(r, mm, pub);
+            if (k == 4) {
+                if (!c.cooled || c.sa <= 0) continue;
+                Marks.Stamp dfz = diffuserIn(r);
+                if (dfz == null) {
+                    dfz = new Marks.Stamp();
+                    dfz.kind = Marks.Stamp.SYM;
+                    dfz.sym = 8;
+                    dfz.color = Mep.symColor(8);
+                    dfz.th = Ui.dp(this, 11) / page.viewScale();
+                    float w = mm > 0 ? 600 / mm : Math.min(r.rect.width(), r.rect.height()) * 0.2f;
+                    w = Math.min(w, Math.min(r.rect.width(), r.rect.height()) * 0.4f);
+                    float cx = r.rect.centerX(), cy = r.rect.top + r.rect.height() * 0.78f;
+                    dfz.rect.set(cx - w / 2, cy - w / 2, cx + w / 2, cy + w / 2);
+                    dfz.size = Design.f0(c.sa) + " L/s";
+                    marks.add(pageIndex, dfz);
+                    placed++;
+                }
+                tg.add(new RectF(dfz.rect));
+                ld.add(c.sa);
+                bs.add(Design.ductSize(c.sa, true));
+                continue;
+            }
             if (k <= 1) {
                 if (!c.cooled || c.units <= 0) continue;
                 Marks.Stamp u = unitIn(r);
@@ -3790,7 +3909,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         final boolean wc = anyWc;
         PageView.Sizer main;
         int sys;
-        if (k == 0) {
+        if (k == 4) {
+            sys = 0;
+            main = (l, c) -> Design.ductSize(l, false);
+        } else if (k == 0) {
             sys = 11;
             main = (l, c) -> Design.mainCu(l);
         } else if (k == 1) {
@@ -3803,12 +3925,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             sys = 2;
             main = (l, c) -> Design.drainMain(l, wc);
         }
-        page.route(Marks.Run.PIPE, sys, sx, sy, tg.toArray(new RectF[0]), loads, main, bs.toArray(new String[0]));
+        page.route(k == 4 ? Marks.Run.DUCT : Marks.Run.PIPE, sys, sx, sy, tg.toArray(new RectF[0]), loads, main,
+                bs.toArray(new String[0]), k == 0 ? 1 : k == 1 ? 5 : k == 2 ? 2 : k == 3 ? 3 : 4);
         marks.squash(mark);
         page.refresh();
         marksChangedUi();
         saveMarks();
-        Ui.toast(this, tg.size() + " branches laid" + (placed > 0 ? ", " + placed + " indoor units placed" : "")
+        Ui.toast(this, tg.size() + " branches laid" + (placed > 0 ? ", " + placed + (k == 4 ? " diffusers placed" : " indoor units placed") : "")
                 + ". Undo removes the whole route.");
     }
 
@@ -4340,53 +4463,69 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }, "sheet-comments").start();
     }
 
+    private static final String[] FACES = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+
     /**
-     * Opens Calcs with a new project made from this page: the rooms (area, type, people, height,
-     * fixtures) and the drawn ducts and pipes (size, length).
+     * Opens Calculations with a new project made from this page (or every page): the rooms
+     * (area, type, people, height, envelope, fixtures) and the drawn ducts and pipes (size,
+     * length, and what a laid route says they carry).
      */
-    private void sendToCalcs() {
+    private void sendToCalcs(boolean all) {
         try {
-            float mm = marks.scaleOf(pageIndex);
             boolean pub = Store.designPublic(this);
             org.json.JSONObject o = new org.json.JSONObject();
-            o.put("name", name + " \u00B7 p." + (pageIndex + 1));
+            o.put("name", name + (all ? "" : " \u00B7 p." + (pageIndex + 1)));
             o.put("pub", pub);
             org.json.JSONArray rooms = new org.json.JSONArray();
-            for (Marks.Stamp s : roomsOnPage()) {
-                Design.R r = Design.calc(s, mm, pub);
-                org.json.JSONObject j = new org.json.JSONObject();
-                j.put("name", roomName(s));
-                j.put("type", Design.clampType(s.sym));
-                j.put("area", r.area);
-                j.put("people", r.people);
-                j.put("height", s.rh);
-                j.put("cooled", r.cooled);
-                org.json.JSONArray fx = new org.json.JSONArray();
-                for (int v : Design.fixOf(s)) fx.put(v);
-                j.put("fix", fx);
-                rooms.put(j);
+            org.json.JSONArray ducts = new org.json.JSONArray(), water = new org.json.JSONArray(), drain = new org.json.JSONArray();
+            int from = all ? 0 : pageIndex, to = all ? Math.max(pageCount, 1) - 1 : pageIndex;
+            for (int pg = from; pg <= to; pg++) {
+                float mm = marks.scaleOf(pg);
+                String pre = all && pageCount > 1 ? "p." + (pg + 1) + " \u00B7 " : "";
+                for (Marks.Item it : marks.list(pg)) {
+                    if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM) {
+                        Marks.Stamp s = (Marks.Stamp) it;
+                        Design.R r = Design.calc(s, mm, pub);
+                        org.json.JSONObject j = new org.json.JSONObject();
+                        j.put("name", pre + roomName(s));
+                        j.put("type", Design.clampType(s.sym));
+                        j.put("area", r.area);
+                        j.put("people", r.people);
+                        j.put("height", s.rh);
+                        j.put("cooled", r.cooled);
+                        if (s.face >= 0) j.put("orient", FACES[s.face]);
+                        float wall = Math.max(0, s.extW * s.rh - s.glass);
+                        if (wall > 0) j.put("wall", wall);
+                        if (s.glass > 0) j.put("glass", s.glass);
+                        if (s.roof) j.put("roof", r.area);
+                        org.json.JSONArray fx = new org.json.JSONArray();
+                        for (int v : Design.fixOf(s)) fx.put(v);
+                        j.put("fix", fx);
+                        rooms.put(j);
+                    } else if (it instanceof Marks.Run) {
+                        Marks.Run r = (Marks.Run) it;
+                        float len = 0;
+                        for (int i = 2; i + 1 < r.n; i += 2) len += (float) Math.hypot(r.pts[i] - r.pts[i - 2], r.pts[i + 1] - r.pts[i - 1]);
+                        org.json.JSONObject j = new org.json.JSONObject();
+                        j.put("size", r.size == null ? "" : r.size.trim());
+                        j.put("tag", pre + (r.tag == null ? "" : r.tag.trim()));
+                        j.put("len", mm > 0 ? len * mm / 1000f : 0);
+                        j.put("flex", r.flex);
+                        if (r.lk == 4) j.put("q", r.load);
+                        if (r.lk == 2) j.put("gpm", Design.flowLps(r.load) / 0.0630902f);
+                        if (r.lk == 3) j.put("dfu", r.load);
+                        if (r.kind == Marks.Run.DUCT) ducts.put(j);
+                        else if (r.sys == 0 || r.sys == 1) water.put(j);
+                        else if (r.sys == 2) drain.put(j);
+                    }
+                }
             }
             o.put("rooms", rooms);
-            org.json.JSONArray ducts = new org.json.JSONArray(), water = new org.json.JSONArray(), drain = new org.json.JSONArray();
-            for (Marks.Item it : marks.list(pageIndex)) {
-                if (!(it instanceof Marks.Run)) continue;
-                Marks.Run r = (Marks.Run) it;
-                float len = 0;
-                for (int i = 2; i + 1 < r.n; i += 2) len += (float) Math.hypot(r.pts[i] - r.pts[i - 2], r.pts[i + 1] - r.pts[i - 1]);
-                org.json.JSONObject j = new org.json.JSONObject();
-                j.put("size", r.size == null ? "" : r.size.trim());
-                j.put("tag", r.tag == null ? "" : r.tag.trim());
-                j.put("len", mm > 0 ? len * mm / 1000f : 0);
-                j.put("flex", r.flex);
-                if (r.kind == Marks.Run.DUCT) ducts.put(j);
-                else if (r.sys == 0 || r.sys == 1) water.put(j);
-                else if (r.sys == 2) drain.put(j);
-            }
             o.put("ducts", ducts);
             o.put("water", water);
             o.put("drain", drain);
             if (rooms.length() == 0 && ducts.length() + water.length() + drain.length() == 0) {
-                Ui.toast(this, "Nothing on this page to send: draw rooms (Design) or ducts and pipes first");
+                Ui.toast(this, "Nothing to send: draw rooms (Design) or ducts and pipes first");
                 return;
             }
             Intent i = new Intent(this, com.calcs.app.MainActivity.class);

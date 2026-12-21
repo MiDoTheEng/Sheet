@@ -197,6 +197,15 @@ final class Design {
         return "\u00D850";
     }
 
+    /** A rectangular duct for this much supply air (L/s): main ≤ 6 m/s, branch ≤ 4 m/s, ≤ 300 mm deep. */
+    static String ductSize(float lps, boolean branch) {
+        float a = Math.max(lps, 1) / 1000f / (branch ? 4f : 6f); // m²
+        int h = a < 0.03f ? 150 : a < 0.06f ? 200 : a < 0.12f ? 250 : 300;
+        int w = (int) Math.ceil(a / (h / 1000f) * 1000f / 50f) * 50;
+        w = Math.max(w, Math.max(150, h));
+        return w + "x" + h;
+    }
+
     // ---- water supply ----
     private static final float[][] HUNTER = {{0, 0}, {1, 3}, {2, 5}, {3, 6.5f}, {4, 8}, {5, 9.4f}, {6, 10.7f},
             {7, 11.8f}, {8, 12.8f}, {9, 13.7f}, {10, 14.6f}, {12, 16}, {15, 17.5f}, {20, 19.6f}, {25, 21.5f},
@@ -271,10 +280,12 @@ final class Design {
         }
     }
 
-    static Total total(List<Marks.Stamp> rooms, float mm, boolean pub) {
+    /** mm: the scale of each room's page, room by room. */
+    static Total total(List<Marks.Stamp> rooms, float[] mm, boolean pub) {
         Total t = new Total();
-        for (Marks.Stamp s : rooms) {
-            R r = calc(s, mm, pub);
+        for (int i = 0; i < rooms.size(); i++) {
+            Marks.Stamp s = rooms.get(i);
+            R r = calc(s, mm[i], pub);
             t.rooms++;
             t.area += r.area;
             t.watts += r.watts;
@@ -415,11 +426,14 @@ final class Design {
     static final String[] HEADS = {"Room", "Type", "Area m\u00B2", "People", "Load kW", "TR", "Supply L/s",
             "Fresh air L/s", "Exhaust L/s", "Indoor unit", "Copper", "WSFU", "CW", "DFU", "Drain"};
 
-    static List<String[]> table(List<Marks.Stamp> rooms, float mm, boolean pub) {
+    /** where: what goes before each room's name (its floor / page), or null. */
+    static List<String[]> table(List<Marks.Stamp> rooms, float[] mm, String[] where, boolean pub) {
         ArrayList<String[]> out = new ArrayList<>();
-        for (Marks.Stamp s : rooms) {
-            R r = calc(s, mm, pub);
+        for (int i = 0; i < rooms.size(); i++) {
+            Marks.Stamp s = rooms.get(i);
+            R r = calc(s, mm[i], pub);
             String name = s.text == null || s.text.trim().isEmpty() ? typeName(s.sym) : s.text.trim();
+            if (where != null && where[i] != null) name = where[i] + " \u00B7 " + name;
             out.add(new String[]{name, typeName(s.sym), f1(r.area), String.valueOf(r.people),
                     r.cooled ? f2(r.kw()) : "", r.cooled ? f2(r.tr()) : "", r.cooled ? f0(r.sa) : "",
                     r.fa > 0 ? f0(r.fa) : "", r.ex > 0 ? f0(r.ex) : "",
@@ -429,7 +443,7 @@ final class Design {
         return out;
     }
 
-    static List<String[]> totals(List<Marks.Stamp> rooms, float mm, boolean pub) {
+    static List<String[]> totals(List<Marks.Stamp> rooms, float[] mm, boolean pub) {
         Total t = total(rooms, mm, pub);
         ArrayList<String[]> l = new ArrayList<>();
         l.add(new String[]{"Rooms", String.valueOf(t.rooms)});
@@ -456,7 +470,7 @@ final class Design {
             + "fresh air ASHRAE 62.1; water Hunter's curve (IPC, flush tanks), \u2264 1.5 m/s; drainage IPC DFU tables. "
             + "Preliminary figures \u2014 check against a full load calculation.";
 
-    static void writePdf(OutputStream os, List<Marks.Stamp> rooms, String title, float mm, boolean pub) throws Exception {
+    static void writePdf(OutputStream os, List<Marks.Stamp> rooms, String title, float[] mm, String[] where, boolean pub) throws Exception {
         PdfDocument doc = new PdfDocument();
         final int W = 842, H = 595, M = 30;
         float[] cw = {92, 70, 38, 34, 38, 30, 44, 46, 42, 56, 62, 34, 32, 30, 36};
@@ -471,7 +485,7 @@ final class Design {
         rule.setColor(0xFFDADCE0);
         rule.setStrokeWidth(0.5f);
         String date = new java.text.SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(new java.util.Date());
-        List<String[]> rows = table(rooms, mm, pub);
+        List<String[]> rows = table(rooms, mm, where, pub);
         int pageNo = 0;
         float y = 0;
         PdfDocument.Page page = null;
@@ -536,10 +550,10 @@ final class Design {
         Paint n = new Paint(tp);
         n.setColor(0xFF5F6368);
         c.drawText(fit(METHOD, n, W - 2 * M), M, y, n);
-        if (mm <= 0) {
+        if (unscaled(mm)) {
             Paint w = new Paint(tp);
             w.setColor(0xFFB3261E);
-            c.drawText("This page has no scale: areas and loads need it (Scale tool).", M, y + 12, w);
+            c.drawText("A page has no scale: areas and loads need it (Scale tool).", M, y + 12, w);
         }
         doc.finishPage(page);
         doc.writeTo(os);
@@ -553,13 +567,18 @@ final class Design {
         return s + "\u2026";
     }
 
-    static void writeXlsx(OutputStream os, List<Marks.Stamp> rooms, String title, float mm, boolean pub) throws Exception {
+    static boolean unscaled(float[] mm) {
+        for (float v : mm) if (v <= 0) return true;
+        return false;
+    }
+
+    static void writeXlsx(OutputStream os, List<Marks.Stamp> rooms, String title, float[] mm, String[] where, boolean pub) throws Exception {
         ArrayList<String[]> all = new ArrayList<>();
         all.add(new String[]{"Loads & services schedule \u2013 " + title + " (" + (pub ? "public building" : "villa / private") + ")"});
-        if (mm <= 0) all.add(new String[]{"This page has no scale: areas and loads need it (Scale tool)."});
+        if (unscaled(mm)) all.add(new String[]{"A page has no scale: areas and loads need it (Scale tool)."});
         all.add(new String[0]);
         all.add(HEADS);
-        all.addAll(table(rooms, mm, pub));
+        all.addAll(table(rooms, mm, where, pub));
         all.add(new String[0]);
         all.add(new String[]{"Totals"});
         all.addAll(totals(rooms, mm, pub));
