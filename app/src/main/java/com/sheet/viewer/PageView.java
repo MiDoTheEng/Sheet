@@ -579,6 +579,13 @@ final class PageView extends View {
                     return true;
                 }
                 if (tool == SPACE) {
+                    // on a pipe, unit, fixture, note\u2026: open that (rooms are for the space itself)
+                    Marks.Item on = itemAt(e.getX(), e.getY());
+                    if (on != null && !(on instanceof Marks.Stamp && ((Marks.Stamp) on).kind == Marks.Stamp.ROOM)
+                            && !(on instanceof Marks.Stroke && ((Marks.Stroke) on).wall)) {
+                        if (host != null) host.onTapItem(on);
+                        return true;
+                    }
                     if (host != null) host.onSpaceTap((e.getX() - offX) / scale, (e.getY() - offY) / scale);
                     return true;
                 }

@@ -287,6 +287,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 if ("groups".equals(curPanel)) hideToolPanel();
                 else groupsPanel();
             });
+            tool(bar, ToolButton.FIX, "Edit", v -> {
+                if ("fix".equals(curPanel)) hideToolPanel();
+                else fixPanel();
+            });
             tool(bar, ToolButton.LOADS, "Loads", v -> {
                 if ("loads".equals(curPanel)) hideToolPanel();
                 else loadsPanel();
@@ -5471,5 +5475,148 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 j.k == 0 ? 1 : j.k == 2 ? 2 : 3);
         routeCount++;
         runJobs(jobs, i + 1);
+    }
+
+    // ---- Edit after the design: sizes in bulk, and any writing found to be wrong ----
+
+    private boolean fixAll;
+    private String findText = "", replText = "";
+
+    private String sysName(Marks.Run r) {
+        if (r.flex) return "Flexible duct";
+        return r.kind == Marks.Run.DUCT ? Mep.DUCT_NAMES[Math.max(0, Math.min(Mep.DUCT_NAMES.length - 1, r.sys))]
+                : Mep.PIPE_SHORT[Math.max(0, Math.min(Mep.PIPE_SHORT.length - 1, r.sys))];
+    }
+
+    private void fixPanel() {
+        LinearLayout box = panelBox();
+        box.addView(chipRow(new String[]{"This page", "All pages"}, fixAll ? 1 : 0, v -> {
+            fixAll = v == 1;
+            fixPanel();
+        }));
+        // every size in use, system by system: tap one to change all of them at once
+        java.util.LinkedHashMap<String, java.util.ArrayList<Marks.Run>> sizes = new java.util.LinkedHashMap<>();
+        int from = fixAll ? 0 : pageIndex, to = fixAll ? Math.max(pageCount, 1) - 1 : pageIndex;
+        for (int p = from; p <= to; p++) {
+            for (Marks.Item it : marks.list(p)) {
+                if (!(it instanceof Marks.Run)) continue;
+                Marks.Run r = (Marks.Run) it;
+                String key = sysName(r) + "\u0000" + (r.size == null ? "" : r.size.trim());
+                java.util.ArrayList<Marks.Run> l = sizes.get(key);
+                if (l == null) sizes.put(key, l = new java.util.ArrayList<>());
+                l.add(r);
+            }
+        }
+        box.addView(dialogCaption("SIZES \u2014 tap one to change every run of that size in that system (widths, fittings and labels follow)"));
+        if (sizes.isEmpty()) box.addView(dialogCaption("No pipes or ducts here yet."));
+        java.util.ArrayList<String> keys = new java.util.ArrayList<>(sizes.keySet());
+        java.util.Collections.sort(keys);
+        for (String key : keys) {
+            final java.util.ArrayList<Marks.Run> runs = sizes.get(key);
+            String[] kv = key.split("\u0000", -1);
+            float len = 0;
+            for (Marks.Run r : runs) len += r.lengthPage();
+            float mm = marks.scaleOf(pageIndex);
+            String extra = mm > 0 && !fixAll ? "  \u00B7  " + Marks.fmtLen(len * mm, true) : "";
+            TextView row = panelRow(box, kv[0] + "   " + (kv[1].isEmpty() ? "(no size)" : kv[1]) + "   \u00D7" + runs.size() + extra,
+                    Ui.TEXT, v -> changeSize(runs, kv[0], kv[1]));
+            row.setTextSize(12.5f);
+        }
+        // find & replace in any writing
+        box.addView(dialogCaption("FIND & REPLACE \u2014 sizes, tags, notes, room names, unit labels, text and dimensions"));
+        final TextView count = Ui.label(this, "", 12, Ui.DIM);
+        final Runnable recount = () -> {
+            int n = findText.isEmpty() ? 0 : replaceText(findText, replText, false);
+            count.setText(findText.isEmpty() ? "" : n == 0 ? "Not found" : n + (n == 1 ? " place" : " places") + " with \u201c" + findText + "\u201d");
+        };
+        liveField(box, findText, "Find (e.g. \u00D875, FCU-1, Bedrom)", false, t -> {
+            findText = t;
+            recount.run();
+        });
+        liveField(box, replText, "Replace with", false, t -> replText = t);
+        box.addView(count);
+        recount.run();
+        LinearLayout acts = flowRow();
+        miniChip(acts, "Replace all", Ui.ACCENT, v -> {
+            if (findText.isEmpty()) {
+                Ui.toast(this, "Type what to find first");
+                return;
+            }
+            int n = replaceText(findText, replText, true);
+            page.refresh();
+            marksChangedUi();
+            saveMarks();
+            Ui.toast(this, n == 0 ? "Not found" : n + " replaced");
+            fixPanel();
+        });
+        box.addView(acts);
+        box.addView(dialogCaption("To fix one thing only, tap it on the drawing: every pipe, duct, fitting, unit, room and note opens its own panel."));
+        showToolPanel("fix", "Edit", box);
+    }
+
+    private void changeSize(final java.util.List<Marks.Run> runs, String sys, String size) {
+        LinearLayout box = panelBox();
+        box.addView(dialogCaption(sys + " \u00B7 " + (size.isEmpty() ? "no size" : size) + " \u00B7 " + runs.size() + " runs"));
+        final String[] val = {size};
+        liveField(box, size, "New size, e.g. \u00D832 or 600x300", false, t -> val[0] = t.trim());
+        LinearLayout acts = flowRow();
+        miniChip(acts, "Change all " + runs.size(), Ui.ACCENT, v -> {
+            for (Marks.Run r : runs) {
+                r.size = val[0];
+                if (marks.list(pageIndex).contains(r)) page.sizeToWidth(r);
+            }
+            page.refresh();
+            marksChangedUi();
+            saveMarks();
+            Ui.toast(this, runs.size() + " runs now " + val[0]);
+            fixPanel();
+        });
+        miniChip(acts, "\u2039 Back", Ui.TEXT, v -> fixPanel());
+        box.addView(acts);
+        showToolPanel("fix", "Change size", box);
+    }
+
+    private static String rep(String s, String find, String repl, int[] n, boolean doIt) {
+        if (s == null || s.isEmpty()) return s;
+        int at = s.indexOf(find), c = 0;
+        while (at >= 0) {
+            c++;
+            at = s.indexOf(find, at + find.length());
+        }
+        n[0] += c;
+        return doIt && c > 0 ? s.replace(find, repl) : s;
+    }
+
+    /** Counts (and with doIt, makes) the replacement everywhere in scope. */
+    private int replaceText(String find, String repl, boolean doIt) {
+        int[] n = {0};
+        int from = fixAll ? 0 : pageIndex, to = fixAll ? Math.max(pageCount, 1) - 1 : pageIndex;
+        for (int p = from; p <= to; p++) {
+            for (Marks.Item it : marks.list(p)) {
+                if (it instanceof Marks.Run) {
+                    Marks.Run r = (Marks.Run) it;
+                    String before = r.size;
+                    r.size = rep(r.size, find, repl, n, doIt);
+                    r.tag = rep(r.tag, find, repl, n, doIt);
+                    r.note = rep(r.note, find, repl, n, doIt);
+                    if (doIt && before != null && !before.equals(r.size) && p == pageIndex) page.sizeToWidth(r);
+                } else if (it instanceof Marks.Fit) {
+                    Marks.Fit f = (Marks.Fit) it;
+                    f.size = rep(f.size, find, repl, n, doIt);
+                    f.tag = rep(f.tag, find, repl, n, doIt);
+                    f.note = rep(f.note, find, repl, n, doIt);
+                } else if (it instanceof Marks.Stamp) {
+                    Marks.Stamp s = (Marks.Stamp) it;
+                    s.text = rep(s.text, find, repl, n, doIt);
+                    s.tag = rep(s.tag, find, repl, n, doIt);
+                    s.size = rep(s.size, find, repl, n, doIt);
+                    s.note = rep(s.note, find, repl, n, doIt);
+                } else if (it instanceof Marks.Dim) {
+                    Marks.Dim d = (Marks.Dim) it;
+                    d.text = rep(d.text, find, repl, n, doIt);
+                }
+            }
+        }
+        return n[0];
     }
 }
