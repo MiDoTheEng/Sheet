@@ -81,6 +81,48 @@ final class Design {
         return f;
     }
 
+    /** Words on plans and the room type each means (English and Arabic); longest first matters. */
+    private static final String[][] LABELS = {
+            {"MASTER BED", "0"}, {"BEDROOM", "0"}, {"BED ROOM", "0"}, {"GUEST ROOM", "0"}, {"BED", "0"}, {"\u0646\u0648\u0645", "0"},
+            {"MAID", "5"}, {"DRIVER", "5"}, {"\u062E\u0627\u062F\u0645", "5"}, {"\u0633\u0627\u0626\u0642", "5"},
+            {"MAJLIS", "2"}, {"MAJLES", "2"}, {"\u0645\u062C\u0644\u0633", "2"},
+            {"LIVING", "1"}, {"FAMILY", "1"}, {"SITTING", "1"}, {"LOUNGE", "1"}, {"HALL", "1"}, {"\u0645\u0639\u064A\u0634", "1"}, {"\u0635\u0627\u0644", "1"},
+            {"DINING", "3"}, {"\u0637\u0639\u0627\u0645", "3"},
+            {"KITCHEN", "4"}, {"PANTRY", "4"}, {"\u0645\u0637\u0628\u062E", "4"},
+            {"MEETING", "7"}, {"CONFERENCE", "7"}, {"BOARD", "7"},
+            {"CLASS", "8"}, {"LAB", "8"}, {"LIBRARY", "8"}, {"\u0641\u0635\u0644", "8"},
+            {"OFFICE", "6"}, {"ADMIN", "6"}, {"MANAGER", "6"}, {"STAFF", "6"}, {"\u0645\u0643\u062A\u0628", "6"}, {"\u0625\u062F\u0627\u0631", "6"},
+            {"CORRIDOR", "9"}, {"LOBBY", "9"}, {"PASSAGE", "9"}, {"ENTRANCE", "9"}, {"RECEPTION", "9"}, {"FOYER", "9"}, {"STAIR", "9"},
+            {"\u0645\u0645\u0631", "9"}, {"\u0645\u062F\u062E\u0644", "9"}, {"\u0627\u0633\u062A\u0642\u0628\u0627\u0644", "9"},
+            {"SHOP", "10"}, {"RETAIL", "10"}, {"SHOWROOM", "10"}, {"\u0645\u062D\u0644", "10"},
+            {"RESTAURANT", "11"}, {"CAFE", "11"}, {"CAFETERIA", "11"}, {"CANTEEN", "11"}, {"\u0645\u0637\u0639\u0645", "11"},
+            {"PRAYER", "12"}, {"MOSQUE", "12"}, {"MUSALLA", "12"}, {"\u0645\u0635\u0644", "12"}, {"\u0645\u0633\u062C\u062F", "12"},
+            {"GYM", "13"}, {"FITNESS", "13"}, {"SPORT", "13"},
+            {"CLINIC", "14"}, {"NURSE", "14"}, {"MEDICAL", "14"}, {"\u0639\u064A\u0627\u062F", "14"},
+            {"WASH ROOM", "15"}, {"WASHROOM", "15"}, {"TOILET", "15"}, {"W.C", "15"}, {"WC", "15"}, {"LAV", "15"}, {"POWDER", "15"}, {"\u062F\u0648\u0631\u0629", "15"},
+            {"BATH", "16"}, {"SHOWER", "16"}, {"\u062D\u0645\u0627\u0645", "16"},
+            {"LAUNDRY", "17"}, {"WASH", "17"}, {"\u063A\u0633\u064A\u0644", "17"},
+            {"STORE", "18"}, {"STORAGE", "18"}, {"JANITOR", "18"}, {"\u0645\u062E\u0632\u0646", "18"}, {"\u0645\u0633\u062A\u0648\u062F\u0639", "18"},
+            {"ELEC", "19"}, {"SERVER", "19"}, {"IT ROOM", "19"}, {"MDB", "19"}, {"LV ROOM", "19"}, {"TELECOM", "19"}, {"\u0643\u0647\u0631\u0628", "19"}};
+
+    /** The room type a label on the plan names, or -1. */
+    static int typeFromLabel(String text) {
+        String u = " " + text.toUpperCase(java.util.Locale.ROOT).replace('\n', ' ') + " ";
+        for (String[] l : LABELS) {
+            String k = l[0];
+            boolean latin = k.charAt(0) < 0x0600;
+            int at = u.indexOf(k);
+            if (at < 0) continue;
+            // whole words for the short English ones (so "LAB" isn't found in "LABEL")
+            if (latin && k.length() <= 4) {
+                char before = u.charAt(at - 1 < 0 ? 0 : at - 1), after = at + k.length() < u.length() ? u.charAt(at + k.length()) : ' ';
+                if (Character.isLetter(before) || Character.isLetter(after)) continue;
+            }
+            return Integer.parseInt(l[1]);
+        }
+        return -1;
+    }
+
     static String typeName(int t) {
         return TYPES[clampType(t)];
     }

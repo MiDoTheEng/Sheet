@@ -480,6 +480,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     /** A tapped pen line: turn it into a pipe / duct, or delete it. */
     private void strokePanel(final Marks.Stroke s) {
+        if (s.wall) {
+            wallEditor(s);
+            return;
+        }
         LinearLayout box = panelBox();
         systemChips(box, (kind, sys) -> linesToRuns(java.util.Collections.singletonList(s), kind, sys));
         panelRow(box, "\u2715  Delete line", 0xFFE57373, v -> {
@@ -3461,6 +3465,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     + " \u2014 or let the drawing's own lines bound it:"));
             box.addView(chipRow(new String[]{"Bounded by my walls", "Walls + the drawing's lines"}, Store.spaceLines(this) ? 1 : 0,
                     v -> Store.setSpaceLines(this, v == 1)));
+            panelRow(box, "\u2726  Find every room at once", Ui.ACCENT, v -> findAllRooms());
+            box.addView(dialogCaption("Every closed space becomes a room; its name and type come from the plan's writing inside it "
+                    + "(BEDROOM, KITCHEN, TOILET, \u0645\u0637\u0628\u062E\u2026) where there is any. One Undo takes them all back."));
         } else {
             box.addView(dialogCaption("Room type, then drag across the room on the plan (wall to wall). Tap a room's name to edit it."));
         }
@@ -4576,7 +4583,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             box.addView(w);
             panelRow(box, "\u21D4  Set the scale", Ui.ACCENT, v -> scalePanel());
         }
-        box.addView(dialogCaption("Drag along each wall, end to end. Ends snap to other walls, so the walls close the rooms; "
+        box.addView(chipRow(new String[]{"\u2501 One wall", "\u25AD Box of 4 walls"}, Store.wallBox(this) ? 1 : 0, v -> {
+            Store.setWallBox(this, v == 1);
+            page.wallBox = v == 1;
+        }));
+        box.addView(dialogCaption(Store.wallBox(this)
+                ? "Drag from one corner of a room to the other: its four walls go in at once. Ends snap to walls already there."
+                : "Drag along each wall, end to end. Ends snap to other walls, so the walls close the rooms; "
                 + "Ortho keeps them straight. Close door openings too \u2014 a room is what the walls enclose."));
         box.addView(dialogCaption("Thickness"));
         int cur = Store.wallMm(this), sel = 2;
@@ -4589,10 +4602,138 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             Store.setWallMm(this, WALL_MM[v]);
             applyWallW();
         }));
-        box.addView(dialogCaption("Then Rooms \u2192 \u201cTap inside walls\u201d and tap in each room. Erase a wall with Undo, or Select it and Delete."));
+        box.addView(dialogCaption("Colour of new walls"));
+        box.addView(colorRow(Store.wallColor(this), c -> {
+            Store.setWallColor(this, c);
+            page.wallColor = c;
+        }, false));
+        panelRow(box, "\u25A0  Give every wall in the drawing this colour", Ui.TEXT, v -> recolorWalls(Store.wallColor(this)));
+        box.addView(dialogCaption("Then Rooms \u2192 \u201cFind every room\u201d, or tap in each room. Tap a wall to change or delete it."));
+        page.wallBox = Store.wallBox(this);
+        page.wallColor = Store.wallColor(this);
         applyWallW();
         setTool(PageView.WALL);
         showToolPanel("walls", "Walls", box);
+    }
+
+    private void recolorWalls(int c) {
+        for (int p = 0; p < Math.max(pageCount, 1); p++) {
+            for (Marks.Item it : marks.list(p)) if (it instanceof Marks.Stroke && ((Marks.Stroke) it).wall) ((Marks.Stroke) it).color = c;
+        }
+        page.refresh();
+        marksChangedUi();
+        saveMarks();
+    }
+
+    /** One wall: its colour, thickness, length; delete. */
+    private void wallEditor(final Marks.Stroke s) {
+        LinearLayout box = panelBox();
+        float mm = marks.scaleOf(pageIndex);
+        if (mm > 0) {
+            float len = 0;
+            for (int i = 2; i + 1 < s.n; i += 2) len += (float) Math.hypot(s.pts[i] - s.pts[i - 2], s.pts[i + 1] - s.pts[i - 1]);
+            box.addView(dialogCaption("Length " + Marks.fmtLen(len * mm, true) + "  \u00B7  " + Math.round(s.width * mm) + " mm thick"));
+        }
+        box.addView(dialogCaption("Colour"));
+        box.addView(colorRow(s.color, c -> {
+            s.color = c;
+            changed(s);
+        }, false));
+        panelRow(box, "\u25A0  All walls this colour", Ui.TEXT, v -> {
+            Store.setWallColor(this, s.color);
+            page.wallColor = s.color;
+            recolorWalls(s.color);
+        });
+        if (mm > 0) {
+            box.addView(dialogCaption("Thickness"));
+            int sel = -1;
+            String[] names = new String[WALL_MM.length];
+            for (int i = 0; i < WALL_MM.length; i++) {
+                names[i] = WALL_MM[i] + " mm";
+                if (Math.abs(WALL_MM[i] - s.width * mm) < 5) sel = i;
+            }
+            box.addView(chipRow(names, sel, v -> {
+                s.width = WALL_MM[v] / marks.scaleOf(pageIndex);
+                changed(s);
+            }));
+        }
+        panelRow(box, "\u2715  Delete wall", 0xFFE57373, v -> {
+            marks.remove(pageIndex, s);
+            page.refresh();
+            marksChangedUi();
+            hideToolPanel();
+        });
+        showToolPanel("edit", "Wall", box);
+    }
+
+    // the plan's own writing, for naming the rooms found
+    private java.util.List<Review.Tok> planWords;
+    private int planWordsPage = -1;
+
+    private java.util.List<Review.Tok> planWords(int pg) {
+        if (cad != null) return java.util.Collections.emptyList();
+        if (planWords != null && planWordsPage == pg) return planWords;
+        try {
+            planWords = Review.words(this, conFile(), pg);
+        } catch (Throwable e) {
+            planWords = new java.util.ArrayList<>();
+        }
+        planWordsPage = pg;
+        return planWords;
+    }
+
+    /** The room's label on the plan ("MASTER BEDROOM"), joined from the words inside it, or null. */
+    private static String labelIn(java.util.List<Review.Tok> words, Marks.Stamp room) {
+        java.util.ArrayList<Review.Tok> in = new java.util.ArrayList<>();
+        for (Review.Tok t : words) {
+            if (t.s == null || t.s.length() < 2 || !t.s.matches(".*[A-Za-z\u0600-\u06FF].*")) continue;
+            if (Design.contains(room, t.r.centerX(), t.r.centerY())) in.add(t);
+        }
+        if (in.isEmpty()) return null;
+        // lines of writing, top to bottom; the first line that names a room type wins
+        java.util.Collections.sort(in, (a, b) -> Float.compare(a.r.centerY(), b.r.centerY()));
+        java.util.ArrayList<java.util.ArrayList<Review.Tok>> lines = new java.util.ArrayList<>();
+        for (Review.Tok t : in) {
+            java.util.ArrayList<Review.Tok> last = lines.isEmpty() ? null : lines.get(lines.size() - 1);
+            if (last != null && Math.abs(last.get(0).r.centerY() - t.r.centerY()) < Math.max(t.r.height(), 1f) * 0.6f) last.add(t);
+            else {
+                java.util.ArrayList<Review.Tok> n = new java.util.ArrayList<>();
+                n.add(t);
+                lines.add(n);
+            }
+        }
+        String first = null;
+        for (int li = 0; li < lines.size(); li++) {
+            java.util.ArrayList<Review.Tok> l = lines.get(li);
+            java.util.Collections.sort(l, (a, b) -> Float.compare(a.r.left, b.r.left));
+            StringBuilder b = new StringBuilder();
+            for (Review.Tok t : l) b.append(b.length() > 0 ? " " : "").append(t.s);
+            String line = b.toString().trim();
+            if (first == null) first = line;
+            if (Design.typeFromLabel(line) >= 0) {
+                // a two-line label ("MASTER" / "BEDROOM"): take the line above too
+                if (li > 0 && lines.get(li - 1).size() <= 2 && line.length() < 14) {
+                    StringBuilder u = new StringBuilder();
+                    for (Review.Tok t : lines.get(li - 1)) u.append(u.length() > 0 ? " " : "").append(t.s);
+                    if (!u.toString().matches(".*\\d.*")) line = u + " " + line;
+                }
+                return line.length() > 32 ? line.substring(0, 32) : line;
+            }
+        }
+        return null;
+    }
+
+    /** Names and types the room from the plan's writing inside it, if there is any. */
+    private void nameFromPlan(Marks.Stamp s, java.util.List<Review.Tok> words) {
+        if (words == null || words.isEmpty()) return;
+        String l = labelIn(words, s);
+        if (l == null) return;
+        int t = Design.typeFromLabel(l);
+        if (t >= 0) {
+            s.sym = t;
+            s.color = Design.TYPE_COLOR[t];
+        }
+        s.text = l.substring(0, 1).toUpperCase(Locale.ROOT) + l.substring(1).toLowerCase(Locale.ROOT);
     }
 
     private boolean spaceBusy;
@@ -4624,7 +4765,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         new Thread(() -> {
             Spaces.Found f;
             try {
-                float k = 2400f / Math.max(pw, ph);
+                float k = Spaces.longSide(pw, ph) / Math.max(pw, ph);
                 Bitmap drawing = null;
                 if (useLines) {
                     android.graphics.Matrix m = new android.graphics.Matrix();
@@ -4634,6 +4775,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 float gap = mm > 0 ? 500f / mm : 6f / k;
                 f = Spaces.find(walls, drawing, pw, ph, k, px, py, gap);
                 if (drawing != null) drawing.recycle();
+                planWords(pg);
             } catch (Throwable e) {
                 f = new Spaces.Found();
                 f.err = "Couldn't find the space: " + e.getMessage();
@@ -4653,6 +4795,17 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     private void addSpace(Spaces.Found f) {
+        Marks.Stamp s = makeSpace(f, 0);
+        nameFromPlan(s, planWordsPage == pageIndex ? planWords : null);
+        marks.add(pageIndex, s);
+        page.refresh();
+        marksChangedUi();
+        saveMarks();
+        editPanel(s);
+    }
+
+    /** A room from a found space: shape, label point, type (picked) and a name. same: rooms of its type so far. */
+    private Marks.Stamp makeSpace(Spaces.Found f, int extra) {
         float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
         for (int i = 0; i + 1 < f.poly.length; i += 2) {
             x0 = Math.min(x0, f.poly[i]);
@@ -4668,7 +4821,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         for (Marks.Item it : marks.list(pageIndex)) {
             if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM && ((Marks.Stamp) it).sym == s.sym) same++;
         }
-        s.text = Design.typeName(s.sym) + " " + (same + 1);
+        s.text = Design.typeName(s.sym) + " " + (same + 1 + extra);
         s.color = Design.TYPE_COLOR[s.sym];
         s.th = Ui.dp(this, 13) / page.viewScale();
         s.rect.set(x0, y0, x1, y1);
@@ -4679,10 +4832,83 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }
         s.pcx = (f.lx - x0) / w;
         s.pcy = (f.ly - y0) / h;
-        marks.add(pageIndex, s);
-        page.refresh();
-        marksChangedUi();
-        saveMarks();
-        editPanel(s);
+        return s;
+    }
+
+    /** Every closed space on the page that isn't a room yet becomes one, named from the plan. */
+    private void findAllRooms() {
+        if (spaceBusy) return;
+        final java.util.ArrayList<Marks.Stroke> walls = new java.util.ArrayList<>();
+        for (Marks.Item it : marks.list(pageIndex)) {
+            if (it instanceof Marks.Stroke && ((Marks.Stroke) it).wall) walls.add((Marks.Stroke) it);
+        }
+        final boolean useLines = Store.spaceLines(this) && cad == null;
+        if (walls.isEmpty() && !useLines) {
+            Ui.toast(this, "Draw the walls first (Walls), or choose \u201cWalls + the drawing's lines\u201d");
+            return;
+        }
+        spaceBusy = true;
+        busy.setVisibility(View.VISIBLE);
+        Ui.toast(this, "Finding the rooms on " + Spaces.CORES + " cores\u2026");
+        final float pw = page.pageWidth(), ph = page.pageHeight();
+        final float mm = marks.scaleOf(pageIndex);
+        final int pg = pageIndex;
+        new Thread(() -> {
+            java.util.List<Spaces.Found> found = null;
+            String err = null;
+            java.util.List<Review.Tok> words = null;
+            try {
+                float k = Spaces.longSide(pw, ph) / Math.max(pw, ph);
+                Bitmap drawing = null;
+                if (useLines) {
+                    android.graphics.Matrix m = new android.graphics.Matrix();
+                    m.setScale(k, k);
+                    drawing = Review.render(conFile(), pg, Math.max(8, Math.round(pw * k)), Math.max(8, Math.round(ph * k)), m);
+                }
+                float gap = mm > 0 ? 500f / mm : 6f / k;
+                // the smallest room worth making: 1 m², or a small part of the page without a scale
+                float minA = mm > 0 ? 1e6f / (mm * mm) : pw * ph / 2500f;
+                found = Spaces.findAll(walls, drawing, pw, ph, k, gap, minA);
+                if (drawing != null) drawing.recycle();
+                words = planWords(pg);
+            } catch (Throwable e) {
+                err = e.getMessage();
+            }
+            final java.util.List<Spaces.Found> ff = found;
+            final String fe = err;
+            final java.util.List<Review.Tok> fw = words;
+            runOnUiThread(() -> {
+                spaceBusy = false;
+                busy.setVisibility(View.GONE);
+                if (ff == null) {
+                    Ui.toast(this, "Couldn't find the rooms: " + fe);
+                    return;
+                }
+                if (pg != pageIndex) return;
+                int mark = marks.undoMark(), made = 0, named = 0;
+                for (Spaces.Found f : ff) {
+                    boolean taken = false;
+                    for (Marks.Item it : marks.list(pageIndex)) {
+                        if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM
+                                && Design.contains((Marks.Stamp) it, f.lx, f.ly)) taken = true;
+                    }
+                    if (taken) continue;
+                    Marks.Stamp s = makeSpace(f, 0);
+                    String before = s.text;
+                    nameFromPlan(s, fw);
+                    if (!before.equals(s.text)) named++;
+                    marks.add(pageIndex, s);
+                    made++;
+                }
+                marks.squash(mark);
+                page.refresh();
+                marksChangedUi();
+                saveMarks();
+                Ui.toast(this, made == 0 ? "No new closed rooms found \u2014 check the walls close every room"
+                        : made + " rooms made" + (named > 0 ? ", " + named + " named from the plan" : "")
+                        + ". Tap any to check its type and fixtures.");
+                if ("rooms".equals(curPanel)) roomsPanel();
+            });
+        }, "sheet-rooms").start();
     }
 }

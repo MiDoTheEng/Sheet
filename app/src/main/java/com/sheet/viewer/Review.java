@@ -152,15 +152,15 @@ final class Review {
         Matrix ma = new Matrix();
         ma.setScale(k, k);
         Bitmap A = render(a, ap, w, h, ma);
-        boolean[] da = dark(A);
+        boolean[] da = Spaces.dark(A, 170);
         A.recycle();
         Matrix mb = new Matrix(t);
         mb.postScale(k, k);
         Bitmap B = render(b, bp, w, h, mb);
-        boolean[] db = dark(B);
+        boolean[] db = Spaces.dark(B, 170);
         B.recycle();
         int tol = Math.max(2, Math.round(longSide / 1100f));
-        boolean[] na = grow(da, w, h, tol), nb = grow(db, w, h, tol);
+        boolean[] na = Spaces.grow(da, w, h, tol), nb = Spaces.grow(db, w, h, tol);
         Bitmap ov = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Bitmap gh = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         int g = Math.max(8, longSide / 160);

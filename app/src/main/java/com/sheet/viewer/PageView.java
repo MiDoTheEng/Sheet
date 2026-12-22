@@ -290,8 +290,10 @@ final class PageView extends View {
 
     /** Shape tool: 0 rectangle, 1 square, 2 oval, 3 circle; its colour and line width (page units, 0 = auto). */
     int shapeKind;
-    /** Design: wall thickness (page units) for the Walls tool. */
+    /** Design: wall thickness (page units), colour, and a box of four walls in one drag. */
     float wallW;
+    int wallColor = 0xFF37474F;
+    boolean wallBox;
     /** Design mode: rooms are picked anywhere inside; the type new rooms get; public building. */
     boolean design, designPublic;
     int roomType;
@@ -822,10 +824,28 @@ final class PageView extends View {
                 ink.setStrokeWidth(Math.max(wallW * scale, Ui.dp(getContext(), 2)));
                 Paint.Cap cap = ink.getStrokeCap();
                 ink.setStrokeCap(Paint.Cap.SQUARE);
-                c.drawLine(offX + lsx * scale, offY + lsy * scale, offX + lex * scale, offY + ley * scale, ink);
+                ink.setColor((wallColor & 0x00FFFFFF) | 0xB0000000);
+                if (wallBox) {
+                    Paint.Style st = ink.getStyle();
+                    ink.setStyle(Paint.Style.STROKE);
+                    c.drawRect(offX + Math.min(lsx, lex) * scale, offY + Math.min(lsy, ley) * scale,
+                            offX + Math.max(lsx, lex) * scale, offY + Math.max(lsy, ley) * scale, ink);
+                    ink.setStyle(st);
+                } else {
+                    c.drawLine(offX + lsx * scale, offY + lsy * scale, offX + lex * scale, offY + ley * scale, ink);
+                }
                 ink.setStrokeCap(cap);
                 float mmU = marks.scaleOf(pageIndex);
-                if (mmU > 0) {
+                if (mmU > 0 && wallBox) {
+                    Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    lp.setTextSize(Ui.dp(getContext(), 13));
+                    lp.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    lp.setColor(0xFF37474F);
+                    lp.setTextAlign(Paint.Align.CENTER);
+                    float bw = Math.abs(lex - lsx) * mmU / 1000f, bh = Math.abs(ley - lsy) * mmU / 1000f;
+                    c.drawText(Design.f2(bw) + " \u00D7 " + Design.f2(bh) + " m",
+                            offX + (lsx + lex) / 2 * scale, offY + (lsy + ley) / 2 * scale, lp);
+                } else if (mmU > 0) {
                     Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG);
                     lp.setTextSize(Ui.dp(getContext(), 13));
                     lp.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -4403,19 +4423,30 @@ final class PageView extends View {
                         lsx = s0[0];
                         lsy = s0[1];
                     }
-                    float[] s1 = snapLine(x, y, true, lsx, lsy);
+                    float[] s1 = snapLine(x, y, !wallBox, lsx, lsy);
                     lex = s1[0];
                     ley = s1[1];
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP) {
-                    if (lineDrag && Math.hypot(lex - lsx, ley - lsy) > Ui.dp(getContext(), 6) / scale) {
+                    float minW = Ui.dp(getContext(), 6) / scale;
+                    boolean ok = wallBox ? Math.abs(lex - lsx) > minW && Math.abs(ley - lsy) > minW
+                            : Math.hypot(lex - lsx, ley - lsy) > minW;
+                    if (lineDrag && ok) {
                         Marks.Stroke w = new Marks.Stroke();
                         w.wall = true;
                         w.straight = true;
-                        w.color = 0xFF37474F;
+                        w.color = wallColor;
                         w.width = Math.max(wallW, Ui.dp(getContext(), 1.5f) / scale);
                         w.add(lsx, lsy);
-                        w.add(lex, ley);
+                        if (wallBox) {
+                            // four walls round the box, closed
+                            w.add(lex, lsy);
+                            w.add(lex, ley);
+                            w.add(lsx, ley);
+                            w.add(lsx, lsy);
+                        } else {
+                            w.add(lex, ley);
+                        }
                         marks.add(pageIndex, w);
                         if (host != null) host.onMarksChanged();
                     }

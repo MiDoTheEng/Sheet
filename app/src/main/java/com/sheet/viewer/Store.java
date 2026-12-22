@@ -210,6 +210,22 @@ final class Store {
         p(c).edit().putInt("wall_mm", v).apply();
     }
 
+    static int wallColor(Context c) {
+        return p(c).getInt("wall_col", 0xFF37474F);
+    }
+
+    static void setWallColor(Context c, int v) {
+        p(c).edit().putInt("wall_col", v).apply();
+    }
+
+    static boolean wallBox(Context c) {
+        return p(c).getBoolean("wall_box", false);
+    }
+
+    static void setWallBox(Context c, boolean v) {
+        p(c).edit().putBoolean("wall_box", v).apply();
+    }
+
     static boolean roomTap(Context c) {
         return p(c).getBoolean("room_tap", true);
     }
