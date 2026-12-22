@@ -528,6 +528,9 @@ final class Marks {
         Item swapIn;
         /** Several changes made as one step (e.g. a whole route laid at once). */
         java.util.List<Op> batch;
+        /** A pipe / duct whose points changed (stretched along with one moved next to it). */
+        Run shaped;
+        float[] before, after;
         float dx, dy;
 
         Op(int page, Item item, boolean add) {
@@ -538,6 +541,13 @@ final class Marks {
 
         /** Does (or, with back, undoes) this change. */
         void apply(Marks m, boolean back) {
+            if (shaped != null) {
+                float[] p = back ? before : after;
+                if (shaped.pts.length < p.length) shaped.pts = new float[p.length];
+                System.arraycopy(p, 0, shaped.pts, 0, p.length);
+                shaped.n = p.length;
+                return;
+            }
             if (batch != null) {
                 if (back) for (int i = batch.size() - 1; i >= 0; i--) batch.get(i).apply(m, true);
                 else for (Op o : batch) o.apply(m, false);
@@ -605,6 +615,16 @@ final class Marks {
         list(page).removeAll(gone);
         Op o = new Op(page, null, false);
         o.group = gone;
+        undo.add(o);
+        redo.clear();
+    }
+
+    /** A run whose points were just changed from before (its n points) to what it has now. */
+    void reshaped(int page, Run r, float[] before) {
+        Op o = new Op(page, null, true);
+        o.shaped = r;
+        o.before = before;
+        o.after = java.util.Arrays.copyOf(r.pts, r.n);
         undo.add(o);
         redo.clear();
     }

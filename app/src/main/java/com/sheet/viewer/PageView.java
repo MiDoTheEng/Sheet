@@ -1328,7 +1328,7 @@ final class PageView extends View {
             Marks.Item it = items.get(k);
             if (!(it instanceof Marks.Run)) continue;
             Marks.Run r = (Marks.Run) it;
-            if (r.kind != kind) continue;
+            if (r.kind != kind || !net(r)) continue;
             for (int i = 0; i + 1 < r.n; i += 2) {
                 if (Math.abs(r.pts[i] - px) < eps && Math.abs(r.pts[i + 1] - py) < eps) return r; // an end
             }
@@ -1343,7 +1343,7 @@ final class PageView extends View {
         float eps = 0.02f;
         for (int k = items.size() - 1; k >= 0; k--) {
             Marks.Item it = items.get(k);
-            if (!(it instanceof Marks.Run) || ((Marks.Run) it).kind != kind) continue;
+            if (!(it instanceof Marks.Run) || ((Marks.Run) it).kind != kind || !net((Marks.Run) it)) continue;
             Marks.Run r = (Marks.Run) it;
             if (r.points() < 2) continue;
             if ((Math.abs(r.pts[0] - px) < eps && Math.abs(r.pts[1] - py) < eps)
@@ -1374,7 +1374,7 @@ final class PageView extends View {
             Marks.Item it = items.get(k);
             if (!(it instanceof Marks.Fit)) continue;
             Marks.Fit f = (Marks.Fit) it;
-            if (f.type != Marks.Fit.TEE || f.kind != br.kind) continue;
+            if (f.type != Marks.Fit.TEE || f.kind != br.kind || f.sys != br.sys) continue;
             float tol = Math.max(f.mw, f.w) * 0.9f + Ui.dp(getContext(), 8) / scale;
             if (Math.hypot(jx - f.cx, jy - f.cy) > tol) continue;
             double a = Math.toRadians(f.a1);
@@ -1411,7 +1411,7 @@ final class PageView extends View {
             Marks.Item it = items.get(k);
             if (!(it instanceof Marks.Fit)) continue;
             Marks.Fit f = (Marks.Fit) it;
-            if (f.type != Marks.Fit.ELBOW || f.kind != br.kind) continue;
+            if (f.type != Marks.Fit.ELBOW || f.kind != br.kind || f.sys != br.sys) continue;
             double a1 = Math.toRadians(f.a1), sw = Math.toRadians(f.sw), mid = a1 + sw / 2;
             float ch = (float) Math.cos(sw / 2);
             if (Math.abs(ch) < 0.05f) continue;
@@ -1434,7 +1434,7 @@ final class PageView extends View {
             int[] ri = new int[2];
             for (int e = 0; e < 2; e++) {
                 for (Marks.Item o : items) {
-                    if (!(o instanceof Marks.Run) || o == br || ((Marks.Run) o).kind != br.kind) continue;
+                    if (!(o instanceof Marks.Run) || o == br || ((Marks.Run) o).kind != br.kind || ((Marks.Run) o).sys != br.sys) continue;
                     Marks.Run r = (Marks.Run) o;
                     if (r.points() < 2) continue;
                     if (Math.hypot(r.pts[0] - ends[e][0], r.pts[1] - ends[e][1]) < et) {
@@ -1515,7 +1515,7 @@ final class PageView extends View {
     private boolean onRun(float px, float py, int kind, Marks.Run not) {
         if (items == null) return false;
         for (Marks.Item it : items) {
-            if (!(it instanceof Marks.Run) || it == not || ((Marks.Run) it).kind != kind) continue;
+            if (!(it instanceof Marks.Run) || it == not || ((Marks.Run) it).kind != kind || !net((Marks.Run) it)) continue;
             if (((Marks.Run) it).near(px, py, 0.05f)) return true;
         }
         return false;
@@ -1526,7 +1526,24 @@ final class PageView extends View {
      * same size merges into it (one pipe); at an angle, an elbow; onto a side, a tee or take-off;
      * straight on with another size, a reducer.
      */
+    /** While a run is committed: only runs of its own system join it (water never tees into drainage). */
+    private int joinSys = -1;
+
+    private boolean net(Marks.Run r) {
+        return joinSys < 0 || r.sys == joinSys;
+    }
+
     void commitRun(Marks.Run done, boolean dim) {
+        int keep = joinSys;
+        joinSys = done.sys;
+        try {
+            commitRun0(done, dim);
+        } finally {
+            joinSys = keep;
+        }
+    }
+
+    private void commitRun0(Marks.Run done, boolean dim) {
         if (done.points() < 2) return;
         // joined to a pipe / duct given its own colour: the new one takes that colour too
         if (done.col == 0 && items != null) {
@@ -1764,6 +1781,7 @@ final class PageView extends View {
 
     /** Can a's end and b's end join into one pipe: same kind, system and size, straight on. */
     private static boolean canMerge(Marks.Run a, boolean aLast, Marks.Run b, boolean bLast) {
+        if (a.sys != b.sys || a.kind != b.kind) return false;
         if (a.kind != b.kind || a.clampSys() != b.clampSys() || a.points() < 2 || b.points() < 2) return false;
         if (a.flex != b.flex) return false;
         if (a.flex) return true; // flexible ducts joined end to end become one, at any angle
@@ -2152,7 +2170,7 @@ final class PageView extends View {
             Marks.Item it = items.get(k);
             if (!(it instanceof Marks.Run) || it == br) continue;
             Marks.Run r = (Marks.Run) it;
-            if (r.kind != br.kind) continue;
+            if (r.kind != br.kind || r.sys != br.sys) continue;
             for (int i = 2; i + 1 < r.n; i += 2) {
                 float ax = r.pts[i - 2], ay = r.pts[i - 1], dx = r.pts[i] - ax, dy = r.pts[i + 1] - ay;
                 float len2 = dx * dx + dy * dy;
@@ -2237,7 +2255,7 @@ final class PageView extends View {
                 Marks.Item it = items.get(k);
                 if (!(it instanceof Marks.Fit) || ((Marks.Fit) it).type != Marks.Fit.REDUCER) continue;
                 Marks.Fit f = (Marks.Fit) it;
-                if (f.kind != r.kind) continue;
+                if (f.kind != r.kind || f.sys != r.sys) continue;
                 double a = Math.toRadians(f.a1);
                 float dx = (float) Math.cos(a) * f.r / 2, dy = (float) Math.sin(a) * f.r / 2;
                 float[][] ends = {{f.cx - dx, f.cy - dy}, {f.cx + dx, f.cy + dy}};
@@ -2272,7 +2290,7 @@ final class PageView extends View {
             for (Marks.Item ot : items) {
                 if (!(ot instanceof Marks.Run) || ot == r) continue;
                 Marks.Run c = (Marks.Run) ot;
-                if (c.kind != r.kind || c.points() < 2) continue;
+                if (c.kind != r.kind || c.sys != r.sys || c.points() < 2) continue;
                 for (int oe = 0; oe < 2; oe++) {
                     int ci = oe == 0 ? 0 : c.n - 2;
                     if (Math.hypot(c.pts[ci] - jx, c.pts[ci + 1] - jy) < tol) {
@@ -3164,12 +3182,106 @@ final class PageView extends View {
     }
 
     /** A dragged item was put down: snap fixtures onto pipes, one undo step for the move. */
+    // ---- pipes and ducts joined to the one being moved stretch to stay joined ----
+
+    private static final class Link {
+        Marks.Run r;
+        int e;              // index (x) of the end that touches the moved run
+        float[] orig;       // its points before the drag
+        boolean freeFar;    // its other end is joined to nothing (a single-leg run may slide whole)
+        final ArrayList<Marks.Item> corner = new ArrayList<>(); // fittings at the corner next to that end
+        float cx, cy;       // how far those have been moved so far
+    }
+
+    private final ArrayList<Link> links = new ArrayList<>();
+
+    private boolean endJoined(Marks.Run r, float px, float py, Marks.Run not1, Marks.Run not2, float tol) {
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Run) || it == r || it == not1 || it == not2) continue;
+            Marks.Run o = (Marks.Run) it;
+            if (o.kind == r.kind && o.sys == r.sys && o.near(px, py, tol + o.w / 2)) return true;
+        }
+        for (Marks.Item it : items) {
+            if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.SYM) {
+                RectF b = new RectF(((Marks.Stamp) it).rect);
+                b.inset(-tol, -tol);
+                if (b.contains(px, py)) return true;
+            }
+        }
+        return false;
+    }
+
+    private void grabLinks(Marks.Run m) {
+        links.clear();
+        if (items == null) return;
+        float tol = Math.max(m.w * 0.6f, Ui.dp(getContext(), 4) / scale);
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Run) || it == m) continue;
+            Marks.Run r = (Marks.Run) it;
+            if (r.kind != m.kind || r.sys != m.sys || r.points() < 2) continue;
+            for (int e = 0; e < 2; e++) {
+                int i = e == 0 ? 0 : r.n - 2;
+                if (!m.near(r.pts[i], r.pts[i + 1], tol + m.w / 2)) continue;
+                Link l = new Link();
+                l.r = r;
+                l.e = i;
+                l.orig = java.util.Arrays.copyOf(r.pts, r.n);
+                int far = i == 0 ? r.n - 2 : 0;
+                l.freeFar = r.points() == 2 && !endJoined(r, r.pts[far], r.pts[far + 1], m, null, tol);
+                if (r.points() >= 3) {
+                    int j = i == 0 ? 2 : i - 2;
+                    float jx = r.pts[j], jy = r.pts[j + 1];
+                    for (Marks.Item f : fitsOf(r)) {
+                        if (f instanceof Marks.Fit && Math.hypot(((Marks.Fit) f).cx - jx, ((Marks.Fit) f).cy - jy) < r.w * 3 + tol) l.corner.add(f);
+                    }
+                }
+                links.add(l);
+                break;
+            }
+        }
+    }
+
+    private void stretchLinks(float dx, float dy) {
+        float eps = 1e-3f;
+        for (Link l : links) {
+            Marks.Run r = l.r;
+            System.arraycopy(l.orig, 0, r.pts, 0, l.orig.length);
+            int e = l.e;
+            r.pts[e] += dx;
+            r.pts[e + 1] += dy;
+            int j = r.points() >= 3 ? (e == 0 ? 2 : e - 2) : (e == 0 ? r.n - 2 : 0);
+            boolean vert = Math.abs(l.orig[e] - l.orig[j]) < eps, horiz = Math.abs(l.orig[e + 1] - l.orig[j + 1]) < eps;
+            if (r.points() >= 3 || l.freeFar) {
+                // keep that leg square: the corner next to it slides the same way across
+                float mx = vert ? dx : 0, my = horiz ? dy : 0;
+                r.pts[j] += mx;
+                r.pts[j + 1] += my;
+                if (r.points() >= 3) {
+                    for (Marks.Item f : l.corner) Marks.offset(f, mx - l.cx, my - l.cy);
+                    l.cx = mx;
+                    l.cy = my;
+                }
+            }
+        }
+    }
+
+    private void finishLinks() {
+        for (Link l : links) {
+            marks.reshaped(pageIndex, l.r, l.orig);
+            if (!l.corner.isEmpty() && (l.cx != 0 || l.cy != 0)) marks.moved(pageIndex, l.corner, l.cx, l.cy);
+        }
+        links.clear();
+    }
+
     private void finishItemDrag() {
         if (dragItem == null) return;
         ArrayList<Marks.Item> all = new ArrayList<>();
         all.add(dragItem);
         all.addAll(riders);
+        int mark = marks.undoMark();
         marks.moved(pageIndex, all, groupDx, groupDy);
+        finishLinks();
+        marks.squash(mark);
         if (dragItem instanceof Marks.Stamp) {
             attachSym((Marks.Stamp) dragItem);
             syncFlexFollowers((Marks.Stamp) dragItem);
@@ -3562,7 +3674,9 @@ final class PageView extends View {
             if (ph != null && Math.hypot(x - ph[0], y - ph[1]) <= hitR * 1.2f) return G_PLUS;
             if (Math.hypot(x - rh[0], y - rh[1]) <= hitR) return G_ROTATE;
             if (Math.hypot(x - tl[0], y - tl[1]) <= hitR) return G_DELETE;
-            if (Math.hypot(x - br[0], y - br[1]) <= hitR) {
+            if (selected.kind == Marks.Stamp.ROOM) {
+                // a room belongs to its walls: it doesn't move or stretch by hand
+            } else if (Math.hypot(x - br[0], y - br[1]) <= hitR) {
                 // Resize in the item's own (turned) frame, keeping its top-left corner fixed.
                 anchorX = (realTl[0] - offX) / scale;
                 anchorY = (realTl[1] - offY) / scale;
@@ -3573,7 +3687,7 @@ final class PageView extends View {
                 return G_RESIZE;
             }
             float[] l = toLocal(selected, x, y);
-            if (hf.contains(l[0], l[1])) return G_MOVE;
+            if (hf.contains(l[0], l[1]) && selected.kind != Marks.Stamp.ROOM) return G_MOVE;
         }
         if (selDim != null) {
             float[] h = dimHandle(selDim);
@@ -3640,7 +3754,8 @@ final class PageView extends View {
         if (tool == HAND) {
             // touch an item and drag: it moves (a quick tap still opens it)
             Marks.Item it = itemAt(x, y);
-            if (it != null && !(it instanceof Marks.Fit)) {
+            boolean room = it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM;
+            if (it != null && !(it instanceof Marks.Fit) && !room) {
                 dragItem = it;
                 return G_ITEM_DRAG;
             }
@@ -3949,6 +4064,7 @@ final class PageView extends View {
                         if (dragItem instanceof Marks.Run) {
                             riders.addAll(ridersOf((Marks.Run) dragItem));
                             riders.addAll(dimsOf((Marks.Run) dragItem)); // its dimension stays with it
+                            grabLinks((Marks.Run) dragItem);
                         }
                         if (dragItem instanceof Marks.Stamp) grabFlexFollowers((Marks.Stamp) dragItem);
                         selected = dragItem instanceof Marks.Stamp ? (Marks.Stamp) dragItem : null;
@@ -3966,6 +4082,7 @@ final class PageView extends View {
                     moveFlexFollowers(dx, dy);
                     groupDx += dx;
                     groupDy += dy;
+                    stretchLinks(groupDx, groupDy);
                     lastX = x;
                     lastY = y;
                     invalidate();

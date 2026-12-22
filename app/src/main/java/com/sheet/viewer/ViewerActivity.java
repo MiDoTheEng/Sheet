@@ -410,7 +410,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     private void marksChangedUi() {
-        if (design) wallsMaybeChanged();
+        if (design) {
+            wallsMaybeChanged();
+            syncFixtures();
+        }
         bUndo.setDim(!marks.canUndo());
         bRedo.setDim(!marks.canRedo());
         if (fUndo != null) {
@@ -3838,6 +3841,11 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             showToolPanel("routes", "Routes", box);
             return;
         }
+        panelRow(box, "\u2726  Route everything to the fixtures & units", Ui.ACCENT, v -> autoRoutes());
+        box.addView(dialogCaption("Place the fixtures (WC, basin, shower, sink, floor drain\u2026) and indoor units from MEP, plus the water tank "
+                + "or meter, the manhole or gully, and the VRF outdoor unit \u2014 then this lays cold water and drainage to every fixture "
+                + "and copper to every indoor unit, group by group. Where a start point isn't on the plan, it asks you to tap it."));
+        box.addView(dialogCaption("OR ONE SYSTEM AT A TIME"));
         box.addView(dialogCaption("Pick a system, then tap where it starts on the plan: the VRF outdoor unit, the riser, or the soil stack."));
         java.util.List<Marks.Stamp> all = roomsOnPage();
         java.util.ArrayList<String> gs = new java.util.ArrayList<>();
@@ -5275,5 +5283,193 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         groupAssign = true;
         setTool(PageView.SPACE);
         showToolPanel("groups", "Groups", box);
+    }
+
+    // ---- fixtures drawn on the plan count for their rooms; routes laid to them in one go ----
+
+    /** Rooms with fixture symbols in them take their fixture counts from those symbols. */
+    private void syncFixtures() {
+        java.util.List<Marks.Stamp> rooms = null;
+        java.util.List<Marks.Item> items = marks.list(pageIndex);
+        boolean anyFix = false;
+        for (Marks.Item it : items) {
+            if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.SYM && Design.fixOfSym(((Marks.Stamp) it).sym) >= 0) {
+                anyFix = true;
+                break;
+            }
+        }
+        if (!anyFix) return;
+        rooms = roomsOnPage();
+        for (Marks.Stamp r : rooms) {
+            int[] cnt = new int[Design.FIX.length];
+            boolean any = false;
+            for (Marks.Item it : items) {
+                if (!(it instanceof Marks.Stamp)) continue;
+                Marks.Stamp f = (Marks.Stamp) it;
+                if (f.kind != Marks.Stamp.SYM) continue;
+                int k = Design.fixOfSym(f.sym);
+                if (k < 0 || !Design.contains(r, f.rect.centerX(), f.rect.centerY())) continue;
+                cnt[k]++;
+                any = true;
+            }
+            if (any) r.fix = cnt;
+        }
+    }
+
+    private static final class RouteJob {
+        int k;                 // 0 copper, 2 water, 3 drainage (as in doRoute)
+        String label;
+        final java.util.ArrayList<RectF> tg = new java.util.ArrayList<>();
+        final java.util.ArrayList<Float> ld = new java.util.ArrayList<>();
+        final java.util.ArrayList<String> bs = new java.util.ArrayList<>();
+        boolean wc;
+        float sx = Float.NaN, sy;
+    }
+
+    private Marks.Stamp roomAt(float x, float y) {
+        for (Marks.Stamp r : roomsOnPage()) if (Design.contains(r, x, y)) return r;
+        return null;
+    }
+
+    private Marks.Stamp nearestSym(int[] syms, float x, float y) {
+        Marks.Stamp best = null;
+        double bd = Double.MAX_VALUE;
+        for (Marks.Item it : marks.list(pageIndex)) {
+            if (!(it instanceof Marks.Stamp) || ((Marks.Stamp) it).kind != Marks.Stamp.SYM) continue;
+            Marks.Stamp s = (Marks.Stamp) it;
+            boolean want = false;
+            for (int v : syms) want |= s.sym == v;
+            if (!want) continue;
+            double d = Math.hypot(s.rect.centerX() - x, s.rect.centerY() - y);
+            if (d < bd) {
+                bd = d;
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    private static float kwOf(String size) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+(\\.\\d+)?)\\s*kW").matcher(size == null ? "" : size);
+        return m.find() ? Float.parseFloat(m.group(1)) : 0;
+    }
+
+    /** Everything: water and drainage to each fixture, copper to each indoor unit, group by group. */
+    private void autoRoutes() {
+        boolean pub = Store.designPublic(this);
+        float mm = marks.scaleOf(pageIndex);
+        java.util.LinkedHashMap<String, RouteJob> jobs = new java.util.LinkedHashMap<>();
+        for (Marks.Item it : marks.list(pageIndex)) {
+            if (!(it instanceof Marks.Stamp) || ((Marks.Stamp) it).kind != Marks.Stamp.SYM) continue;
+            Marks.Stamp f = (Marks.Stamp) it;
+            Marks.Stamp room = roomAt(f.rect.centerX(), f.rect.centerY());
+            int fx = Design.fixOfSym(f.sym);
+            if (fx >= 0) {
+                float ws = pub ? Design.WSFU_PUB[fx] : Design.WSFU_PRI[fx];
+                float df = pub ? Design.DFU_PUB[fx] : Design.DFU_PRI[fx];
+                if (ws > 0) {
+                    String g = room != null ? room.gWs : "";
+                    RouteJob j = jobs.get("w" + g);
+                    if (j == null) {
+                        j = new RouteJob();
+                        j.k = 2;
+                        j.label = "cold water" + (g.isEmpty() ? "" : " (" + g + ")");
+                        jobs.put("w" + g, j);
+                    }
+                    j.tg.add(new RectF(f.rect));
+                    j.ld.add(ws);
+                    j.bs.add(Design.waterPipe(Design.flowLps(ws), 20));
+                }
+                if (df > 0) {
+                    String g = room != null ? room.gDr : "";
+                    RouteJob j = jobs.get("d" + g);
+                    if (j == null) {
+                        j = new RouteJob();
+                        j.k = 3;
+                        j.label = "drainage" + (g.isEmpty() ? "" : " (" + g + ")");
+                        jobs.put("d" + g, j);
+                    }
+                    j.tg.add(new RectF(f.rect));
+                    j.ld.add(df);
+                    j.bs.add(Design.drainBranch(df, fx == 0));
+                    j.wc |= fx == 0;
+                }
+            } else if (Design.isIndoorUnit(f.sym)) {
+                float kw = kwOf(f.size);
+                if (kw <= 0 && room != null) {
+                    Design.R c = Design.calc(room, mm, pub);
+                    kw = c.unitKw;
+                }
+                if (kw <= 0) kw = 3.6f;
+                String g = room != null ? room.gAc : "";
+                RouteJob j = jobs.get("a" + g);
+                if (j == null) {
+                    j = new RouteJob();
+                    j.k = 0;
+                    j.label = "VRF copper" + (g.isEmpty() ? "" : " (" + g + ")");
+                    jobs.put("a" + g, j);
+                }
+                j.tg.add(new RectF(f.rect));
+                j.ld.add(kw);
+                j.bs.add(Design.branchCu(kw));
+            }
+        }
+        if (jobs.isEmpty()) {
+            Ui.toast(this, "Place the fixtures and indoor units first (MEP \u2192 Plumbing / HVAC)");
+            return;
+        }
+        // start points already on the plan: the nearest tank / meter, manhole / gully, outdoor unit
+        for (RouteJob j : jobs.values()) {
+            float cx = 0, cy = 0;
+            for (RectF r : j.tg) {
+                cx += r.centerX();
+                cy += r.centerY();
+            }
+            cx /= j.tg.size();
+            cy /= j.tg.size();
+            int[] src = j.k == 2 ? new int[]{25, 24} : j.k == 3 ? new int[]{22, 23, 21} : new int[]{30};
+            Marks.Stamp s = nearestSym(src, cx, cy);
+            if (s != null) {
+                j.sx = s.rect.centerX();
+                j.sy = s.rect.centerY();
+            }
+        }
+        routeMark = marks.undoMark();
+        routeCount = 0;
+        runJobs(new java.util.ArrayList<>(jobs.values()), 0);
+    }
+
+    private int routeMark, routeCount;
+
+    private void runJobs(final java.util.List<RouteJob> jobs, final int i) {
+        if (i >= jobs.size()) {
+            marks.squash(routeMark);
+            page.refresh();
+            marksChangedUi();
+            saveMarks();
+            Ui.toast(this, routeCount + " systems routed. One Undo takes them all away; drag any pipe to re-route it \u2014 the pipes joined to it follow.");
+            return;
+        }
+        final RouteJob j = jobs.get(i);
+        if (Float.isNaN(j.sx)) {
+            setTool(PageView.HAND);
+            Ui.toast(this, "Tap where the " + j.label + " starts (" + (j.k == 2 ? "riser / tank" : j.k == 3 ? "stack / manhole" : "outdoor unit") + ")");
+            page.pointPick = (px, py) -> {
+                j.sx = px;
+                j.sy = py;
+                runJobs(jobs, i);
+            };
+            return;
+        }
+        float[] loads = new float[j.ld.size()];
+        for (int q = 0; q < loads.length; q++) loads[q] = j.ld.get(q);
+        final boolean wc = j.wc;
+        PageView.Sizer main = j.k == 0 ? (l, c) -> Design.mainCu(l) : j.k == 2 ? (l, c) -> Design.waterPipe(Design.flowLps(l), 25)
+                : (l, c) -> Design.drainMain(l, wc);
+        int sys = j.k == 0 ? 11 : j.k == 2 ? 0 : 2;
+        page.route(Marks.Run.PIPE, sys, j.sx, j.sy, j.tg.toArray(new RectF[0]), loads, main, j.bs.toArray(new String[0]),
+                j.k == 0 ? 1 : j.k == 2 ? 2 : 3);
+        routeCount++;
+        runJobs(jobs, i + 1);
     }
 }

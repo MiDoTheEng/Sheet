@@ -123,6 +123,25 @@ final class Design {
         return -1;
     }
 
+    /** The fixture (index into FIX) a placed symbol is, or -1. */
+    static int fixOfSym(int sym) {
+        switch (sym) {
+            case 0: return 0;   // WC
+            case 1: return 1;   // wash basin
+            case 2: return 3;   // kitchen sink
+            case 3: return 2;   // shower
+            case 4: case 16: return 6; // floor drain / floor trap
+            case 17: return 4;  // urinal
+            case 18: return 5;  // bathtub
+            case 19: return 1;  // bidet (as a basin)
+            default: return -1;
+        }
+    }
+
+    static boolean isIndoorUnit(int sym) {
+        return sym == 6 || sym == 7 || (sym >= 26 && sym <= 29);
+    }
+
     static String typeName(int t) {
         return TYPES[clampType(t)];
     }
