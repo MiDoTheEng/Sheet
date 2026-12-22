@@ -226,6 +226,15 @@ final class Store {
         p(c).edit().putBoolean("wall_box", v).apply();
     }
 
+    /** Design: a space closed by walls becomes a room by itself. */
+    static boolean autoRooms(Context c) {
+        return p(c).getBoolean("auto_rooms", true);
+    }
+
+    static void setAutoRooms(Context c, boolean v) {
+        p(c).edit().putBoolean("auto_rooms", v).apply();
+    }
+
     static boolean roomTap(Context c) {
         return p(c).getBoolean("room_tap", true);
     }

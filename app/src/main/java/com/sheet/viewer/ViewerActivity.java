@@ -406,6 +406,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     private void marksChangedUi() {
+        if (design) wallsMaybeChanged();
         bUndo.setDim(!marks.canUndo());
         bRedo.setDim(!marks.canRedo());
         if (fUndo != null) {
@@ -3465,6 +3466,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     + " \u2014 or let the drawing's own lines bound it:"));
             box.addView(chipRow(new String[]{"Bounded by my walls", "Walls + the drawing's lines"}, Store.spaceLines(this) ? 1 : 0,
                     v -> Store.setSpaceLines(this, v == 1)));
+            box.addView(chipRow(new String[]{"Rooms appear as walls close them", "Only when I ask"}, Store.autoRooms(this) ? 0 : 1, v -> {
+                Store.setAutoRooms(this, v == 0);
+                if (v == 0) {
+                    wallSig = 0;
+                    wallsMaybeChanged();
+                }
+            }));
             panelRow(box, "\u2726  Find every room at once", Ui.ACCENT, v -> findAllRooms());
             box.addView(dialogCaption("Every closed space becomes a room; its name and type come from the plan's writing inside it "
                     + "(BEDROOM, KITCHEN, TOILET, \u0645\u0637\u0628\u062E\u2026) where there is any. One Undo takes them all back."));
@@ -3496,6 +3504,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     /** One room: name, type, people, height, fixtures, and what it needs. */
     private void roomEditor(LinearLayout box, final Marks.Stamp s) {
+        s.auto = false; // opened by hand: it's the user's room now (keeps its shape unless walls split it)
         final TextView res = Ui.label(this, "", 12.5f, Ui.TEXT);
         res.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
         res.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 8)));
@@ -4910,5 +4919,155 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 if ("rooms".equals(curPanel)) roomsPanel();
             });
         }, "sheet-rooms").start();
+    }
+
+    // ---- rooms that make themselves: whenever the walls change, closed spaces become rooms ----
+
+    private long wallSig;
+    private final android.os.Handler autoH = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean autoBusy, autoAgain;
+    private Bitmap autoDrawing;
+    private int autoDrawingPage = -1;
+    private float autoDrawingK;
+
+    private long wallSignature(int pg) {
+        long h = 17;
+        for (Marks.Item it : marks.list(pg)) {
+            if (!(it instanceof Marks.Stroke) || !((Marks.Stroke) it).wall) continue;
+            Marks.Stroke s = (Marks.Stroke) it;
+            h = h * 31 + s.n;
+            h = h * 31 + Float.floatToIntBits(s.width);
+            for (int i = 0; i < s.n; i++) h = h * 31 + Float.floatToIntBits(s.pts[i]);
+        }
+        return h;
+    }
+
+    private void wallsMaybeChanged() {
+        if (!Store.autoRooms(this) || page == null) return;
+        long sig = wallSignature(pageIndex);
+        if (sig == wallSig) return;
+        wallSig = sig;
+        autoH.removeCallbacksAndMessages(null);
+        autoH.postDelayed(this::autoRooms, 450);
+    }
+
+    /** Finds the closed spaces now; new ones become rooms, auto rooms follow their walls. */
+    private void autoRooms() {
+        if (autoBusy) {
+            autoAgain = true;
+            return;
+        }
+        final java.util.ArrayList<Marks.Stroke> walls = new java.util.ArrayList<>();
+        for (Marks.Item it : marks.list(pageIndex)) {
+            if (it instanceof Marks.Stroke && ((Marks.Stroke) it).wall) walls.add((Marks.Stroke) it);
+        }
+        if (walls.isEmpty()) return;
+        final boolean useLines = Store.spaceLines(this) && cad == null;
+        final float pw = page.pageWidth(), ph = page.pageHeight();
+        final float mm = marks.scaleOf(pageIndex);
+        final int pg = pageIndex;
+        final long sig = wallSig;
+        autoBusy = true;
+        new Thread(() -> {
+            java.util.List<Spaces.Found> found = null;
+            java.util.List<Review.Tok> words = null;
+            try {
+                // quick enough to follow each wall: a bit coarser than "Find every room"
+                float k = Math.min(3000, Spaces.longSide(pw, ph)) / Math.max(pw, ph);
+                Bitmap drawing = null;
+                if (useLines) {
+                    if (autoDrawing == null || autoDrawingPage != pg || autoDrawingK != k) {
+                        if (autoDrawing != null) autoDrawing.recycle();
+                        android.graphics.Matrix m = new android.graphics.Matrix();
+                        m.setScale(k, k);
+                        autoDrawing = Review.render(conFile(), pg, Math.max(8, Math.round(pw * k)), Math.max(8, Math.round(ph * k)), m);
+                        autoDrawingPage = pg;
+                        autoDrawingK = k;
+                    }
+                    drawing = autoDrawing;
+                }
+                float gap = mm > 0 ? 500f / mm : 6f / k;
+                float minA = mm > 0 ? 1e6f / (mm * mm) : pw * ph / 2500f;
+                found = Spaces.findAll(walls, drawing, pw, ph, k, gap, minA);
+                words = planWords(pg);
+            } catch (Throwable ignored) {
+            }
+            final java.util.List<Spaces.Found> ff = found;
+            final java.util.List<Review.Tok> fw = words;
+            runOnUiThread(() -> {
+                autoBusy = false;
+                if (ff != null && pg == pageIndex && sig == wallSig) applyAutoRooms(ff, fw);
+                if (autoAgain) {
+                    autoAgain = false;
+                    autoRooms();
+                }
+            });
+        }, "sheet-autorooms").start();
+    }
+
+    private void applyAutoRooms(java.util.List<Spaces.Found> spaces, java.util.List<Review.Tok> words) {
+        java.util.List<Marks.Stamp> rooms = roomsOnPage();
+        int made = 0;
+        boolean changedAny = false;
+        int mark = marks.undoMark();
+        for (Spaces.Found f : spaces) {
+            // which rooms sit in this space (by their label point)
+            java.util.ArrayList<Marks.Stamp> inside = new java.util.ArrayList<>();
+            Marks.Stamp probe = makeSpace(f, 0);
+            for (Marks.Stamp r : rooms) {
+                float[] c = Design.centre(r);
+                if (Design.contains(probe, c[0], c[1])) inside.add(r);
+            }
+            if (inside.isEmpty()) {
+                Marks.Stamp s = probe;
+                s.auto = true;
+                nameFromPlan(s, words);
+                marks.add(pageIndex, s);
+                rooms.add(s);
+                made++;
+                continue;
+            }
+            // one room per space: an auto room (or a shaped one) takes the space's new outline
+            Marks.Stamp keep = inside.get(0);
+            for (Marks.Stamp r : inside) if (!r.auto) {
+                keep = r;
+                break;
+            }
+            if (keep.poly != null && !sameShape(keep, probe)) {
+                keep.rect.set(probe.rect);
+                keep.poly = probe.poly;
+                keep.pcx = probe.pcx;
+                keep.pcy = probe.pcy;
+                changedAny = true;
+            }
+            // extra auto rooms in one space (a wall taken away joined two rooms): the user's / first one stays
+            for (Marks.Stamp r : inside) {
+                if (r != keep && r.auto) {
+                    marks.remove(pageIndex, r);
+                    rooms.remove(r);
+                    changedAny = true;
+                }
+            }
+        }
+        marks.squash(mark);
+        if (made > 0 || changedAny) {
+            page.refresh();
+            bUndo.setDim(!marks.canUndo());
+            bRedo.setDim(!marks.canRedo());
+            saveMarks();
+            if ("rooms".equals(curPanel) || "loads".equals(curPanel)) {
+                if ("rooms".equals(curPanel)) roomsPanel();
+                else loadsPanel();
+            }
+        }
+        if (made > 0) Ui.toast(this, made == 1 ? "A room was made where the walls closed \u2014 tap it to set its type"
+                : made + " rooms made where the walls closed");
+    }
+
+    private static boolean sameShape(Marks.Stamp a, Marks.Stamp b) {
+        float tol = Math.max(a.rect.width(), a.rect.height()) * 0.01f;
+        return Math.abs(a.rect.left - b.rect.left) < tol && Math.abs(a.rect.top - b.rect.top) < tol
+                && Math.abs(a.rect.right - b.rect.right) < tol && Math.abs(a.rect.bottom - b.rect.bottom) < tol
+                && a.poly != null && b.poly != null && a.poly.length == b.poly.length;
     }
 }
