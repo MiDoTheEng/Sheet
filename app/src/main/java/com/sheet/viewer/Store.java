@@ -218,6 +218,14 @@ final class Store {
         p(c).edit().putInt("wall_col", v).apply();
     }
 
+    static boolean wallChain(Context c) {
+        return p(c).getBoolean("wall_chain", true);
+    }
+
+    static void setWallChain(Context c, boolean v) {
+        p(c).edit().putBoolean("wall_chain", v).apply();
+    }
+
     static boolean wallBox(Context c) {
         return p(c).getBoolean("wall_box", false);
     }

@@ -4640,14 +4640,23 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             box.addView(w);
             panelRow(box, "\u21D4  Set the scale", Ui.ACCENT, v -> scalePanel());
         }
-        box.addView(chipRow(new String[]{"\u2501 One wall", "\u25AD Box of 4 walls"}, Store.wallBox(this) ? 1 : 0, v -> {
-            Store.setWallBox(this, v == 1);
-            page.wallBox = v == 1;
+        int wm = Store.wallBox(this) ? 2 : Store.wallChain(this) ? 0 : 1;
+        box.addView(chipRow(new String[]{"\u21B3 Keep drawing", "\u2501 One at a time", "\u25AD Box of 4"}, wm, v -> {
+            Store.setWallBox(this, v == 2);
+            Store.setWallChain(this, v == 0);
+            page.wallBox = v == 2;
+            page.wallChain = v == 0;
+            page.endWallChain();
+            wallsPanel();
         }));
-        box.addView(dialogCaption(Store.wallBox(this)
-                ? "Drag from one corner of a room to the other: its four walls go in at once. Ends snap to walls already there."
-                : "Drag along each wall, end to end. Ends snap to other walls, so the walls close the rooms; "
-                + "Ortho keeps them straight. Close door openings too \u2014 a room is what the walls enclose."));
+        box.addView(dialogCaption(wm == 2
+                ? "Drag from one corner of a room to the other: its four walls go in at once."
+                : wm == 0 ? "Drag a wall; the next drag carries on from its end (the orange dot), wherever you start it. "
+                + "Close back on the first corner, or tap anywhere, to finish that run."
+                : "Drag along each wall, end to end."));
+        box.addView(dialogCaption("Orange squares are the corners there are. Near one, the wall snaps to it; in line with one, "
+                + "an orange dashed guide shows and the end lines up \u2014 so rooms come out square."));
+        if (wm == 0) panelRow(box, "\u25A0  Finish this run of walls", Ui.TEXT, v -> page.endWallChain());
         box.addView(dialogCaption("Thickness"));
         int cur = Store.wallMm(this), sel = 2;
         String[] names = new String[WALL_MM.length];
@@ -4667,6 +4676,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         panelRow(box, "\u25A0  Give every wall in the drawing this colour", Ui.TEXT, v -> recolorWalls(Store.wallColor(this)));
         box.addView(dialogCaption("Then Rooms \u2192 \u201cFind every room\u201d, or tap in each room. Tap a wall to change or delete it."));
         page.wallBox = Store.wallBox(this);
+        page.wallChain = Store.wallChain(this);
         page.wallColor = Store.wallColor(this);
         applyWallW();
         setTool(PageView.WALL);

@@ -290,6 +290,58 @@ final class PageView extends View {
 
     /** Shape tool: 0 rectangle, 1 square, 2 oval, 3 circle; its colour and line width (page units, 0 = auto). */
     int shapeKind;
+    /** Walls keep drawing: the next starts at the last one's end (chainX), until a tap or closing the run. */
+    boolean wallChain = true;
+    float chainX = Float.NaN, chainY = Float.NaN, chainSX = Float.NaN, chainSY = Float.NaN;
+    /** Alignment guides while drawing a wall: the corner it lines up with (NaN = none). */
+    private float guideX = Float.NaN, guideXy, guideY = Float.NaN, guideYx;
+
+    void endWallChain() {
+        chainX = chainY = Float.NaN;
+        invalidate();
+    }
+
+    /** Every wall corner on the page. */
+    private ArrayList<float[]> wallCorners() {
+        ArrayList<float[]> out = new ArrayList<>();
+        if (items == null) return out;
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Stroke) || !((Marks.Stroke) it).wall) continue;
+            Marks.Stroke s = (Marks.Stroke) it;
+            for (int i = 0; i + 1 < s.n; i += 2) out.add(new float[]{s.pts[i], s.pts[i + 1]});
+        }
+        return out;
+    }
+
+    /**
+     * Lines the point up with other walls' corners (shown as guides): straight across or straight
+     * down from a corner, so rooms come out square. lockX / lockY: that coordinate is held (ortho).
+     */
+    private float[] alignWall(float x, float y, boolean lockX, boolean lockY) {
+        guideX = guideY = Float.NaN;
+        float tol = Ui.dp(getContext(), 10) / scale;
+        ArrayList<float[]> cs = wallCorners();
+        // already on a corner: nothing to line up
+        for (float[] c : cs) if (Math.abs(c[0] - x) < 1e-4f && Math.abs(c[1] - y) < 1e-4f) return new float[]{x, y};
+        float bx = tol, by = tol, nx = x, ny = y;
+        for (float[] c : cs) {
+            if (lineDrag && Math.abs(c[0] - lsx) < 1e-4f && Math.abs(c[1] - lsy) < 1e-4f) continue; // its own start
+            if (!lockX && Math.abs(c[0] - x) < bx) {
+                bx = Math.abs(c[0] - x);
+                nx = c[0];
+                guideX = c[0];
+                guideXy = c[1];
+            }
+            if (!lockY && Math.abs(c[1] - y) < by) {
+                by = Math.abs(c[1] - y);
+                ny = c[1];
+                guideY = c[1];
+                guideYx = c[0];
+            }
+        }
+        return new float[]{nx, ny};
+    }
+
     /** Design: rooms coloured by their group in this system (0 = by type). */
     int groupView;
 
@@ -530,7 +582,11 @@ final class PageView extends View {
                     if (host != null) host.onSpaceTap((e.getX() - offX) / scale, (e.getY() - offY) / scale);
                     return true;
                 }
-                if (tool == RUN || tool == SYMBOL || tool == DIM || tool == CAL || tool == WALL) return true;
+                if (tool == WALL) {
+                    endWallChain();
+                    return true;
+                }
+                if (tool == RUN || tool == SYMBOL || tool == DIM || tool == CAL) return true;
                 if (tool == SELECT) {
                     // a finger tap (pen in use): add / take off the item under it
                     Marks.Item it = itemAt(e.getX(), e.getY());
@@ -778,6 +834,20 @@ final class PageView extends View {
             }
         }
         if (cur != null) drawItem(c, cur, 0);
+        if (tool == WALL) {
+            // the corners there are to snap and line up to, and where the next wall starts
+            Paint cp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            cp.setStyle(Paint.Style.STROKE);
+            cp.setColor(0xFFFF6D00);
+            cp.setStrokeWidth(Ui.dp(getContext(), 1.2f) / scale);
+            float hs = Ui.dp(getContext(), 3.5f) / scale;
+            for (float[] k : wallCorners()) c.drawRect(k[0] - hs, k[1] - hs, k[0] + hs, k[1] + hs, cp);
+            if (wallChain && !Float.isNaN(chainX) && !lineDrag) {
+                cp.setStyle(Paint.Style.FILL);
+                cp.setColor(0xCCFF6D00);
+                c.drawCircle(chainX, chainY, Ui.dp(getContext(), 7) / scale, cp);
+            }
+        }
         if (flash != null) {
             Paint fp = new Paint(Paint.ANTI_ALIAS_FLAG);
             fp.setStyle(Paint.Style.STROKE);
@@ -822,6 +892,17 @@ final class PageView extends View {
                         : (host != null ? host.dimText(pv) : ""), true);
                 c.restore();
             } else if (tool == WALL) {
+                Paint gp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                gp.setStyle(Paint.Style.STROKE);
+                gp.setColor(0xFFFF6D00);
+                gp.setStrokeWidth(Ui.dp(getContext(), 1.2f));
+                gp.setPathEffect(new DashPathEffect(new float[]{Ui.dp(getContext(), 6), Ui.dp(getContext(), 4)}, 0));
+                if (!Float.isNaN(guideX)) {
+                    c.drawLine(offX + guideX * scale, offY + guideXy * scale, offX + lex * scale, offY + ley * scale, gp);
+                }
+                if (!Float.isNaN(guideY)) {
+                    c.drawLine(offX + guideYx * scale, offY + guideY * scale, offX + lex * scale, offY + ley * scale, gp);
+                }
                 ink.setXfermode(null);
                 ink.setColor(0xB037474F);
                 ink.setStrokeWidth(Math.max(wallW * scale, Ui.dp(getContext(), 2)));
@@ -4422,13 +4503,25 @@ final class PageView extends View {
                     if (!lineDrag && Math.hypot(x - downX, y - downY) < touchSlop) break;
                     if (!lineDrag) {
                         lineDrag = true;
-                        float[] s0 = snapLine(downX, downY, false, 0, 0);
-                        lsx = s0[0];
-                        lsy = s0[1];
+                        if (wallChain && !Float.isNaN(chainX) && !wallBox) {
+                            // keeps drawing: the next wall starts where the last one ended
+                            lsx = chainX;
+                            lsy = chainY;
+                        } else {
+                            float[] s0 = snapLine(downX, downY, false, 0, 0);
+                            float[] al = alignWall(s0[0], s0[1], false, false);
+                            lsx = al[0];
+                            lsy = al[1];
+                            chainSX = lsx;
+                            chainSY = lsy;
+                        }
                     }
                     float[] s1 = snapLine(x, y, !wallBox, lsx, lsy);
-                    lex = s1[0];
-                    ley = s1[1];
+                    boolean horiz = !wallBox && Math.abs(s1[1] - lsy) < 1e-4f && Math.abs(s1[0] - lsx) > 1e-4f;
+                    boolean vert = !wallBox && Math.abs(s1[0] - lsx) < 1e-4f && Math.abs(s1[1] - lsy) > 1e-4f;
+                    float[] al = alignWall(s1[0], s1[1], vert, horiz);
+                    lex = al[0];
+                    ley = al[1];
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP) {
                     float minW = Ui.dp(getContext(), 6) / scale;
@@ -4451,9 +4544,16 @@ final class PageView extends View {
                             w.add(lex, ley);
                         }
                         marks.add(pageIndex, w);
+                        if (wallChain && !wallBox) {
+                            // closed back on its first corner: the run of walls is done
+                            boolean closed = Math.hypot(lex - chainSX, ley - chainSY) < Ui.dp(getContext(), 2) / scale;
+                            chainX = closed ? Float.NaN : lex;
+                            chainY = closed ? Float.NaN : ley;
+                        }
                         if (host != null) host.onMarksChanged();
                     }
                     lineDrag = false;
+                    guideX = guideY = Float.NaN;
                     invalidate();
                 }
                 break;
