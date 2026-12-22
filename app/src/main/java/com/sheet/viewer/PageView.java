@@ -290,6 +290,9 @@ final class PageView extends View {
 
     /** Shape tool: 0 rectangle, 1 square, 2 oval, 3 circle; its colour and line width (page units, 0 = auto). */
     int shapeKind;
+    /** Design: rooms coloured by their group in this system (0 = by type). */
+    int groupView;
+
     /** Design: wall thickness (page units), colour, and a box of four walls in one drag. */
     float wallW;
     int wallColor = 0xFF37474F;
@@ -1105,7 +1108,7 @@ final class PageView extends View {
             } else if (st.kind == Marks.Stamp.SYM) {
                 Mep.drawSym(c, st, num);
             } else if (st.kind == Marks.Stamp.ROOM) {
-                Design.drawRoom(c, st, marks.scaleOf(pageIndex), designPublic);
+                Design.drawRoom(c, st, marks.scaleOf(pageIndex), designPublic, groupView);
             } else if (st.kind == Marks.Stamp.RECT || st.kind == Marks.Stamp.OVAL) {
                 ink.setXfermode(null);
                 ink.setColor(st.color);

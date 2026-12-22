@@ -383,6 +383,8 @@ final class Marks {
         float pcx = Float.NaN, pcy = Float.NaN;
         /** Made by itself when walls closed it, and not edited since (its shape follows the walls). */
         boolean auto;
+        /** Its groups: one for AC, one for water supply, one for drainage ("" = none). */
+        String gAc = "", gWs = "", gDr = "";
         /** For SYM: which fixture or piece of equipment (see Mep), and what is written on it. */
         int sym;
         String tag = "", size = "", note = "";
@@ -917,6 +919,9 @@ final class Marks {
                         o.put("gl", s.glass);
                         o.put("rf", s.roof);
                         if (s.auto) o.put("au", true);
+                        if (!s.gAc.isEmpty()) o.put("ga", s.gAc);
+                        if (!s.gWs.isEmpty()) o.put("gw", s.gWs);
+                        if (!s.gDr.isEmpty()) o.put("gd", s.gDr);
                         if (s.poly != null) {
                             JSONArray pg = new JSONArray();
                             for (float v : s.poly) pg.put((double) v);
@@ -1068,6 +1073,9 @@ final class Marks {
                         s.glass = (float) o.optDouble("gl", 0);
                         s.roof = o.optBoolean("rf", false);
                         s.auto = o.optBoolean("au", false);
+                        s.gAc = o.optString("ga", "");
+                        s.gWs = o.optString("gw", "");
+                        s.gDr = o.optString("gd", "");
                         JSONArray pg = o.optJSONArray("pg");
                         if (pg != null && pg.length() >= 6) {
                             s.poly = new float[pg.length()];

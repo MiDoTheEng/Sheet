@@ -371,6 +371,145 @@ final class Design {
         return l.toArray(new String[0]);
     }
 
+    // ---- groups: rooms served together (one AC system, one water riser, one soil stack) ----
+
+    static final int G_AC = 1, G_WS = 2, G_DR = 3;
+    static final String[] G_NAMES = {"", "AC", "Water supply", "Drainage"};
+    static final String[] G_PREFIX = {"", "AC-", "WS-", "D-"};
+    private static final int[] G_COLORS = {0xFF1E88E5, 0xFFE53935, 0xFF43A047, 0xFFFB8C00, 0xFF8E24AA, 0xFF00ACC1,
+            0xFF6D4C41, 0xFFD81B60, 0xFF3949AB, 0xFF7CB342, 0xFFF4511E, 0xFF00897B};
+
+    static String group(Marks.Stamp s, int sys) {
+        return sys == G_AC ? s.gAc : sys == G_WS ? s.gWs : sys == G_DR ? s.gDr : "";
+    }
+
+    static void setGroup(Marks.Stamp s, int sys, String g) {
+        if (g == null) g = "";
+        if (sys == G_AC) s.gAc = g;
+        else if (sys == G_WS) s.gWs = g;
+        else if (sys == G_DR) s.gDr = g;
+    }
+
+    /** Does this room take part in that system at all? */
+    static boolean serves(Marks.Stamp s, int sys, R r) {
+        if (sys == G_AC) return r.cooled;
+        if (sys == G_WS) return r.wsfu > 0;
+        return r.dfu > 0;
+    }
+
+    static int groupColor(String g) {
+        if (g == null || g.isEmpty()) return 0xFF9E9E9E;
+        int n = 0;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)$").matcher(g);
+        if (m.find()) n = Integer.parseInt(m.group(1)) - 1;
+        else n = Math.abs(g.hashCode());
+        return G_COLORS[Math.floorMod(n, G_COLORS.length)];
+    }
+
+    /** The group names in use for a system, in natural order (AC-2 before AC-10). */
+    static List<String> groups(List<Marks.Stamp> rooms, int sys) {
+        java.util.TreeSet<String> t = new java.util.TreeSet<>((a, b) -> {
+            java.util.regex.Matcher ma = java.util.regex.Pattern.compile("^(.*?)(\\d+)$").matcher(a);
+            java.util.regex.Matcher mb = java.util.regex.Pattern.compile("^(.*?)(\\d+)$").matcher(b);
+            if (ma.find() && mb.find() && ma.group(1).equals(mb.group(1))) {
+                return Integer.compare(Integer.parseInt(ma.group(2)), Integer.parseInt(mb.group(2)));
+            }
+            return a.compareTo(b);
+        });
+        for (Marks.Stamp s : rooms) {
+            String g = group(s, sys);
+            if (!g.isEmpty()) t.add(g);
+        }
+        return new ArrayList<>(t);
+    }
+
+    static String nextGroup(List<Marks.Stamp> rooms, int sys) {
+        int n = 1;
+        java.util.HashSet<String> used = new java.util.HashSet<>(groups(rooms, sys));
+        while (used.contains(G_PREFIX[sys] + n)) n++;
+        return G_PREFIX[sys] + n;
+    }
+
+    /** One line of totals for a group. mm: each room's page scale (same order as rooms). */
+    static String groupSummary(List<Marks.Stamp> rooms, float[] mm, boolean pub, int sys, String g) {
+        int n = 0, units = 0;
+        float kw = 0, ukw = 0, fa = 0, wsfu = 0, dfu = 0;
+        boolean wc = false;
+        for (int i = 0; i < rooms.size(); i++) {
+            Marks.Stamp s = rooms.get(i);
+            if (!g.equals(group(s, sys))) continue;
+            R r = calc(s, mm[i], pub);
+            n++;
+            kw += r.kw();
+            ukw += r.unitKw * r.units;
+            units += r.units;
+            fa += r.fa;
+            wsfu += r.wsfu;
+            dfu += r.dfu;
+            wc |= r.hasWc;
+        }
+        String head = g + " \u00B7 " + n + (n == 1 ? " room" : " rooms");
+        if (sys == G_AC) {
+            return head + "\n" + f1(kw) + " kW \u00B7 " + f2(kw / 3.517f) + " TR \u00B7 " + units + " indoor units (" + f1(ukw)
+                    + " kW) \u00B7 outdoor \u2248 " + outdoorHp(ukw) + " HP \u00B7 main " + mainCu(ukw) + " \u00B7 FA " + f0(fa) + " L/s";
+        }
+        if (sys == G_WS) {
+            float q = flowLps(wsfu);
+            return head + "\n" + f1(wsfu) + " WSFU \u00B7 " + f2(q) + " L/s \u00B7 riser / main " + waterPipe(q, 25);
+        }
+        return head + "\n" + f0(dfu) + " DFU \u00B7 stack / main " + drainMain(dfu, wc);
+    }
+
+    /**
+     * Groups the rooms that take part in a system by how close they are: rooms whose middles are
+     * within reach (page units) join one group; for AC a group also stops growing at capKw.
+     */
+    static int autoGroup(List<Marks.Stamp> rooms, float mm, boolean pub, int sys, float reach, float capKw) {
+        ArrayList<Marks.Stamp> todo = new ArrayList<>();
+        ArrayList<R> rs = new ArrayList<>();
+        for (Marks.Stamp s : rooms) {
+            R r = calc(s, mm, pub);
+            setGroup(s, sys, "");
+            if (serves(s, sys, r)) {
+                todo.add(s);
+                rs.add(r);
+            }
+        }
+        boolean[] done = new boolean[todo.size()];
+        int made = 0;
+        for (int i = 0; i < todo.size(); i++) {
+            if (done[i]) continue;
+            String g = G_PREFIX[sys] + (++made);
+            ArrayList<Integer> grp = new ArrayList<>();
+            grp.add(i);
+            done[i] = true;
+            float load = rs.get(i).unitKw * rs.get(i).units;
+            for (int q = 0; q < grp.size(); q++) {
+                float[] a = centre(todo.get(grp.get(q)));
+                // nearest first, so a capped group takes its neighbours
+                ArrayList<Integer> cand = new ArrayList<>();
+                for (int j = 0; j < todo.size(); j++) if (!done[j]) cand.add(j);
+                final float ax = a[0], ay = a[1];
+                final ArrayList<Marks.Stamp> tt = todo;
+                java.util.Collections.sort(cand, (x, y) -> {
+                    float[] cx = centre(tt.get(x)), cy = centre(tt.get(y));
+                    return Float.compare((float) Math.hypot(cx[0] - ax, cx[1] - ay), (float) Math.hypot(cy[0] - ax, cy[1] - ay));
+                });
+                for (int j : cand) {
+                    float[] b = centre(todo.get(j));
+                    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > reach) break;
+                    float add = rs.get(j).unitKw * rs.get(j).units;
+                    if (sys == G_AC && capKw > 0 && load + add > capKw) continue;
+                    done[j] = true;
+                    load += add;
+                    grp.add(j);
+                }
+            }
+            for (int q : grp) setGroup(todo.get(q), sys, g);
+        }
+        return made;
+    }
+
     // ---- a room's shape ----
 
     /** Its outline on the page (x, y pairs), or null for a plain rectangle. */
@@ -459,7 +598,13 @@ final class Design {
 
     /** The room in page units: a light wash of its type's colour, a dashed edge and its label. */
     static void drawRoom(Canvas c, Marks.Stamp s, float mm, boolean pub) {
-        int col = color(s);
+        drawRoom(c, s, mm, pub, 0);
+    }
+
+    /** groupView: 0 rooms by type; G_AC / G_WS / G_DR coloured by their group in that system. */
+    static void drawRoom(Canvas c, Marks.Stamp s, float mm, boolean pub, int groupView) {
+        String g = groupView > 0 ? group(s, groupView) : "";
+        int col = groupView > 0 ? groupColor(g) : color(s);
         fill.setStyle(Paint.Style.FILL);
         fill.setColor((col & 0x00FFFFFF) | 0x1F000000);
         android.graphics.Path pa = path(s);
@@ -479,7 +624,14 @@ final class Design {
             c.restore();
         }
         float[] ce = centre(s);
-        drawLabel(c, s, labelLines(s, mm, pub), ce[0], ce[1], col);
+        String[] lines = labelLines(s, mm, pub);
+        if (groupView > 0) {
+            String[] l2 = new String[lines.length + 1];
+            System.arraycopy(lines, 0, l2, 1, lines.length);
+            l2[0] = g.isEmpty() ? "\u2014 no " + G_NAMES[groupView].toLowerCase(java.util.Locale.ROOT) + " group" : g;
+            lines = l2;
+        }
+        drawLabel(c, s, lines, ce[0], ce[1], col);
     }
 
     /** Text height used for a room's label, fitted inside it. */
@@ -568,7 +720,7 @@ final class Design {
     // ---- the schedule (PDF / Excel) ----
 
     static final String[] HEADS = {"Room", "Type", "Area m\u00B2", "People", "Load kW", "TR", "Supply L/s",
-            "Fresh air L/s", "Exhaust L/s", "Indoor unit", "Copper", "WSFU", "CW", "DFU", "Drain"};
+            "Fresh air L/s", "Exhaust L/s", "Indoor unit", "Copper", "WSFU", "CW", "DFU", "Drain", "Groups"};
 
     /** where: what goes before each room's name (its floor / page), or null. */
     static List<String[]> table(List<Marks.Stamp> rooms, float[] mm, String[] where, boolean pub) {
@@ -582,7 +734,25 @@ final class Design {
                     r.cooled ? f2(r.kw()) : "", r.cooled ? f2(r.tr()) : "", r.cooled ? f0(r.sa) : "",
                     r.fa > 0 ? f0(r.fa) : "", r.ex > 0 ? f0(r.ex) : "",
                     r.units > 0 ? (r.units > 1 ? r.units + " \u00D7 " : "") + f1(r.unitKw) + " kW" : "",
-                    r.cu, r.wsfu > 0 ? f1(r.wsfu) : "", r.cw, r.dfu > 0 ? f0(r.dfu) : "", r.dr});
+                    r.cu, r.wsfu > 0 ? f1(r.wsfu) : "", r.cw, r.dfu > 0 ? f0(r.dfu) : "", r.dr, groupsOf(s)});
+        }
+        return out;
+    }
+
+    static String groupsOf(Marks.Stamp s) {
+        StringBuilder b = new StringBuilder();
+        for (String g : new String[]{s.gAc, s.gWs, s.gDr}) if (!g.isEmpty()) b.append(b.length() > 0 ? " " : "").append(g);
+        return b.toString();
+    }
+
+    /** Every group's totals, system by system: {group, summary}. */
+    static List<String[]> groupTotals(List<Marks.Stamp> rooms, float[] mm, boolean pub) {
+        ArrayList<String[]> out = new ArrayList<>();
+        for (int sys = G_AC; sys <= G_DR; sys++) {
+            for (String g : groups(rooms, sys)) {
+                String[] two = groupSummary(rooms, mm, pub, sys, g).split("\n");
+                out.add(new String[]{two[0], two.length > 1 ? two[1] : ""});
+            }
         }
         return out;
     }
@@ -617,7 +787,7 @@ final class Design {
     static void writePdf(OutputStream os, List<Marks.Stamp> rooms, String title, float[] mm, String[] where, boolean pub) throws Exception {
         PdfDocument doc = new PdfDocument();
         final int W = 842, H = 595, M = 30;
-        float[] cw = {92, 70, 38, 34, 38, 30, 44, 46, 42, 56, 62, 34, 32, 30, 36};
+        float[] cw = {86, 64, 36, 32, 36, 28, 40, 42, 40, 52, 58, 32, 30, 28, 34, 44};
         Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
         tp.setTextSize(7.5f);
         tp.setColor(0xFF202124);
@@ -690,6 +860,23 @@ final class Design {
             c.drawText(r[1], M + 130, y, tv);
             y += 13;
         }
+        List<String[]> gt = groupTotals(rooms, mm, pub);
+        if (!gt.isEmpty()) {
+            if (y + gt.size() * 24 + 40 > H - M) {
+                doc.finishPage(page);
+                page = doc.startPage(new PdfDocument.PageInfo.Builder(W, H, ++pageNo).create());
+                c = page.getCanvas();
+                y = M + 10;
+            }
+            y += 10;
+            c.drawText("Groups", M, y, t2);
+            y += 16;
+            for (String[] r : gt) {
+                c.drawText(r[0], M, y, tb);
+                c.drawText(fit(r[1], tv, W - 2 * M - 130), M + 130, y, tv);
+                y += 14;
+            }
+        }
         y += 8;
         Paint n = new Paint(tp);
         n.setColor(0xFF5F6368);
@@ -726,6 +913,12 @@ final class Design {
         all.add(new String[0]);
         all.add(new String[]{"Totals"});
         all.addAll(totals(rooms, mm, pub));
+        List<String[]> gt = groupTotals(rooms, mm, pub);
+        if (!gt.isEmpty()) {
+            all.add(new String[0]);
+            all.add(new String[]{"Groups"});
+            all.addAll(gt);
+        }
         all.add(new String[0]);
         all.add(new String[]{METHOD});
         Qs.writeTable(os, "Loads", all, 3);

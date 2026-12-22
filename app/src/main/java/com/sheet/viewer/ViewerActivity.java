@@ -283,6 +283,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 if ("rooms".equals(curPanel)) hideToolPanel();
                 else roomsPanel();
             });
+            tool(bar, ToolButton.GROUPS, "Groups", v -> {
+                if ("groups".equals(curPanel)) hideToolPanel();
+                else groupsPanel();
+            });
             tool(bar, ToolButton.LOADS, "Loads", v -> {
                 if ("loads".equals(curPanel)) hideToolPanel();
                 else loadsPanel();
@@ -1619,6 +1623,15 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         if (toolPanel == null) return;
         if ("poly".equals(curPanel)) leavePoly();
         if ("edit".equals(curPanel) || "select".equals(curPanel)) flushEditRun();
+        if ("groups".equals(curPanel)) {
+            groupAssign = false;
+            page.groupView = 0;
+            page.invalidate();
+            if (page.tool == PageView.SPACE) {
+                curPanel = null;
+                setTool(PageView.HAND);
+            }
+        }
         if ((("shape".equals(curPanel) || "rooms".equals(curPanel)) && page.tool == PageView.SHAPE)
                 || ("rooms".equals(curPanel) && page.tool == PageView.SPACE)
                 || ("walls".equals(curPanel) && page.tool == PageView.WALL)) {
@@ -3448,6 +3461,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     /** Rooms: pick the type, drag each room on the plan. */
     private void roomsPanel() {
+        groupAssign = false;
+        page.groupView = 0;
         LinearLayout box = panelBox();
         boolean scaled = marks.scaleOf(pageIndex) > 0;
         if (!scaled) {
@@ -3654,6 +3669,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         if (r.wsfu > 0) b.append("\nCold water ").append(Design.f1(r.wsfu)).append(" WSFU \u00B7 ")
                 .append(Design.f2(r.lps)).append(" L/s \u00B7 ").append(r.cw);
         if (r.dfu > 0) b.append("\nDrainage ").append(Design.f0(r.dfu)).append(" DFU \u00B7 ").append(r.dr);
+        String g = Design.groupsOf(s);
+        if (!g.isEmpty()) b.append("\nGroups: ").append(g);
         return b.toString();
     }
 
@@ -3726,6 +3743,15 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }));
         box.addView(dialogCaption("TOTAL"));
         for (String[] t : Design.totals(rooms, mms, page.designPublic)) box.addView(kv(t[0], t[1]));
+        java.util.List<String[]> gt = Design.groupTotals(rooms, mms, page.designPublic);
+        if (!gt.isEmpty()) {
+            box.addView(dialogCaption("BY GROUP"));
+            for (String[] g : gt) {
+                TextView gv = Ui.label(this, g[0] + "\n" + g[1], 12, Ui.TEXT);
+                gv.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+                box.addView(gv);
+            }
+        }
         box.addView(dialogCaption("ROOM BY ROOM (tap to edit)"));
         for (int ri = 0; ri < rooms.size(); ri++) {
             final Marks.Stamp r = rooms.get(ri);
@@ -3813,6 +3839,15 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             return;
         }
         box.addView(dialogCaption("Pick a system, then tap where it starts on the plan: the VRF outdoor unit, the riser, or the soil stack."));
+        java.util.List<Marks.Stamp> all = roomsOnPage();
+        java.util.ArrayList<String> gs = new java.util.ArrayList<>();
+        gs.add("All rooms");
+        for (int sys = Design.G_AC; sys <= Design.G_DR; sys++) gs.addAll(Design.groups(all, sys));
+        if (gs.size() > 1) {
+            box.addView(dialogCaption("Only for a group (AC groups for refrigerant, condensate and ducts; WS for water; D for drainage)"));
+            if (!gs.contains(routeGroup)) routeGroup = "";
+            box.addView(scrollRow(chipRow(gs.toArray(new String[0]), Math.max(0, gs.indexOf(routeGroup)), v -> routeGroup = v == 0 ? "" : gs.get(v))));
+        }
         for (int i = 0; i < ROUTES.length; i++) {
             final int k = i;
             panelRow(box, ROUTES[i], Ui.TEXT, v -> startRoute(k));
@@ -3858,8 +3893,21 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         return null;
     }
 
+    /** Routes only for this group ("" = every room). */
+    private String routeGroup = "";
+
     private void doRoute(int k, float sx, float sy) {
         java.util.List<Marks.Stamp> rooms = roomsOnPage();
+        if (!routeGroup.isEmpty()) {
+            int sys = k == 2 ? Design.G_WS : k == 3 ? Design.G_DR : Design.G_AC;
+            java.util.ArrayList<Marks.Stamp> in = new java.util.ArrayList<>();
+            for (Marks.Stamp r : rooms) if (routeGroup.equals(Design.group(r, sys))) in.add(r);
+            if (in.isEmpty()) {
+                Ui.toast(this, routeGroup + " isn't a " + Design.G_NAMES[sys] + " group — pick one of that system, or All rooms");
+                return;
+            }
+            rooms = in;
+        }
         float mm = marks.scaleOf(pageIndex);
         boolean pub = page.designPublic;
         int mark = marks.undoMark();
@@ -4749,6 +4797,21 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     @Override
     public void onSpaceTap(final float px, final float py) {
+        if (groupAssign) {
+            for (Marks.Item it : marks.list(pageIndex)) {
+                if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM && Design.contains((Marks.Stamp) it, px, py)) {
+                    Marks.Stamp r = (Marks.Stamp) it;
+                    boolean in = curGroup.equals(Design.group(r, groupSys));
+                    Design.setGroup(r, groupSys, in ? "" : curGroup);
+                    changed(r);
+                    Ui.toast(this, (in ? "Out of " : "Into ") + curGroup + ": " + roomName(r));
+                    groupsPanel();
+                    return;
+                }
+            }
+            Ui.toast(this, "Tap inside a room");
+            return;
+        }
         // on a room already made: open it
         for (Marks.Item it : marks.list(pageIndex)) {
             if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM && Design.contains((Marks.Stamp) it, px, py)) {
@@ -5069,5 +5132,138 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         return Math.abs(a.rect.left - b.rect.left) < tol && Math.abs(a.rect.top - b.rect.top) < tol
                 && Math.abs(a.rect.right - b.rect.right) < tol && Math.abs(a.rect.bottom - b.rect.bottom) < tol
                 && a.poly != null && b.poly != null && a.poly.length == b.poly.length;
+    }
+
+    // ---- Groups: rooms served together, per system ----
+
+    private int groupSys = Design.G_AC;
+    private String curGroup = "";
+    private boolean groupAssign;
+    private static final float[] REACH_M = {5, 8, 12, 0};
+    private static final float[] CAP_KW = {7.1f, 11.2f, 14f, 22.4f, 0};
+    private int reachSel = 1, capSel = 2;
+
+    private void groupsPanel() {
+        LinearLayout box = panelBox();
+        java.util.List<Marks.Stamp> rooms = roomsOnPage();
+        if (rooms.isEmpty()) {
+            box.addView(dialogCaption("Draw the rooms first (Walls, Rooms)."));
+            showToolPanel("groups", "Groups", box);
+            return;
+        }
+        box.addView(chipRow(new String[]{"\u2744 AC", "\u25CF Water supply", "\u25BC Drainage"}, groupSys - 1, v -> {
+            groupSys = v + 1;
+            curGroup = "";
+            groupsPanel();
+        }));
+        page.groupView = groupSys;
+        page.invalidate();
+        final float mm = marks.scaleOf(pageIndex);
+        float[] mms = new float[rooms.size()];
+        java.util.Arrays.fill(mms, mm);
+        java.util.List<String> gs = Design.groups(rooms, groupSys);
+        if (curGroup.isEmpty() || !gs.contains(curGroup)) curGroup = gs.isEmpty() ? Design.nextGroup(rooms, groupSys) : gs.get(0);
+
+        box.addView(dialogCaption(groupSys == Design.G_AC
+                ? "Rooms served by one VRF system / ducted unit. Each group gets its own totals, outdoor unit and route."
+                : groupSys == Design.G_WS ? "Wet rooms fed by one riser / branch. Each group gets its own flow and pipe size."
+                : "Wet rooms draining to one stack. Each group gets its own DFU and stack size."));
+        // automatic
+        box.addView(dialogCaption("GROUP AUTOMATICALLY \u2014 rooms near each other"));
+        box.addView(chipRow(new String[]{"within 5 m", "8 m", "12 m", "whole floor"}, reachSel, v -> reachSel = v));
+        if (groupSys == Design.G_AC) {
+            box.addView(chipRow(new String[]{"\u2264 7.1 kW", "\u2264 11.2", "\u2264 14", "\u2264 22.4", "no limit"}, capSel, v -> capSel = v));
+        }
+        panelRow(box, "\u2726  Group the " + (groupSys == Design.G_AC ? "air-conditioned rooms" : "wet rooms") + " now", Ui.ACCENT, v -> {
+            float reach = REACH_M[reachSel] > 0 && mm > 0 ? REACH_M[reachSel] * 1000f / mm : Float.MAX_VALUE;
+            if (REACH_M[reachSel] > 0 && mm <= 0) reach = Math.max(page.pageWidth(), page.pageHeight()) * 0.12f;
+            float cap = groupSys == Design.G_AC ? CAP_KW[capSel] : 0;
+            int n = Design.autoGroup(rooms, mm, Store.designPublic(this), groupSys, reach, cap);
+            page.refresh();
+            marksChangedUi();
+            saveMarks();
+            curGroup = "";
+            Ui.toast(this, n + (n == 1 ? " group" : " groups") + " made \u2014 tap rooms below to move them between groups");
+            groupsPanel();
+        });
+        // by hand
+        box.addView(dialogCaption("BY HAND \u2014 pick a group, then tap rooms on the plan to put them in (tap again to take out)"));
+        java.util.ArrayList<String> names = new java.util.ArrayList<>(gs);
+        if (!names.contains(curGroup)) names.add(curGroup);
+        box.addView(scrollRow(chipRow(names.toArray(new String[0]), names.indexOf(curGroup), v -> {
+            curGroup = names.get(v);
+            groupsPanel();
+        })));
+        LinearLayout acts = flowRow();
+        miniChip(acts, "+ New group", Ui.ACCENT, v -> {
+            java.util.ArrayList<Marks.Stamp> tmp = new java.util.ArrayList<>(rooms);
+            String g = Design.nextGroup(tmp, groupSys);
+            // a name not yet on any room, and not the one being filled
+            if (g.equals(curGroup)) {
+                Marks.Stamp fake = new Marks.Stamp();
+                Design.setGroup(fake, groupSys, curGroup);
+                tmp.add(fake);
+                g = Design.nextGroup(tmp, groupSys);
+            }
+            curGroup = g;
+            groupsPanel();
+        });
+        boolean anyPicked = false;
+        for (Marks.Item it : page.picked) if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM) anyPicked = true;
+        if (anyPicked) {
+            miniChip(acts, "Put the selected rooms in " + curGroup, Ui.TEXT, v -> {
+                for (Marks.Item it : page.picked) {
+                    if (it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM) Design.setGroup((Marks.Stamp) it, groupSys, curGroup);
+                }
+                page.refresh();
+                saveMarks();
+                groupsPanel();
+            });
+        }
+        box.addView(acts);
+        box.addView(dialogCaption("Rename " + curGroup));
+        final String old = curGroup;
+        liveField(box, curGroup, "e.g. AC-Ground floor", false, t -> {
+            String nn = t.trim();
+            if (nn.isEmpty()) return;
+            for (Marks.Stamp r : rooms) if (old.equals(Design.group(r, groupSys))) Design.setGroup(r, groupSys, nn);
+            curGroup = nn;
+            page.refresh();
+            saveMarks();
+        });
+        // totals
+        if (!gs.isEmpty()) {
+            box.addView(dialogCaption("GROUPS"));
+            for (String g : gs) {
+                TextView gv = Ui.label(this, Design.groupSummary(rooms, mms, Store.designPublic(this), groupSys, g), 12, Ui.TEXT);
+                gv.setPadding(Ui.dp(this, 8), Ui.dp(this, 5), Ui.dp(this, 8), Ui.dp(this, 5));
+                gv.setBackground(Ui.round((Design.groupColor(g) & 0x00FFFFFF) | (g.equals(curGroup) ? 0x55000000 : 0x26000000), Ui.dp(this, 8)));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.topMargin = Ui.dp(this, 4);
+                final String gg = g;
+                gv.setOnClickListener(v -> {
+                    curGroup = gg;
+                    groupsPanel();
+                });
+                box.addView(gv, lp);
+            }
+            int none = 0;
+            for (Marks.Stamp r : rooms) {
+                Design.R c = Design.calc(r, mm, Store.designPublic(this));
+                if (Design.serves(r, groupSys, c) && Design.group(r, groupSys).isEmpty()) none++;
+            }
+            if (none > 0) box.addView(dialogCaption(none + (none == 1 ? " room" : " rooms") + " of this system in no group yet (grey on the plan)."));
+            panelRow(box, "\u2715  Clear all " + Design.G_NAMES[groupSys] + " groups", 0xFFE57373, v -> {
+                for (Marks.Stamp r : rooms) Design.setGroup(r, groupSys, "");
+                page.refresh();
+                saveMarks();
+                curGroup = "";
+                groupsPanel();
+            });
+        }
+        box.addView(dialogCaption("Routes can then be laid group by group (Routes \u2192 Only for a group); Loads and the schedule show each group's totals."));
+        groupAssign = true;
+        setTool(PageView.SPACE);
+        showToolPanel("groups", "Groups", box);
     }
 }

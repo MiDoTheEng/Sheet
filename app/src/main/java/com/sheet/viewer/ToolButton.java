@@ -11,7 +11,7 @@ import android.view.View;
 final class ToolButton extends View {
     static final int PAN = 0, PEN = 1, MARKER = 2, ERASER = 3, SIGN = 4, DATE = 5, STAMP = 6,
             UNDO = 7, REDO = 8, TEXT = 9, TICK = 10, BARPOS = 11, SHAPES = 12, MEP = 13, DIM = 14, SCALE = 15, SELECT = 16, POLY = 17,
-            ROOM = 18, LOADS = 19, ROUTE = 20, COMPARE = 21, CHANGES = 22, CHECK = 23, COMMENT = 24, WALL = 25;
+            ROOM = 18, LOADS = 19, ROUTE = 20, COMPARE = 21, CHANGES = 22, CHECK = 23, COMMENT = 24, WALL = 25, GROUPS = 26;
 
     private final int kind;
     private final String label;
@@ -123,6 +123,13 @@ final class ToolButton extends View {
                 break;
             case TICK:
                 p.moveTo(4, 13); p.lineTo(9.5f, 19); p.lineTo(20, 5.5f);
+                break;
+            case GROUPS:
+                // three rooms ringed together
+                p.addRect(4, 6, 10, 12, Path.Direction.CW);
+                p.addRect(14, 6, 20, 12, Path.Direction.CW);
+                p.addRect(9, 14, 15, 20, Path.Direction.CW);
+                p.addRoundRect(1.5f, 3.5f, 22.5f, 22.5f, 5, 5, Path.Direction.CW);
                 break;
             case WALL:
                 // thick walls meeting in an L, with a T off them
