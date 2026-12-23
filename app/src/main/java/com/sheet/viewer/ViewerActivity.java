@@ -388,7 +388,12 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private ToolButton tool(LinearLayout bar, int kind, String label, View.OnClickListener l) {
         ToolButton t = new ToolButton(this, kind, label);
-        t.setOnClickListener(l);
+        t.setOnClickListener(v -> {
+            dropFrom = v;
+            dropAt = android.os.SystemClock.uptimeMillis();
+            l.onClick(v);
+            dropFrom = null;
+        });
         bar.addView(t, barVertical
                 ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
                 : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
@@ -1595,6 +1600,33 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         });
     }
 
+    /** The bar button whose tap is opening a panel right now: the panel drops down from it. */
+    private View dropFrom;
+    private long dropAt;
+
+    /** Hangs the panel off its bar button like a drop-down menu. */
+    private void dropFromButton(View b) {
+        View mid = (View) toolPanel.getParent();
+        if (mid == null || mid.getWidth() == 0 || b.getWidth() == 0) return;
+        int[] bl = new int[2], ml = new int[2];
+        b.getLocationInWindow(bl);
+        mid.getLocationInWindow(ml);
+        float pw = toolPanel.getWidth(), ph = toolPanel.getHeight();
+        float gap = Ui.dp(this, 2);
+        float x, y;
+        if (barVertical) {
+            y = bl[1] - ml[1];
+            x = bl[0] < ml[0] ? gap : mid.getWidth() - pw - gap;
+        } else {
+            x = bl[0] - ml[0] + b.getWidth() / 2f - pw / 2f;
+            y = bl[1] < ml[1] ? gap : mid.getHeight() - ph - gap;
+        }
+        float maxX = Math.max(0, mid.getWidth() - pw);
+        float maxY = Math.max(0, mid.getHeight() - ph);
+        toolPanel.setTranslationX(Math.max(0, Math.min(maxX, x)));
+        toolPanel.setTranslationY(Math.max(0, Math.min(maxY, y)));
+    }
+
     private void placeToolPanel(float x, float y) {
         View mid = (View) toolPanel.getParent();
         if (mid == null || mid.getWidth() == 0) return;
@@ -1622,7 +1654,15 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         toolBody.removeAllViews();
         toolBody.addView(content);
         toolPanel.setVisibility(View.VISIBLE);
-        if (!wasShown) {
+        final View from = dropFrom != null && android.os.SystemClock.uptimeMillis() - dropAt < 800 ? dropFrom : null;
+        if (from != null) {
+            // opened from the bar: it drops down from that button
+            toolPanel.setVisibility(View.INVISIBLE);
+            toolPanel.post(() -> {
+                dropFromButton(from);
+                toolPanel.setVisibility(View.VISIBLE);
+            });
+        } else if (!wasShown) {
             final float[] pos = Store.toolPanelPos(this);
             final View mid = (View) toolPanel.getParent();
             toolPanel.post(() -> {
@@ -2847,6 +2887,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             lp.topMargin = Ui.dp(this, 4);
             box.addView(iv, lp);
             panelRow(box, "\u270D  Place signature", Ui.ACCENT, v -> {
+                hideToolPanel();
                 placeSig();
                 marksChangedUi();
             });
@@ -2946,7 +2987,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 s.boxed = framed.isChecked();
                 placeText(s, 0.42f);
                 marksChangedUi();
-                dateMenu(); // show the newly chosen format highlighted
+
             });
             row.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         }
@@ -2954,6 +2995,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     private void placeText(Marks.Stamp s, float fracW) {
+        hideToolPanel();
         float[] nat = Marks.StampArt.natural(s);
         setTool(PageView.HAND);
         page.place(s, nat[0] / nat[1], fracW, 0.35f);
@@ -2974,6 +3016,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         for (int i = 0; i < 3; i++) {
             final int code = i + 1;
             panelRow(box, names[i], colors[i], v -> {
+                hideToolPanel();
                 setTool(PageView.HAND);
                 final boolean boxed = sq.isChecked();
                 page.place(() -> {
