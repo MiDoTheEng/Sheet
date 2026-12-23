@@ -398,6 +398,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private void setTool(int t) {
         if (page.drawingRun()) cancelRunMode();
         palSelect(-1);
+        page.cancelPlace();
         page.tool = t;
         page.deselect();
         if (t != PageView.SELECT) page.clearPicked();
@@ -818,6 +819,12 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     @Override
     public void onPageFling(int dir) {
         go(pageIndex + dir);
+    }
+
+    @Override
+    public void onPlaced() {
+        setTool(PageView.HAND);
+        page.reselect();
     }
 
     @Override
@@ -2858,9 +2865,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         if (b == null) return;
         Marks.Stamp s = new Marks.Stamp();
         s.kind = Marks.Stamp.SIG;
-        page.place(s, (float) b.getWidth() / b.getHeight(), 0.3f, 0.25f);
         setTool(PageView.HAND);
-        bHand.setOn(true);
+        page.place(s, (float) b.getWidth() / b.getHeight(), 0.3f, 0.25f);
     }
 
     private void pickSig() {
@@ -2949,9 +2955,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private void placeText(Marks.Stamp s, float fracW) {
         float[] nat = Marks.StampArt.natural(s);
-        page.place(s, nat[0] / nat[1], fracW, 0.35f);
         setTool(PageView.HAND);
-        bHand.setOn(true);
+        page.place(s, nat[0] / nat[1], fracW, 0.35f);
     }
 
     // ---- ticks ----
@@ -2969,13 +2974,15 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         for (int i = 0; i < 3; i++) {
             final int code = i + 1;
             panelRow(box, names[i], colors[i], v -> {
-                Marks.Stamp s = new Marks.Stamp();
-                s.kind = Marks.Stamp.TICK;
-                s.tick = code;
-                s.boxed = sq.isChecked();
-                page.place(s, 1f, 0.1f, 0.12f);
                 setTool(PageView.HAND);
-                marksChangedUi();
+                final boolean boxed = sq.isChecked();
+                page.place(() -> {
+                    Marks.Stamp s = new Marks.Stamp();
+                    s.kind = Marks.Stamp.TICK;
+                    s.tick = code;
+                    s.boxed = boxed;
+                    return s;
+                }, 1f, 0.1f, 0.12f, true);
             });
         }
         showToolPanel("tick", "Tick \u2014 tap to place", box);

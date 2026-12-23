@@ -38,6 +38,10 @@ final class PageView extends View {
 
         void onMarksChanged();
 
+        /** Something armed from a menu was put down. */
+        default void onPlaced() {
+        }
+
         /** The user double-tapped a text stamp: open it for editing. */
         void onEditStamp(Marks.Stamp s);
 
@@ -3039,6 +3043,7 @@ final class PageView extends View {
     // ---- placing fixtures/equipment like a stamp: every tap puts one down ----
 
     void symbolMode() {
+        placing = null;
         draft = null;
         rubber = false;
         tool = SYMBOL;
@@ -3047,6 +3052,10 @@ final class PageView extends View {
     }
 
     private void symbolTap(float x, float y) {
+        if (placing != null) {
+            placeAt(x, y);
+            return;
+        }
         Marks.Stamp hit = stampAt(x, y);
         if (hit != null) {
             selected = hit;
@@ -3103,7 +3112,76 @@ final class PageView extends View {
      * Puts a stamp in the middle of what is on screen, selected and ready to drag.
      * aspect is width / height; the fractions are of the visible part of the page.
      */
+    // ---- something picked from a menu (tick, signature, date, text, stamp) waits for a tap ----
+    private java.util.function.Supplier<Marks.Stamp> placing;
+    private float placeAspect, placeFracW, placeMaxH;
+    private boolean placeRepeat;
+
+    /** Arm it: the next tap (pen or finger) puts it there. */
     void place(Marks.Stamp st, float aspect, float fracW, float maxFracH) {
+        final Marks.Stamp one = st;
+        place(() -> one, aspect, fracW, maxFracH, false);
+    }
+
+    /** Arm it; with repeat every tap puts another down until another tool is chosen. */
+    void place(java.util.function.Supplier<Marks.Stamp> make, float aspect, float fracW, float maxFracH, boolean repeat) {
+        if (!hasPage) return;
+        placing = make;
+        placeAspect = aspect;
+        placeFracW = fracW;
+        placeMaxH = maxFracH;
+        placeRepeat = repeat;
+        selected = null;
+        selRun = null;
+        selDim = null;
+        tool = SYMBOL;
+        invalidate();
+        Ui.toast(getContext(), repeat ? "Tap where to put each one" : "Tap where to put it");
+    }
+
+    private Marks.Stamp lastPlaced;
+
+    /** Select again what was just put down (after the tool bar was reset). */
+    void reselect() {
+        if (lastPlaced != null) selected = lastPlaced;
+        invalidate();
+    }
+
+    boolean placing() {
+        return placing != null;
+    }
+
+    void cancelPlace() {
+        placing = null;
+    }
+
+    private void placeAt(float x, float y) {
+        Marks.Stamp st = placing.get();
+        if (!placeRepeat) placing = null;
+        float aspect = placeAspect, fracW = placeFracW, maxFracH = placeMaxH;
+        float visW = Math.min(getWidth(), pageW * scale) / scale;
+        float visH = Math.min(getHeight(), pageH * scale) / scale;
+        float w = visW * fracW, h = w / aspect;
+        if (h > visH * maxFracH) {
+            h = visH * maxFracH;
+            w = h * aspect;
+        }
+        float cx = (x - offX) / scale, cy = (y - offY) / scale;
+        if (w < pageW) cx = Math.max(w / 2f, Math.min(pageW - w / 2f, cx));
+        if (h < pageH) cy = Math.max(h / 2f, Math.min(pageH - h / 2f, cy));
+        st.rect.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+        marks.add(pageIndex, st);
+        selected = st;
+        lastPlaced = st;
+        if (placing == null) tool = HAND;
+        invalidate();
+        if (host != null) {
+            host.onMarksChanged();
+            if (placing == null) host.onPlaced();
+        }
+    }
+
+    void placeCentre(Marks.Stamp st, float aspect, float fracW, float maxFracH) {
         if (!hasPage) return;
         float visW = Math.min(getWidth(), pageW * scale) / scale;
         float visH = Math.min(getHeight(), pageH * scale) / scale;
