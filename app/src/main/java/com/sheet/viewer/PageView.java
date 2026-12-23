@@ -19,6 +19,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.OverScroller;
 
 import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Shows one page and everything drawn on it. Zooming and panning only move pictures that are
@@ -1544,10 +1545,95 @@ final class PageView extends View {
         int keep = joinSys;
         joinSys = done.sys;
         try {
-            commitRun0(done, dim);
+            List<float[]> legs = done.flex ? null : legsOf(done);
+            if (legs != null && legs.size() > 1) {
+                // a run that turns corners: one straight run per leg, each corner gets its elbow
+                int longest = 0;
+                float best = -1;
+                for (int i = 0; i < legs.size(); i++) {
+                    float[] g = legs.get(i);
+                    float l = 0;
+                    for (int k = 2; k + 1 < g.length; k += 2) l += (float) Math.hypot(g[k] - g[k - 2], g[k + 1] - g[k - 1]);
+                    if (l > best) {
+                        best = l;
+                        longest = i;
+                    }
+                }
+                for (int i = 0; i < legs.size(); i++) {
+                    Marks.Run leg = copyRun(done, legs.get(i));
+                    if (i != longest) {
+                        leg.tag = "";
+                        leg.note = "";
+                    }
+                    commitRun0(leg, dim && i == longest);
+                }
+            } else {
+                commitRun0(done, dim);
+            }
         } finally {
             joinSys = keep;
         }
+    }
+
+    /** A run split at its corners (turns of 3\u00B0 or more): the points of each straight leg. */
+    private static List<float[]> legsOf(Marks.Run r) {
+        if (r.points() < 3) return null;
+        ArrayList<float[]> out = new ArrayList<>();
+        int start = 0;
+        for (int i = 2; i + 3 < r.n; i += 2) {
+            float ax = r.pts[i] - r.pts[i - 2], ay = r.pts[i + 1] - r.pts[i - 1];
+            float bx = r.pts[i + 2] - r.pts[i], by = r.pts[i + 3] - r.pts[i + 1];
+            float la = (float) Math.hypot(ax, ay), lb = (float) Math.hypot(bx, by);
+            if (la == 0 || lb == 0) continue;
+            double turn = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))));
+            if (turn < 3) continue;
+            out.add(java.util.Arrays.copyOfRange(r.pts, start, i + 2));
+            start = i;
+        }
+        out.add(java.util.Arrays.copyOfRange(r.pts, start, r.n));
+        return out;
+    }
+
+    private static Marks.Run copyRun(Marks.Run o, float[] pts) {
+        Marks.Run r = new Marks.Run();
+        r.kind = o.kind;
+        r.sys = o.sys;
+        r.size = o.size;
+        r.tag = o.tag;
+        r.note = o.note;
+        r.load = o.load;
+        r.lk = o.lk;
+        r.w = o.w;
+        r.th = o.th;
+        r.col = o.col;
+        for (int i = 0; i + 1 < pts.length; i += 2) r.add(pts[i], pts[i + 1]);
+        return r;
+    }
+
+    /**
+     * Pipes and ducts drawn before (or turned from polylines) that turn corners inside one run:
+     * split at each corner with an elbow. Returns how many corners got one.
+     */
+    int elbowAllCorners() {
+        if (items == null) return 0;
+        ArrayList<Marks.Run> todo = new ArrayList<>();
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Run)) continue;
+            Marks.Run r = (Marks.Run) it;
+            List<float[]> legs = r.flex ? null : legsOf(r);
+            if (legs != null && legs.size() > 1) todo.add(r);
+        }
+        int corners = 0;
+        int mark = marks.undoMark();
+        for (Marks.Run r : todo) {
+            corners += legsOf(r).size() - 1;
+            marks.remove(pageIndex, r);
+            Marks.Run again = copyRun(r, java.util.Arrays.copyOf(r.pts, r.n));
+            commitRun(again, false);
+        }
+        marks.squash(mark);
+        invalidate();
+        return corners;
     }
 
     private void commitRun0(Marks.Run done, boolean dim) {

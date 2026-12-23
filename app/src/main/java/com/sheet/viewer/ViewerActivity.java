@@ -5522,6 +5522,13 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     Ui.TEXT, v -> changeSize(runs, kv[0], kv[1]));
             row.setTextSize(12.5f);
         }
+        panelRow(box, "\u2310  Put an elbow at every corner on this page", Ui.TEXT, v -> {
+            int n = page.elbowAllCorners();
+            page.refresh();
+            marksChangedUi();
+            saveMarks();
+            Ui.toast(this, n == 0 ? "Every corner already has its elbow" : n + (n == 1 ? " elbow" : " elbows") + " put in");
+        });
         // find & replace in any writing
         box.addView(dialogCaption("FIND & REPLACE \u2014 sizes, tags, notes, room names, unit labels, text and dimensions"));
         final TextView count = Ui.label(this, "", 12, Ui.DIM);
