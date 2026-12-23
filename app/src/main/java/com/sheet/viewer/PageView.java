@@ -1180,15 +1180,16 @@ final class PageView extends View {
                 ink.setColor(st.color);
                 ink.setStyle(Paint.Style.STROKE);
                 ink.setStrokeWidth(Math.max(0.6f, st.rect.height() * 0.05f));
-                c.drawLine(ld[0], ld[1], ld[2], ld[3], ink);
+                ink.setStrokeJoin(Paint.Join.ROUND);
+                ink.setStrokeCap(Paint.Cap.ROUND);
                 android.graphics.Path hd = new android.graphics.Path();
-                hd.moveTo(ld[2], ld[3]);
+                hd.moveTo(ld[0], ld[1]);
+                hd.lineTo(ld[2], ld[3]);
                 hd.lineTo(ld[4], ld[5]);
-                hd.lineTo(ld[6], ld[7]);
-                hd.close();
-                ink.setStyle(Paint.Style.FILL);
+                hd.moveTo(ld[6], ld[7]);
+                hd.lineTo(ld[4], ld[5]);
+                hd.lineTo(ld[8], ld[9]);
                 c.drawPath(hd, ink);
-                ink.setStyle(Paint.Style.STROKE);
             }
         }
     }

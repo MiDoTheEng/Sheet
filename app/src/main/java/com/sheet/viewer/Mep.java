@@ -1716,22 +1716,33 @@ final class Mep {
     }
 
     /**
-     * A note's arrow: {fromX, fromY, tipX, tipY, head1X, head1Y, head2X, head2Y}, from the
-     * note's edge nearest the tip; null when there's no arrow (or the tip is inside the note).
+     * A note's arrow, like a drafting leader: from the middle of the note's side a short level
+     * shoulder, then straight to the tip, ending in an open arrow head.
+     * {fromX, fromY, kneeX, kneeY, tipX, tipY, head1X, head1Y, head2X, head2Y};
+     * null when there's no arrow (or the tip is inside the note).
      */
     static float[] leader(Marks.Stamp s) {
         if (Float.isNaN(s.lx)) return null;
         RectF r = s.rect;
         if (r.contains(s.lx, s.ly)) return null;
-        float fx = Math.max(r.left, Math.min(r.right, s.lx)), fy = Math.max(r.top, Math.min(r.bottom, s.ly));
-        // leave from the middle of the nearest side
-        if (fx > r.left && fx < r.right) fx = r.centerX();
-        else fy = r.centerY();
-        float dx = s.lx - fx, dy = s.ly - fy, l = (float) Math.hypot(dx, dy);
-        if (l == 0) return null;
-        float ux = dx / l, uy = dy / l, hl = Math.min(l * 0.4f, r.height() * 0.45f), hw = hl * 0.45f;
+        boolean left = s.lx < r.centerX();
+        float dir = left ? -1 : 1;
+        float fx = left ? r.left : r.right, fy = r.centerY();
+        float out = (s.lx - fx) * dir; // how far the tip is past that side
+        float sh = Math.min(r.height() * 1.4f, Math.max(r.height() * 0.6f, out * 0.45f));
+        float kx = fx + dir * sh, ky = fy;
+        float dx = s.lx - kx, dy = s.ly - ky, l = (float) Math.hypot(dx, dy);
+        if (l < 0.01f) {
+            // the tip is on the shoulder: just a level arrow
+            kx = fx;
+            dx = s.lx - kx;
+            dy = s.ly - ky;
+            l = (float) Math.hypot(dx, dy);
+            if (l < 0.01f) return null;
+        }
+        float ux = dx / l, uy = dy / l, hl = Math.min(l * 0.4f, r.height() * 0.55f), hw = hl * 0.55f;
         float bx = s.lx - ux * hl, by = s.ly - uy * hl;
-        return new float[]{fx, fy, s.lx, s.ly, bx - uy * hw, by + ux * hw, bx + uy * hw, by - ux * hw};
+        return new float[]{fx, fy, kx, ky, s.lx, s.ly, bx - uy * hw, by + ux * hw, bx + uy * hw, by - ux * hw};
     }
 
     // ---- flexible ducts: always a smooth curve, corrugated ----

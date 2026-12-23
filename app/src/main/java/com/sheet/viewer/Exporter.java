@@ -487,14 +487,15 @@ final class Exporter {
                               rgb(cs, stp.color, true);
                               rgb(cs, stp.color, false);
                               cs.setLineWidth(Math.max(0.6f, stp.rect.height() * 0.05f));
+                              cs.setLineCapStyle(1);
+                              cs.setLineJoinStyle(1);
                               cs.moveTo(ld[0], ld[1]);
                               cs.lineTo(ld[2], ld[3]);
-                              cs.stroke();
-                              cs.moveTo(ld[2], ld[3]);
                               cs.lineTo(ld[4], ld[5]);
-                              cs.lineTo(ld[6], ld[7]);
-                              cs.closePath();
-                              cs.fill();
+                              cs.moveTo(ld[6], ld[7]);
+                              cs.lineTo(ld[4], ld[5]);
+                              cs.lineTo(ld[8], ld[9]);
+                              cs.stroke();
                               cs.restoreGraphicsState();
                           }
                           boolean turned = stp.rot != 0;
