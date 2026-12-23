@@ -3294,9 +3294,26 @@ final class PageView extends View {
         boolean freeFar;    // its other end is joined to nothing (a single-leg run may slide whole)
         final ArrayList<Marks.Item> corner = new ArrayList<>(); // fittings at the corner next to that end
         float cx, cy;       // how far those have been moved so far
+        final ArrayList<Marks.Dim> dims = new ArrayList<>(); // its length dimensions
+        final ArrayList<float[]> dimsOrig = new ArrayList<>();
     }
 
     private final ArrayList<Link> links = new ArrayList<>();
+
+    /** Dimensions measuring an item (both ends on it or at its edges). */
+    private ArrayList<Marks.Dim> dimsOnStamp(Marks.Stamp s) {
+        ArrayList<Marks.Dim> out = new ArrayList<>();
+        if (items == null) return out;
+        RectF b = new RectF(s.rect);
+        float tol = Math.max(Ui.dp(getContext(), 6) / scale, Math.max(b.width(), b.height()) * 0.08f);
+        b.inset(-tol, -tol);
+        for (Marks.Item it : items) {
+            if (!(it instanceof Marks.Dim)) continue;
+            Marks.Dim d = (Marks.Dim) it;
+            if (b.contains(d.x1, d.y1) && b.contains(d.x2, d.y2)) out.add(d);
+        }
+        return out;
+    }
 
     private boolean endJoined(Marks.Run r, float px, float py, Marks.Run not1, Marks.Run not2, float tol) {
         for (Marks.Item it : items) {
@@ -3338,6 +3355,10 @@ final class PageView extends View {
                         if (f instanceof Marks.Fit && Math.hypot(((Marks.Fit) f).cx - jx, ((Marks.Fit) f).cy - jy) < r.w * 3 + tol) l.corner.add(f);
                     }
                 }
+                for (Marks.Dim d : dimsOf(r)) {
+                    l.dims.add(d);
+                    l.dimsOrig.add(new float[]{d.x1, d.y1, d.x2, d.y2});
+                }
                 links.add(l);
                 break;
             }
@@ -3354,6 +3375,23 @@ final class PageView extends View {
             r.pts[e + 1] += dy;
             int j = r.points() >= 3 ? (e == 0 ? 2 : e - 2) : (e == 0 ? r.n - 2 : 0);
             boolean vert = Math.abs(l.orig[e] - l.orig[j]) < eps, horiz = Math.abs(l.orig[e + 1] - l.orig[j + 1]) < eps;
+            // its dimensions: the end that moved takes the dimension's nearer end along
+            for (int q = 0; q < l.dims.size(); q++) {
+                Marks.Dim d = l.dims.get(q);
+                float[] o = l.dimsOrig.get(q);
+                d.x1 = o[0];
+                d.y1 = o[1];
+                d.x2 = o[2];
+                d.y2 = o[3];
+                boolean first = Math.hypot(o[0] - l.orig[e], o[1] - l.orig[e + 1]) <= Math.hypot(o[2] - l.orig[e], o[3] - l.orig[e + 1]);
+                if (first) {
+                    d.x1 += dx;
+                    d.y1 += dy;
+                } else {
+                    d.x2 += dx;
+                    d.y2 += dy;
+                }
+            }
             if (r.points() >= 3 || l.freeFar) {
                 // keep that leg square: the corner next to it slides the same way across
                 float mx = vert ? dx : 0, my = horiz ? dy : 0;
@@ -3371,6 +3409,7 @@ final class PageView extends View {
     private void finishLinks() {
         for (Link l : links) {
             marks.reshaped(pageIndex, l.r, l.orig);
+            for (int q = 0; q < l.dims.size(); q++) marks.dimChanged(pageIndex, l.dims.get(q), l.dimsOrig.get(q));
             if (!l.corner.isEmpty() && (l.cx != 0 || l.cy != 0)) marks.moved(pageIndex, l.corner, l.cx, l.cy);
         }
         links.clear();
@@ -3801,7 +3840,7 @@ final class PageView extends View {
         }
         if (selDim != null) {
             float[] h = dimHandle(selDim);
-            if (Math.hypot(x - h[0], y - h[1]) <= hitR * 1.2f) return G_DIM_OFF;
+            // a dimension stays where it belongs: it moves only with the pipe / item it measures
         }
         if (selRun != null && tool != RUN && tool != SYMBOL && tool != DIM && selRun.points() >= 1) {
             float hx = offX + selRun.pts[0] * scale, hy = offY + selRun.pts[1] * scale;
@@ -3865,7 +3904,7 @@ final class PageView extends View {
             // touch an item and drag: it moves (a quick tap still opens it)
             Marks.Item it = itemAt(x, y);
             boolean room = it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.ROOM;
-            if (it != null && !(it instanceof Marks.Fit) && !room) {
+            if (it != null && !(it instanceof Marks.Fit) && !room && !(it instanceof Marks.Dim)) {
                 dragItem = it;
                 return G_ITEM_DRAG;
             }
@@ -4176,7 +4215,10 @@ final class PageView extends View {
                             riders.addAll(dimsOf((Marks.Run) dragItem)); // its dimension stays with it
                             grabLinks((Marks.Run) dragItem);
                         }
-                        if (dragItem instanceof Marks.Stamp) grabFlexFollowers((Marks.Stamp) dragItem);
+                        if (dragItem instanceof Marks.Stamp) {
+                            grabFlexFollowers((Marks.Stamp) dragItem);
+                            riders.addAll(dimsOnStamp((Marks.Stamp) dragItem));
+                        }
                         selected = dragItem instanceof Marks.Stamp ? (Marks.Stamp) dragItem : null;
                         selRun = dragItem instanceof Marks.Run ? (Marks.Run) dragItem : null;
                         selDim = dragItem instanceof Marks.Dim ? (Marks.Dim) dragItem : null;

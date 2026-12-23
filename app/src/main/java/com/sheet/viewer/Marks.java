@@ -531,6 +531,8 @@ final class Marks {
         /** A pipe / duct whose points changed (stretched along with one moved next to it). */
         Run shaped;
         float[] before, after;
+        /** A dimension whose ends changed (with a pipe stretched under it). */
+        Dim dim;
         float dx, dy;
 
         Op(int page, Item item, boolean add) {
@@ -541,6 +543,14 @@ final class Marks {
 
         /** Does (or, with back, undoes) this change. */
         void apply(Marks m, boolean back) {
+            if (dim != null) {
+                float[] p = back ? before : after;
+                dim.x1 = p[0];
+                dim.y1 = p[1];
+                dim.x2 = p[2];
+                dim.y2 = p[3];
+                return;
+            }
             if (shaped != null) {
                 float[] p = back ? before : after;
                 if (shaped.pts.length < p.length) shaped.pts = new float[p.length];
@@ -615,6 +625,16 @@ final class Marks {
         list(page).removeAll(gone);
         Op o = new Op(page, null, false);
         o.group = gone;
+        undo.add(o);
+        redo.clear();
+    }
+
+    /** A dimension whose ends just changed from before {x1, y1, x2, y2}. */
+    void dimChanged(int page, Dim d, float[] before) {
+        Op o = new Op(page, null, true);
+        o.dim = d;
+        o.before = before;
+        o.after = new float[]{d.x1, d.y1, d.x2, d.y2};
         undo.add(o);
         redo.clear();
     }

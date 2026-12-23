@@ -299,6 +299,13 @@ final class Exporter {
                 for (int i = 2; i < a.length; i += 2) cs.lineTo(a[i], a[i + 1]);
             }
             cs.stroke();
+            rgb(cs, color, false);
+            for (float[] q : Mep.elbowEnds(f)) {
+                cs.moveTo(q[0], q[1]);
+                for (int i = 2; i < q.length; i += 2) cs.lineTo(q[i], q[i + 1]);
+                cs.closePath();
+            }
+            cs.fill();
         } else {
             rgb(cs, color, true);
             cs.setLineWidth(f.w);

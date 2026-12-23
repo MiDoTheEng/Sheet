@@ -1955,6 +1955,29 @@ final class Mep {
         return o;
     }
 
+    /**
+     * The two ends of an elbow, where it meets its pipes: for a pipe a solid socket band standing
+     * a little proud of the pipe each side, for a duct a flange line across. Each {x0,y0 .. x3,y3}.
+     */
+    static java.util.List<float[]> elbowEnds(Marks.Fit f) {
+        java.util.ArrayList<float[]> out = new java.util.ArrayList<>();
+        boolean pipe = f.kind == Marks.Run.PIPE;
+        float proud = pipe ? f.w * 0.28f : f.w * 0.08f;
+        float band = pipe ? Math.max(f.w * 0.45f, 0.4f) : Math.max(f.w * 0.06f, 0.25f);
+        float ri = Math.max(0.01f, f.r - f.w / 2 - proud), ro = f.r + f.w / 2 + proud;
+        float dA = (float) Math.toDegrees(band / Math.max(f.r, 0.01f)) * Math.signum(f.sw == 0 ? 1 : f.sw);
+        for (int e = 0; e < 2; e++) {
+            double a0 = Math.toRadians(e == 0 ? f.a1 : f.a1 + f.sw);
+            double a1 = Math.toRadians(e == 0 ? f.a1 + dA : f.a1 + f.sw - dA);
+            out.add(new float[]{
+                    f.cx + (float) (Math.cos(a0) * ri), f.cy + (float) (Math.sin(a0) * ri),
+                    f.cx + (float) (Math.cos(a0) * ro), f.cy + (float) (Math.sin(a0) * ro),
+                    f.cx + (float) (Math.cos(a1) * ro), f.cy + (float) (Math.sin(a1) * ro),
+                    f.cx + (float) (Math.cos(a1) * ri), f.cy + (float) (Math.sin(a1) * ri)});
+        }
+        return out;
+    }
+
     /** The outline of a duct elbow: outer bend, then the inner bend back. */
     static float[] ductElbowOutline(Marks.Fit f) {
         float[] out = arcPts(f, f.r + f.w / 2), in = arcPts(f, Math.max(0.01f, f.r - f.w / 2));
@@ -2256,6 +2279,10 @@ final class Mep {
                 for (int i = 2; i < a.length; i += 2) e.lineTo(a[i], a[i + 1]);
                 c.drawPath(e, p);
             }
+            // its two ends, so it reads as a fitting, not as the pipe going on
+            Paint sock = new Paint(Paint.ANTI_ALIAS_FLAG);
+            sock.setColor(color);
+            for (float[] q : elbowEnds(f)) c.drawPath(poly(q), sock);
         } else {
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeWidth(f.w);
