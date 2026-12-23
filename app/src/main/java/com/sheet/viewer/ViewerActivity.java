@@ -317,16 +317,16 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             else textDialog();
         });
         bSign = tool(mk, ToolButton.SIGN, "Sign", v -> {
-            if ("sign".equals(curPanel)) hideToolPanel();
+            if ("sign".equals(curPanel) || "stamp".equals(curPanel)) hideToolPanel();
             else signPanel();
         });
         bDate = tool(mk, ToolButton.DATE, "Date", v -> {
             if ("date".equals(curPanel)) hideToolPanel();
             else dateMenu();
         });
-        bStamp = tool(mk, ToolButton.STAMP, "Stamp", v -> {
-            if ("stamp".equals(curPanel)) hideToolPanel();
-            else stampMenu();
+        tool(mk, ToolButton.NOTE, "Notes", v -> {
+            if ("note".equals(curPanel)) hideToolPanel();
+            else notesMenu();
         });
         tool(mk, ToolButton.TICK, "Tick", v -> {
             if ("tick".equals(curPanel)) hideToolPanel();
@@ -1646,7 +1646,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 setTool(PageView.HAND);
             }
         }
-        if ((("shape".equals(curPanel) || "rooms".equals(curPanel)) && page.tool == PageView.SHAPE)
+        if ((("shape".equals(curPanel) || "note".equals(curPanel) || "rooms".equals(curPanel)) && page.tool == PageView.SHAPE)
                 || ("rooms".equals(curPanel) && page.tool == PageView.SPACE)
                 || ("walls".equals(curPanel) && page.tool == PageView.WALL)) {
             curPanel = null;
@@ -2858,7 +2858,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 signPanel();
             });
         }
-        showToolPanel("sign", "Signature", box);
+        box.addView(dialogCaption("Stamps"));
+        panelRow(box, "\u25A3  Stamps (approved, rejected, your own\u2026)", Ui.TEXT, v -> stampMenu());
+        showToolPanel("sign", "Sign & stamp", box);
     }
 
     private void placeSig() {
@@ -3025,8 +3027,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             page.shapeLw = thickness(v);
         })));
         box.addView(dialogCaption("Pick a shape, then drag on the drawing to draw it (pen color)"));
-        String[] kinds = {"\u25AD Rect", "\u25A1 Square", "\u2B2D Oval", "\u25CB Circle", "\u2601 Cloud", "\u2198 Note + arrow"};
-        page.shapeKind = Math.max(0, Math.min(5, page.shapeKind));
+        String[] kinds = {"\u25AD Rect", "\u25A1 Square", "\u2B2D Oval", "\u25CB Circle"};
+        if (page.shapeKind > 3) page.shapeKind = 0;
         page.shapeColor = page.penColor;
         page.shapeLw = thickness(level[0]);
         box.addView(scrollRow(chipRow(kinds, page.shapeKind, v -> {
@@ -3035,6 +3037,31 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         })));
         setTool(PageView.SHAPE);
         showToolPanel("shape", "Shape", box);
+    }
+
+    // ---- notes: a note with a leader arrow, or a cloud ----
+
+    private void notesMenu() {
+        LinearLayout box = panelBox();
+        box.addView(dialogCaption("Drag from the point to where the note goes"));
+        String[] kinds = {"\u2199 Note + arrow", "\u2601 Cloud"};
+        if (page.shapeKind != 4 && page.shapeKind != 5) page.shapeKind = 5;
+        box.addView(scrollRow(chipRow(kinds, page.shapeKind == 5 ? 0 : 1, v -> {
+            page.shapeKind = v == 0 ? 5 : 4;
+            setTool(PageView.SHAPE);
+        })));
+        box.addView(dialogCaption("Colour"));
+        box.addView(colorRow(page.noteColor, c -> page.noteColor = c, false));
+        final int[] level = {Store.shapeLevel(this)};
+        box.addView(dialogCaption("Cloud line"));
+        box.addView(scrollRow(chipRow(THICK_NAMES, level[0], v -> {
+            level[0] = v;
+            Store.setShapeLevel(this, v);
+            page.shapeLw = thickness(v);
+        })));
+        page.shapeLw = thickness(level[0]);
+        setTool(PageView.SHAPE);
+        showToolPanel("note", "Notes", box);
     }
 
     // ---- comments (free text) ----

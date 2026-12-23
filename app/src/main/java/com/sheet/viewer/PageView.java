@@ -393,6 +393,8 @@ final class PageView extends View {
         viewChanged();
     }
     int shapeColor = 0xFFE53935;
+    /** Colour of notes and clouds (from the Notes menu). */
+    int noteColor = 0xFFE53935;
     float shapeLw;
     /** The shape being dragged out (screen pixels). */
     private float shX0, shY0, shX1, shY1;
@@ -1007,7 +1009,7 @@ final class PageView extends View {
             float[] b = shapeBox();
             boxPaint.setPathEffect(null);
             boxPaint.setStyle(Paint.Style.STROKE);
-            boxPaint.setColor(penColor);
+            boxPaint.setColor(shapeKind == 4 || shapeKind == 5 ? noteColor : penColor);
             float lwPx = shapeLw > 0 ? shapeLw * scale
                     : Math.max(1.2f * scale, Math.min(b[2] - b[0], b[3] - b[1]) * 0.05f);
             boxPaint.setStrokeWidth(Math.max(1f, lwPx));
@@ -1020,11 +1022,32 @@ final class PageView extends View {
                 cl.close();
                 c.drawPath(cl, boxPaint);
             } else if (shapeKind == 5) {
-                boxPaint.setStrokeWidth(Ui.dp(getContext(), 2));
-                c.drawLine(shX0, shY0, shX1, shY1, boxPaint);
-                c.drawCircle(shX0, shY0, Ui.dp(getContext(), 4), boxPaint);
-                c.drawRect(shX1 - Ui.dp(getContext(), 26), shY1 - Ui.dp(getContext(), 14),
-                        shX1 + Ui.dp(getContext(), 26), shY1 + Ui.dp(getContext(), 14), boxPaint);
+                // exactly what it will be: the note box, a level shoulder, then the arrow
+                Marks.Stamp pv = notePreview;
+                pv.kind = Marks.Stamp.TEXT;
+                pv.text = "Note";
+                pv.boxed = true;
+                float[] nat = Marks.StampArt.natural(pv);
+                float hh = Ui.dp(getContext(), 30), ww = hh * nat[0] / nat[1];
+                pv.rect.set(shX1 - ww / 2, shY1 - hh / 2, shX1 + ww / 2, shY1 + hh / 2);
+                pv.lx = shX0;
+                pv.ly = shY0;
+                boxPaint.setStrokeWidth(Math.max(1.5f, hh * 0.05f));
+                boxPaint.setStrokeJoin(Paint.Join.ROUND);
+                boxPaint.setStrokeCap(Paint.Cap.ROUND);
+                c.drawRect(pv.rect, boxPaint);
+                float[] ld = Mep.leader(pv);
+                if (ld != null) {
+                    android.graphics.Path lp = new android.graphics.Path();
+                    lp.moveTo(ld[0], ld[1]);
+                    lp.lineTo(ld[2], ld[3]);
+                    lp.lineTo(ld[4], ld[5]);
+                    lp.moveTo(ld[6], ld[7]);
+                    lp.lineTo(ld[4], ld[5]);
+                    lp.lineTo(ld[8], ld[9]);
+                    c.drawPath(lp, boxPaint);
+                }
+                boxPaint.setStrokeCap(Paint.Cap.BUTT);
             } else if (shapeKind == 6) {
                 int rc = Design.TYPE_COLOR[Design.clampType(roomType)];
                 boxPaint.setColor(rc);
@@ -3114,6 +3137,7 @@ final class PageView extends View {
      * aspect is width / height; the fractions are of the visible part of the page.
      */
     // ---- something picked from a menu (tick, signature, date, text, stamp) waits for a tap ----
+    private final Marks.Stamp notePreview = new Marks.Stamp();
     private java.util.function.Supplier<Marks.Stamp> placing;
     private float placeAspect, placeFracW, placeMaxH;
     private boolean placeRepeat;
@@ -4341,7 +4365,7 @@ final class PageView extends View {
                         Marks.Stamp s = new Marks.Stamp();
                         s.kind = Marks.Stamp.TEXT;
                         s.text = "Note";
-                        s.color = penColor;
+                        s.color = noteColor;
                         s.boxed = true;
                         float[] nat = Marks.StampArt.natural(s);
                         float hh = Ui.dp(getContext(), 30) / scale, ww = hh * nat[0] / nat[1];
@@ -4390,7 +4414,7 @@ final class PageView extends View {
                             Marks.Stamp s = new Marks.Stamp();
                             s.kind = shapeKind <= 1 || shapeKind == 4 ? Marks.Stamp.RECT : Marks.Stamp.OVAL;
                             s.cloud = shapeKind == 4;
-                            s.color = penColor;
+                            s.color = shapeKind == 4 ? noteColor : penColor;
                             s.lw = shapeLw;
                             s.rect.set((b[0] - offX) / scale, (b[1] - offY) / scale,
                                     (b[2] - offX) / scale, (b[3] - offY) / scale);
