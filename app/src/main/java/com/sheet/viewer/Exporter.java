@@ -413,8 +413,17 @@ final class Exporter {
         String lab = Mep.symLabel(s);
         if (lab.isEmpty() && num == 0) return;
         float[] sz = Mep.labelSize(lab, s.th, num);
-        image(doc, cs, Mep.labelBitmap(lab, s.color, s.th, num, sz), s.rect.centerX(),
-                s.rect.bottom + s.th * 0.15f + sz[1] / 2, 0, sz[0], sz[1]);
+        float cx = s.rect.centerX(), cy = s.rect.centerY();
+        if (s.rot != 0) {
+            // level, under the item, as on screen
+            cs.saveGraphicsState();
+            cs.transform(Matrix.getTranslateInstance(cx, cy));
+            cs.transform(Matrix.getRotateInstance(Math.toRadians(-s.rot), 0, 0));
+            cs.transform(Matrix.getTranslateInstance(-cx, -cy));
+        }
+        image(doc, cs, Mep.labelBitmap(lab, s.color, s.th, num, sz), cx,
+                cy + Mep.turnedHalfHeight(s) + s.th * 0.15f + sz[1] / 2, 0, sz[0], sz[1]);
+        if (s.rot != 0) cs.restoreGraphicsState();
     }
 
     private static void applyMarks(Context ctx, PDDocument doc, Marks marks) throws Exception {

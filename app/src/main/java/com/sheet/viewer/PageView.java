@@ -2764,6 +2764,16 @@ final class PageView extends View {
         float oldW = r.w;
         r.w = widthForSize(r.kind, r.size, ref, r.w);
         refitFittings(r, oldW); // shoes, tees, elbows on it follow the new size
+        if (r.kind == Marks.Run.PIPE && r.w != oldW) {
+            for (Marks.Item it : ridersOf(r)) {
+                if (!(it instanceof Marks.Stamp) || Mep.valveStyle(((Marks.Stamp) it).sym) < 0) continue;
+                Marks.Stamp v = (Marks.Stamp) it;
+                float[] vz = Mep.valveSize(v.sym, r.w);
+                float vx = v.rect.centerX(), vy = v.rect.centerY();
+                v.rect.set(vx - vz[0] / 2, vy - vz[1] / 2, vx + vz[0] / 2, vy + vz[1] / 2);
+                v.size = r.size.trim(); // a valve is the size of its pipe
+            }
+        }
         for (Marks.Dim d : wd) {
             float mx = (d.x1 + d.x2) / 2, my = (d.y1 + d.y2) / 2;
             float dx = d.x2 - d.x1, dy = d.y2 - d.y1, l = (float) Math.hypot(dx, dy);
@@ -3537,10 +3547,17 @@ final class PageView extends View {
                 }
                 if (best.flex) return false; // never sit along a flexible's curve
             }
-            if (s.sym == 36 && kind == Marks.Run.DUCT) {
+            if ((s.sym == 36 || s.sym == 37) && kind == Marks.Run.DUCT) {
                 // a damper fills the duct across, thin along it (handle sticks out a little)
                 h = best.w * 1.12f;
-                w = h * 0.42f;
+                w = h * (s.sym == 36 ? 0.42f : 0.6f);
+            } else if (kind == Marks.Run.PIPE && Mep.valveStyle(s.sym) >= 0) {
+                // a valve to the pipe's own scale: about 3.4 diameters long, its top 2.6 across
+                float d = best.w;
+                if (marks.scaleOf(pageIndex) <= 0) d = Math.max(d, Ui.dp(getContext(), 4) / scale);
+                float[] vz = Mep.valveSize(s.sym, d);
+                w = vz[0];
+                h = vz[1];
             }
             float ang = (float) Math.toDegrees(Math.atan2(sy, sx));
             if (ang > 90.5f) ang -= 180;

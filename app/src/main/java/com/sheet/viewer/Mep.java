@@ -363,7 +363,220 @@ final class Mep {
     }
 
     /** rev: an air terminal whose air goes the other way (see Marks.Stamp.flow). */
+    // ---- valves seen from above (plan), drawn to the pipe's size ----
+
+    static final int V_WHEEL = 0, V_LEVER = 1, V_GEAR = 2, V_CHECK = 3, V_DCHECK = 4, V_RPZ = 5, V_ACT = 6,
+            V_THREE = 7, V_SOL = 8, V_BONNET = 9, V_STRAINER = 10, V_CAP = 11, V_SWITCH = 12, V_GLOBE = 13;
+
+    /** How a valve looks from above (-1: not a valve drawn this way). */
+    static int valveStyle(int sym) {
+        switch (sym) {
+            case 12: case 59: case 72: case 73: case 75: case 88: return V_WHEEL;
+            case 60: return V_GLOBE;
+            case 61: case 74: case 82: case 97: return V_LEVER;
+            case 62: case 89: return V_GEAR;
+            case 47: case 56: return V_CHECK;
+            case 78: return V_DCHECK;
+            case 79: return V_RPZ;
+            case 66: case 76: case 90: case 94: case 95: return V_ACT;
+            case 67: return V_THREE;
+            case 68: return V_SOL;
+            case 63: case 64: case 71: case 77: case 81: return V_BONNET;
+            case 65: return V_STRAINER;
+            case 69: case 70: return V_CAP;
+            case 91: case 92: return V_SWITCH;
+            default: return -1;
+        }
+    }
+
+    /** Size of a valve on a pipe of diameter d (page units): {along, across}. */
+    static float[] valveSize(int sym, float d) {
+        int st = valveStyle(sym);
+        float along = d * 3.4f, across = d * 2.6f;
+        if (st == V_LEVER) across = d * 2.0f;
+        if (st == V_THREE || st == V_STRAINER) across = d * 3.0f;
+        return new float[]{along, across};
+    }
+
+    /**
+     * A valve from above, along x: the pipe ends and their flanges, the body, and what sits on top
+     * (handwheel, lever, gearbox, actuator, bonnet\u2026) as it looks from above.
+     */
+    private static void drawValveTop(Canvas c, int style, RectF r, int color) {
+        float w = r.width(), h = r.height(), cx = r.centerX(), cy = r.centerY();
+        float d = Math.min(h / 2.6f, w / 3.4f); // the pipe's diameter
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(color);
+        float sw = Math.max(d * 0.12f, 0.15f);
+        p.setStrokeWidth(sw);
+        Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bg.setColor(0xF2FFFFFF);
+        Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+        f.setColor(color);
+        // pipe ends (double line) and flanges
+        float fl = r.left + w * 0.1f, fr = r.right - w * 0.1f;
+        c.drawRect(r.left, cy - d / 2, r.right, cy + d / 2, bg);
+        c.drawLine(r.left, cy - d / 2, fl, cy - d / 2, p);
+        c.drawLine(r.left, cy + d / 2, fl, cy + d / 2, p);
+        c.drawLine(fr, cy - d / 2, r.right, cy - d / 2, p);
+        c.drawLine(fr, cy + d / 2, r.right, cy + d / 2, p);
+        float fh = d * 0.85f, fw = Math.max(d * 0.22f, sw * 2);
+        for (float x : new float[]{fl, fr - fw}) {
+            RectF fx = new RectF(x, cy - fh, x + fw, cy + fh);
+            c.drawRect(fx, bg);
+            c.drawRect(fx, p);
+        }
+        // body
+        float bl = fl + fw, br = fr - fw, bh = d * 0.75f;
+        RectF body = new RectF(bl, cy - bh, br, cy + bh);
+        if (style == V_GLOBE) {
+            c.drawOval(body, bg);
+            c.drawOval(body, p);
+        } else {
+            c.drawRoundRect(body, bh * 0.5f, bh * 0.5f, bg);
+            c.drawRoundRect(body, bh * 0.5f, bh * 0.5f, p);
+        }
+        float bw = br - bl;
+        switch (style) {
+            case V_WHEEL:
+            case V_GLOBE: {
+                float rr = Math.min(h / 2 - sw, bw * 0.62f);
+                c.drawCircle(cx, cy, rr, bg);
+                c.drawCircle(cx, cy, rr, p);
+                c.drawLine(cx - rr * 0.8f, cy, cx + rr * 0.8f, cy, p);
+                c.drawLine(cx, cy - rr * 0.8f, cx, cy + rr * 0.8f, p);
+                c.drawCircle(cx, cy, rr * 0.22f, f);
+                break;
+            }
+            case V_LEVER: {
+                float lt = d * 0.32f, ll = w * 0.46f;
+                RectF lever = new RectF(cx - lt * 0.6f, cy - lt / 2, cx + ll, cy + lt / 2);
+                c.drawRoundRect(lever, lt / 2, lt / 2, f);
+                c.drawCircle(cx, cy, d * 0.36f, f);
+                break;
+            }
+            case V_GEAR: {
+                float g = Math.min(bw * 0.62f, h * 0.36f);
+                RectF box = new RectF(cx - g, cy - g, cx + g, cy + g);
+                c.drawRect(box, bg);
+                c.drawRect(box, p);
+                float wr = g * 0.62f;
+                c.drawCircle(cx, cy + g + wr * 0.7f, wr, bg);
+                c.drawCircle(cx, cy + g + wr * 0.7f, wr, p);
+                c.drawLine(cx, cy + g, cx, cy + g + wr * 0.7f - wr, p);
+                break;
+            }
+            case V_CHECK:
+            case V_DCHECK:
+            case V_RPZ: {
+                int n = style == V_CHECK ? 1 : 2;
+                for (int i = 0; i < n; i++) {
+                    float x0 = bl + bw * (i + 0.18f) / n, x1 = bl + bw * (i + 0.82f) / n, ah = bh * 0.55f;
+                    Path a = new Path();
+                    a.moveTo(x1, cy);
+                    a.lineTo(x0 + (x1 - x0) * 0.35f, cy - ah);
+                    a.lineTo(x0 + (x1 - x0) * 0.35f, cy + ah);
+                    a.close();
+                    c.drawPath(a, f);
+                    c.drawLine(x0, cy, x1, cy, p);
+                }
+                if (style == V_RPZ) {
+                    float rr = bh * 0.55f;
+                    c.drawCircle(cx, cy + bh + rr * 0.9f, rr, bg);
+                    c.drawCircle(cx, cy + bh + rr * 0.9f, rr, p);
+                }
+                break;
+            }
+            case V_ACT:
+            case V_THREE: {
+                if (style == V_THREE) {
+                    // the third port, down the side
+                    c.drawRect(cx - d / 2, cy, cx + d / 2, r.bottom - sw, bg);
+                    c.drawLine(cx - d / 2, cy + bh, cx - d / 2, r.bottom - sw, p);
+                    c.drawLine(cx + d / 2, cy + bh, cx + d / 2, r.bottom - sw, p);
+                    c.drawLine(cx - d * 0.85f, r.bottom - sw, cx + d * 0.85f, r.bottom - sw, p);
+                }
+                float a = Math.min(bw * 0.6f, h * 0.36f);
+                RectF box = new RectF(cx - a, cy - a, cx + a, cy + a);
+                c.drawRect(box, bg);
+                c.drawRect(box, p);
+                Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+                t.setColor(color);
+                t.setTextAlign(Paint.Align.CENTER);
+                t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                t.setTextSize(a * 1.15f);
+                c.drawText("M", cx, cy + a * 0.42f, t);
+                break;
+            }
+            case V_SOL: {
+                float a = Math.min(bw * 0.5f, h * 0.3f);
+                RectF box = new RectF(cx - a, cy - a, cx + a, cy + a);
+                c.drawRect(box, bg);
+                c.drawRect(box, p);
+                c.drawLine(box.left, box.bottom, box.right, box.top, p);
+                break;
+            }
+            case V_BONNET: {
+                float rr = Math.min(h / 2 - sw, bw * 0.55f);
+                Path hex = new Path();
+                for (int i = 0; i < 6; i++) {
+                    double an = Math.PI / 3 * i + Math.PI / 6;
+                    float x = cx + (float) Math.cos(an) * rr, y = cy + (float) Math.sin(an) * rr;
+                    if (i == 0) hex.moveTo(x, y);
+                    else hex.lineTo(x, y);
+                }
+                hex.close();
+                c.drawPath(hex, bg);
+                c.drawPath(hex, p);
+                c.drawCircle(cx, cy, rr * 0.5f, p);
+                c.drawCircle(cx, cy, rr * 0.16f, f);
+                break;
+            }
+            case V_STRAINER: {
+                // the screen leg, angled down and away
+                Path leg = new Path();
+                float lx = cx - d * 0.2f, ly = cy + bh * 0.4f, len = (r.bottom - sw - ly) * 1.25f;
+                float ux = 0.6f, uy = 0.8f;
+                leg.moveTo(lx - uy * d * 0.45f, ly + ux * d * 0.45f);
+                leg.lineTo(lx - uy * d * 0.45f + ux * len, ly + ux * d * 0.45f + uy * len * 0.8f);
+                leg.lineTo(lx + uy * d * 0.45f + ux * len, ly - ux * d * 0.45f + uy * len * 0.8f);
+                leg.lineTo(lx + uy * d * 0.45f, ly - ux * d * 0.45f);
+                leg.close();
+                c.drawPath(leg, bg);
+                c.drawPath(leg, p);
+                c.drawRoundRect(body, bh * 0.5f, bh * 0.5f, bg);
+                c.drawRoundRect(body, bh * 0.5f, bh * 0.5f, p);
+                break;
+            }
+            case V_CAP: {
+                float rr = Math.min(h / 2 - sw, bw * 0.5f);
+                c.drawCircle(cx, cy, rr, bg);
+                c.drawCircle(cx, cy, rr, p);
+                c.drawCircle(cx, cy, rr * 0.25f, f);
+                break;
+            }
+            case V_SWITCH: {
+                float a = Math.min(bw * 0.5f, h * 0.3f);
+                RectF box = new RectF(cx - a, cy - h / 2 + sw, cx + a, cy - bh * 0.2f);
+                c.drawRect(box, bg);
+                c.drawRect(box, p);
+                c.drawLine(cx, box.bottom, cx, cy, p);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
     static void drawSymbol(Canvas c, int sym, RectF r, int color, boolean rev) {
+        int vs = valveStyle(sym);
+        if (vs >= 0) {
+            drawValveTop(c, vs, r, color);
+            return;
+        }
         float w = r.width(), h = r.height(), L = r.left, T = r.top;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.STROKE);
@@ -2155,9 +2368,17 @@ final class Mep {
         if (lab.isEmpty() && num == 0) return;
         float[] sz = labelSize(lab, s.th, num);
         c.save();
-        c.translate(s.rect.centerX(), s.rect.bottom + s.th * 0.15f + sz[1] / 2);
+        // the canvas is turned with the item: turn back, so the name reads level under it
+        if (s.rot != 0) c.rotate(-s.rot, s.rect.centerX(), s.rect.centerY());
+        c.translate(s.rect.centerX(), s.rect.centerY() + turnedHalfHeight(s) + s.th * 0.15f + sz[1] / 2);
         drawLabel(c, lab, s.color, s.th, num);
         c.restore();
+    }
+
+    /** Half the height the item takes up on the page once turned. */
+    static float turnedHalfHeight(Marks.Stamp s) {
+        double a = Math.toRadians(s.rot);
+        return (float) (Math.abs(s.rect.width() / 2 * Math.sin(a)) + Math.abs(s.rect.height() / 2 * Math.cos(a)));
     }
 
     /** A label drawn into a picture (for saving into a PDF), k pixels per page unit. */
