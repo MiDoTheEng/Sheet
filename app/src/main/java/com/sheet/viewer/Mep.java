@@ -459,11 +459,12 @@ final class Mep {
                 break;
             }
             case V_GEAR: {
-                float g = Math.min(bw * 0.62f, h * 0.36f);
+                // the gearbox on top, its small handwheel to one side (all inside the item)
+                float g = Math.min(bw * 0.42f, h * 0.2f);
                 RectF box = new RectF(cx - g, cy - g, cx + g, cy + g);
                 c.drawRect(box, bg);
                 c.drawRect(box, p);
-                float wr = g * 0.62f;
+                float wr = Math.max(sw, Math.min(g * 0.7f, (h / 2 - sw - g) / 1.7f));
                 c.drawCircle(cx, cy + g + wr * 0.7f, wr, bg);
                 c.drawCircle(cx, cy + g + wr * 0.7f, wr, p);
                 c.drawLine(cx, cy + g, cx, cy + g + wr * 0.7f - wr, p);
