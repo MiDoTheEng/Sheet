@@ -16,7 +16,7 @@ import java.util.ArrayList;
 
 /** Start screen: first choose Draw (markup) or Design (rooms, loads, routes), then the drawing. */
 public final class MainActivity extends Activity {
-    private static final int REQ_OPEN = 1;
+    private static final int REQ_OPEN = 1, REQ_MANUAL = 2;
     private LinearLayout list, files;
     private LinearLayout drawCard, designCard, reviewCard, calcsCard;
     private TextView openBtn;
@@ -39,6 +39,21 @@ public final class MainActivity extends Activity {
         root.addView(title);
         TextView sub = Ui.label(this, "Drawings, site markup and MEP design", 14, Ui.DIM);
         root.addView(sub);
+        TextView manual = Ui.label(this, "\uD83D\uDCD6  How to use MEP \u2014 download the manual (PDF)", 13.5f, Ui.ACCENT);
+        manual.setTypeface(Typeface.DEFAULT_BOLD);
+        manual.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 2));
+        manual.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/pdf");
+            i.putExtra(Intent.EXTRA_TITLE, "MEP - User manual.pdf");
+            try {
+                startActivityForResult(i, REQ_MANUAL);
+            } catch (Exception e) {
+                Ui.toast(this, "No file picker found on this device");
+            }
+        });
+        root.addView(manual);
 
         TextView ask = Ui.label(this, "WHAT DO YOU WANT TO DO?", 12, Ui.DIM);
         ask.setTypeface(Typeface.DEFAULT_BOLD);
@@ -200,6 +215,31 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_MANUAL && res == RESULT_OK && data != null && data.getData() != null) {
+            final Uri out = data.getData();
+            new Thread(() -> {
+                String msg;
+                try (java.io.OutputStream os = getContentResolver().openOutputStream(out)) {
+                    Manual.write(this, os);
+                    msg = "Manual saved \u2014 open it from your files";
+                } catch (Exception e) {
+                    msg = "Couldn't save the manual: " + e.getMessage();
+                }
+                final String m = msg;
+                runOnUiThread(() -> {
+                    Ui.toast(this, m);
+                    // open it straight away in a PDF viewer, if there is one
+                    try {
+                        Intent v = new Intent(Intent.ACTION_VIEW);
+                        v.setDataAndType(out, "application/pdf");
+                        v.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(v);
+                    } catch (Exception ignored) {
+                    }
+                });
+            }, "sheet-manual").start();
+            return;
+        }
         if (req != REQ_OPEN || res != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
         // Keep the right to read (and, where allowed, overwrite) this file later.

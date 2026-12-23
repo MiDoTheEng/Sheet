@@ -51,7 +51,11 @@ final class ToolButton extends View {
 
     // Icons are drawn on a 24 x 24 grid.
     private void build() {
-        Path p = icon;
+        buildPath(kind, icon);
+    }
+
+    /** The icon of a tool, on a 24 x 24 grid (also used to draw the manual). */
+    static void buildPath(int kind, Path p) {
         switch (kind) {
             case PAN:
                 p.moveTo(12, 3); p.lineTo(12, 21);
