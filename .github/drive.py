@@ -29,11 +29,13 @@ try:
     for _ in range(3):
         if "responding" in dump(): tap("Close app",6,1)
     sh(f"am start -n {P}/.MainActivity"); time.sleep(4); shot("01-home")
-    tap("Draw"); shot("02-draw"); tap("Colours"); shot("03-colours"); tap("Sunset",4); shot("04-sunset")
-    tap("Draw"); tap("Open drawing",5); shot("05-picker"); tap("plan.pdf",7); shot("06-viewer")
-    sh("input tap 540 1200"); time.sleep(1)
-    for i,t in enumerate(["Pen","MEP","Sign","Text"]):
-        tap(t,2,2); shot(f"{10+i}-{t}")
+    tap("Mark up PDF"); shot("02-draw"); tap("Open drawing",6); shot("05-picker")
+    if not tap("plan.pdf",8,2):
+        tap("Show roots",3,2); tap("Downloads",4,2); shot("05b-picker"); tap("plan.pdf",8,3)
+    shot("06-viewer"); open("out/ui.txt","w").write("\n".join(re.findall(r'(?:text|content-desc)="([^"]+)"',dump())))
+    # the toolbar buttons are drawn, so tap along the bottom bar and look
+    for i,x in enumerate((110,330,550,770,970)):
+        sh(f"input tap {x} 2220"); time.sleep(2); shot(f"{10+i}-tool{i}")
     back(3); back(4); shot("20-back")
     sh(f"am start -n {P}/com.calcs.app.MainActivity"); time.sleep(8); shot("21-calcs"); swipe(); shot("22-calcs2")
     tap("Unit converter",4,2) or tap("Water",4,2); shot("23-branch")
