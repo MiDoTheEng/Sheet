@@ -220,6 +220,7 @@ public final class MainActivity extends Activity {
             if (mode == k) g.setStroke(Ui.dp(this, 3), 0xFFFFFFFF);
             Skin.press(all[k], g);
             all[k].setAlpha(mode < 0 || mode == k ? 1f : 0.6f);
+            all[k].setMinimumHeight(mode < 0 ? Ui.dp(this, 216) : 0);
             all[k].getChildAt(2).setVisibility(mode < 0 ? View.VISIBLE : View.GONE);
         }
         files.setVisibility(mode < 0 ? View.GONE : View.VISIBLE);
