@@ -2,14 +2,22 @@ package com.calcs.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import com.sheet.viewer.R
+import com.sheet.viewer.Skin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -33,12 +41,22 @@ private val Dark = CalcColors(
 
 val LocalCalc = staticCompositionLocalOf { LightColors }
 
+@OptIn(ExperimentalTextApi::class)
+private fun figtree(w: Int) = Font(R.font.figtree, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+private val Figtree = FontFamily(figtree(400), figtree(500), figtree(600), figtree(700), figtree(800))
+
 object T {
-    val num = TextStyle(fontFeatureSettings = "tnum")
-    val label = TextStyle(fontSize = 15.sp)
-    val small = TextStyle(fontSize = 12.5.sp)
-    val section = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    val num = TextStyle(fontFeatureSettings = "tnum", fontFamily = Figtree)
+    val label = TextStyle(fontSize = 15.sp, fontFamily = Figtree)
+    val small = TextStyle(fontSize = 12.5.sp, fontFamily = Figtree)
+    val section = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = Figtree)
 }
+
+/** The app's palette (chosen on MEP's first screen) on the screens; reports keep [LightColors]. */
+private fun lightScreen() = LightColors.copy(bg = Color(Skin.PAPER), surface2 = Color(Skin.PAPER), ink = Color(0xFF1A1620), muted = Color(0xFF625F6C),
+    line = Color(0xFFE4E1E9), head = Color(Skin.INK))
+private fun darkScreen() = Dark.copy(bg = Color(Skin.BG), surface = Color(Skin.CARD), surface2 = Color(Skin.FIELD), ink = Color(Skin.TXT), muted = Color(Skin.MUTE),
+    line = Color(Skin.LINE), head = Color(Skin.LINE))
 
 /** Lightens an accent for dark mode so it stays readable. */
 fun accentFor(argb: Long, dark: Boolean): Color {
@@ -48,15 +66,20 @@ fun accentFor(argb: Long, dark: Boolean): Color {
 }
 
 @Composable
-fun CalcsTheme(accent: Long = 0xFF27364A, content: @Composable () -> Unit) {
+fun CalcsTheme(accent: Long = Skin.INK.toLong() and 0xFFFFFFFFL, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
-    val cc = if (dark) Dark else LightColors
-    val a = accentFor(accent, dark)
+    val cc = remember(dark, Skin.now) { if (dark) darkScreen() else lightScreen() }
+    val a = if (dark && accent == (Skin.INK.toLong() and 0xFFFFFFFFL)) Color(Skin.ACC) else accentFor(accent, dark)
     val scheme = if (dark) darkColorScheme(primary = a, onPrimary = Color.Black, background = cc.bg, surface = cc.surface, onSurface = cc.ink, onBackground = cc.ink,
         surfaceVariant = cc.surface2, onSurfaceVariant = cc.muted, outline = cc.line, secondaryContainer = a.copy(alpha = 0.25f))
     else lightColorScheme(primary = a, onPrimary = Color.White, background = cc.bg, surface = cc.surface, onSurface = cc.ink, onBackground = cc.ink,
         surfaceVariant = cc.surface2, onSurfaceVariant = cc.muted, outline = cc.line, secondaryContainer = a.copy(alpha = 0.14f))
     CompositionLocalProvider(LocalCalc provides cc) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        val b = Typography()
+        fun TextStyle.f() = copy(fontFamily = Figtree, letterSpacing = 0.sp)
+        MaterialTheme(colorScheme = scheme, typography = b.copy(
+            bodyLarge = b.bodyLarge.f(), bodyMedium = b.bodyMedium.f(), bodySmall = b.bodySmall.f(), labelLarge = b.labelLarge.f(), labelMedium = b.labelMedium.f(),
+            labelSmall = b.labelSmall.f(), titleLarge = b.titleLarge.f(), titleMedium = b.titleMedium.f(), titleSmall = b.titleSmall.f(), headlineSmall = b.headlineSmall.f(),
+        ), content = content)
     }
 }

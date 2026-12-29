@@ -300,12 +300,11 @@ private fun ProjField(label: String, value: String, onChange: (String) -> Unit) 
 @Composable
 private fun BranchCard(code: String, title: String, desc: String, tools: List<String>, color: Color, onClick: () -> Unit) {
     val cc = LocalCalc.current
-    Surface(shape = RoundedCornerShape(18.dp), color = cc.surface, border = androidx.compose.foundation.BorderStroke(1.dp, cc.line),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
+    Surface(shape = RoundedCornerShape(26.dp), color = cc.surface, border = androidx.compose.foundation.BorderStroke(1.dp, cc.line),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).clickable(onClick = onClick)) {
         Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-            Box(Modifier.width(6.dp).fillMaxHeight().background(color))
             Column(Modifier.padding(18.dp).heightIn(min = 170.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(color), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(color, Color.White, 0.25f), color))), contentAlignment = Alignment.Center) {
                     Text(code, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 }
                 Text(title, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = cc.ink)

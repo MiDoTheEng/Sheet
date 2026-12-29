@@ -66,7 +66,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
 
     private void styleAutoDim() {
         boolean on = Store.autoDim(this);
-        autoDimBtn.setTextColor(on ? 0xFF15161A : Ui.DIM);
+        autoDimBtn.setTextColor(on ? Ui.ON : Ui.DIM);
         autoDimBtn.setBackground(on ? Ui.round(Ui.ACCENT, Ui.dp(this, 10)) : null);
     }
     private ToolButton bSelect, bHand, bPen, bHi, bEraser, bSign, bDate, bStamp, bUndo, bRedo, bDim, bScale, bRooms, bWalls;
@@ -112,7 +112,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
         TextView title = Ui.label(this, name, 15, Ui.TEXT);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Ui.BOLD);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         top.addView(title, new LinearLayout.LayoutParams(0,
@@ -499,7 +499,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }
         LinearLayout box = panelBox();
         systemChips(box, (kind, sys) -> linesToRuns(java.util.Collections.singletonList(s), kind, sys));
-        panelRow(box, "\u2715  Delete line", 0xFFE57373, v -> {
+        panelRow(box, "\u2715  Delete line", Skin.RED, v -> {
             marks.remove(pageIndex, s);
             page.refresh();
             marksChangedUi();
@@ -583,7 +583,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             return;
         }
         if (qsMm <= 0) {
-            TextView w = Ui.label(this, "No scale on this page: counts only. Set it with Scale to get lengths.", 11, 0xFFE57373);
+            TextView w = Ui.label(this, "No scale on this page: counts only. Set it with Scale to get lengths.", 11, Skin.RED);
             w.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
             box.addView(w);
         }
@@ -603,7 +603,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             TextView q = Ui.label(this, r.measured
                     ? (qsMm > 0 ? Qs.len(r, qsMm) : "\u2014") + "  (" + r.count + ")"
                     : "\u00D7 " + r.count, 12, Ui.ACCENT);
-            q.setTypeface(Typeface.DEFAULT_BOLD);
+            q.setTypeface(Ui.BOLD);
             q.setGravity(Gravity.END);
             line.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             line.addView(q, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -661,8 +661,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         fRedo = Ui.label(this, "Redo  \u21B7", 16, Ui.TEXT);
         for (TextView t : new TextView[]{fUndo, fRedo}) {
             t.setGravity(Gravity.CENTER);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
-            t.setBackground(Ui.round(0xE6202228, Ui.dp(this, 14)));
+            t.setTypeface(Ui.BOLD);
+            t.setBackground(Ui.round(Ui.alpha(Ui.BAR, 0xF0), Ui.dp(this, 22)));
             t.setElevation(Ui.dp(this, 6));
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 52));
             if (t == fUndo) blp.rightMargin = Ui.dp(this, 16);
@@ -919,11 +919,11 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     /** A small tappable chip for a row of actions. */
     private TextView miniChip(LinearLayout row, String text, int color, View.OnClickListener l) {
         TextView t = Ui.label(this, text, 12, color);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Ui.BOLD);
         t.setGravity(Gravity.CENTER);
         t.setSingleLine(true);
         t.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
-        t.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 8)));
+        t.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 14)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = Ui.dp(this, 4);
@@ -1003,7 +1003,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             });
         }
         miniChip(acts, "\u2630 Quantities", Ui.ACCENT, v -> qsPanel(picked));
-        miniChip(acts, "\u2715 Delete", 0xFFE57373, v -> {
+        miniChip(acts, "\u2715 Delete", Skin.RED, v -> {
             marks.removeAll(pageIndex, picked);
             page.clearPicked();
             pickedChanged();
@@ -1030,7 +1030,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         boolean editable = runKind >= 0 || !site.isEmpty() || !colored.isEmpty() || !texty.isEmpty();
         if (editable) {
             TextView tog = Ui.label(this, (selEditOpen ? "\u25BE" : "\u25B8") + "  Edit all " + picked.size(), 13, Ui.ACCENT);
-            tog.setTypeface(Typeface.DEFAULT_BOLD);
+            tog.setTypeface(Ui.BOLD);
             tog.setPadding(Ui.dp(this, 2), Ui.dp(this, 8), 0, Ui.dp(this, 2));
             tog.setOnClickListener(v -> {
                 selEditOpen = !selEditOpen;
@@ -1156,7 +1156,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         runBar = new LinearLayout(this);
         runBar.setOrientation(LinearLayout.HORIZONTAL);
         runBar.setGravity(Gravity.CENTER_VERTICAL);
-        runBar.setBackground(Ui.round(0xF2202228, Ui.dp(this, 14)));
+        runBar.setBackground(Ui.round(Ui.alpha(Ui.BAR, 0xF6), Ui.dp(this, 22)));
         int p = Ui.dp(this, 12);
         runBar.setPadding(p, Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8));
         runBar.setClickable(true); // touches on the bar don't reach the page
@@ -1164,7 +1164,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         runTitle = Ui.label(this, "", 15, Ui.TEXT);
-        runTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        runTitle.setTypeface(Ui.BOLD);
         runInfo = Ui.label(this, "", 12, Ui.DIM);
         texts.addView(runTitle);
         texts.addView(runInfo);
@@ -1238,7 +1238,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             p.setPathEffect(null);
             if (on) {
                 p.setStyle(android.graphics.Paint.Style.FILL);
-                p.setColor(0x40FFB020);
+                p.setColor(Ui.alpha(Ui.ACCENT, 0x40));
                 c.drawRoundRect(2 * d, 2 * d, w - 2 * d, h - 2 * d, 10 * d, 10 * d, p);
             }
             float iconTop = 4 * d, iconH = h - 32 * d, cy = iconTop + iconH / 2, cx = w / 2f;
@@ -1302,7 +1302,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             p.setStyle(android.graphics.Paint.Style.FILL);
             p.setTextAlign(android.graphics.Paint.Align.CENTER);
             p.setTextSize(10 * d);
-            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTypeface(Ui.BOLD);
             p.setColor(on ? Ui.ACCENT : Ui.TEXT);
             float maxW = w - 4 * d;
             String l1 = name, l2 = null;
@@ -1326,7 +1326,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private void buildPalette(final FrameLayout mid) {
         palette = new LinearLayout(this);
         palette.setOrientation(LinearLayout.VERTICAL);
-        palette.setBackground(Ui.round(0xF5202228, Ui.dp(this, 16)));
+        palette.setBackground(Skin.panel(this));
         palette.setElevation(Ui.dp(this, 10));
         palette.setClickable(true); // touches on the panel don't reach the drawing
 
@@ -1341,7 +1341,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         palBack.setVisibility(View.GONE);
         head.addView(palBack, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 34)));
         TextView title = Ui.label(this, "\u2807  MEP", 13, Ui.TEXT);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Ui.BOLD);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         palTitle = title;
@@ -1408,7 +1408,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             String nm = secNames.get(i);
             int col = secColors.get(i);
             TextView b = Ui.label(this, nm + "\n" + secCounts.get(i) + (secCounts.get(i) == 1 ? " item" : " items"), 13, Ui.TEXT);
-            b.setTypeface(Typeface.DEFAULT_BOLD);
+            b.setTypeface(Ui.BOLD);
             b.setGravity(Gravity.CENTER_VERTICAL);
             b.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
             android.graphics.drawable.GradientDrawable bgd = new android.graphics.drawable.GradientDrawable();
@@ -1528,7 +1528,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private void buildToolPanel(FrameLayout mid) {
         toolPanel = new LinearLayout(this);
         toolPanel.setOrientation(LinearLayout.VERTICAL);
-        toolPanel.setBackground(Ui.round(0xF5202228, Ui.dp(this, 16)));
+        toolPanel.setBackground(Skin.panel(this));
         toolPanel.setElevation(Ui.dp(this, 10));
         toolPanel.setClickable(true);
 
@@ -1537,7 +1537,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 2), 0);
         toolTitle = Ui.label(this, "", 13, Ui.TEXT);
-        toolTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        toolTitle.setTypeface(Ui.BOLD);
         head.addView(toolTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView close = Ui.barButton(this, "\u2715");
         close.setTextColor(Ui.DIM);
@@ -1676,9 +1676,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     /** A tappable row in a floating panel. */
     private TextView panelRow(LinearLayout box, String text, int color, View.OnClickListener l) {
         TextView row = Ui.label(this, text, 14, color);
-        row.setTypeface(Typeface.DEFAULT_BOLD);
+        row.setTypeface(Ui.BOLD);
         row.setPadding(Ui.dp(this, 8), Ui.dp(this, 7), Ui.dp(this, 8), Ui.dp(this, 7));
-        row.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 8)));
+        row.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 14)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Ui.dp(this, 4);
@@ -1707,9 +1707,9 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         g.setCornerRadius(Ui.dp(this, 18));
         if (open) {
             g.setColor(Ui.ACCENT);
-            mepBtn.setTextColor(0xFF15161A);
+            mepBtn.setTextColor(Ui.ON);
         } else {
-            g.setColor(0x26FFB020);
+            g.setColor(Ui.alpha(Ui.ACCENT, 0x26));
             g.setStroke(Ui.dp(this, 1.5f), Ui.ACCENT);
             mepBtn.setTextColor(Ui.ACCENT);
         }
@@ -2429,7 +2429,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 changed(rs);
             })));
         }
-        TextView del = panelRow(box, "\u2715  Delete", 0xFFE57373, v -> {
+        TextView del = panelRow(box, "\u2715  Delete", Skin.RED, v -> {
             int pg = marks.pageOf(it);
             if (pg >= 0) marks.remove(pg, it);
             page.refresh();
@@ -2852,7 +2852,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 marksChangedUi();
             });
             panelRow(box, "Replace image\u2026", Ui.TEXT, v -> pickSig());
-            panelRow(box, "Remove saved signature", 0xFFE57373, v -> {
+            panelRow(box, "Remove saved signature", Skin.RED, v -> {
                 Sig.remove(this);
                 Ui.toast(this, "Signature removed");
                 signPanel();
@@ -3078,7 +3078,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             TextView t = Ui.label(this, names[i], 12, i == selected ? Ui.ACCENT : Ui.TEXT);
             t.setGravity(Gravity.CENTER);
             t.setPadding(Ui.dp(this, 8), Ui.dp(this, 5), Ui.dp(this, 8), Ui.dp(this, 5));
-            if (i == selected) t.setBackground(Ui.round(0x33FFB020, Ui.dp(this, 10)));
+            if (i == selected) t.setBackground(Ui.round(Ui.alpha(Ui.ACCENT, 0x33), Ui.dp(this, 10)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.rightMargin = Ui.dp(this, 4);
@@ -3088,7 +3088,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 for (int j = 0; j < row.getChildCount(); j++) {
                     TextView ch = (TextView) row.getChildAt(j);
                     boolean sel = ch == v;
-                    ch.setBackground(sel ? Ui.round(0x33FFB020, Ui.dp(this, 10)) : null);
+                    ch.setBackground(sel ? Ui.round(Ui.alpha(Ui.ACCENT, 0x33), Ui.dp(this, 10)) : null);
                     ch.setTextColor(sel ? Ui.ACCENT : Ui.TEXT);
                 }
             });
@@ -3125,10 +3125,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         boxed.setTextColor(Ui.TEXT);
         box.addView(boxed);
 
-        TextView place = Ui.label(this, "Place", 16, 0xFF15161A);
-        place.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView place = Ui.label(this, "Place", 16, Ui.ON);
+        place.setTypeface(Ui.BOLD);
         place.setGravity(Gravity.CENTER);
-        place.setBackground(Ui.round(Ui.ACCENT, Ui.dp(this, 12)));
+        Skin.press(place, Skin.main(this, 18));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
         lp.topMargin = Ui.dp(this, 8);
@@ -3510,7 +3510,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         LinearLayout box = panelBox();
         boolean scaled = marks.scaleOf(pageIndex) > 0;
         if (!scaled) {
-            TextView w = Ui.label(this, "Set the scale first (Scale button), so areas and loads are real.", 12, 0xFFE57373);
+            TextView w = Ui.label(this, "Set the scale first (Scale button), so areas and loads are real.", 12, Skin.RED);
             w.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
             box.addView(w);
             panelRow(box, "\u21D4  Set the scale", Ui.ACCENT, v -> scalePanel());
@@ -3566,7 +3566,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         s.auto = false; // opened by hand: it's the user's room now (keeps its shape unless walls split it)
         final TextView res = Ui.label(this, "", 12.5f, Ui.TEXT);
         res.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
-        res.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 8)));
+        res.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 14)));
         res.setLineSpacing(0, 1.15f);
         final Runnable show = () -> res.setText(roomSummary(s));
         box.addView(dialogCaption("Name"));
@@ -3655,7 +3655,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             TextView nm = Ui.label(this, Design.FIX[i], 12.5f, Ui.TEXT);
             line.addView(nm, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             final TextView n = Ui.label(this, String.valueOf(Design.fixOf(s)[i]), 14, Ui.ACCENT);
-            n.setTypeface(Typeface.DEFAULT_BOLD);
+            n.setTypeface(Ui.BOLD);
             n.setGravity(Gravity.CENTER);
             TextView minus = Ui.label(this, "\u2212", 18, Ui.TEXT);
             TextView plus = Ui.label(this, "+", 18, Ui.TEXT);
@@ -3769,7 +3769,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             return;
         }
         if (Design.unscaled(mms)) {
-            TextView w = Ui.label(this, "A page here has no scale: set it (Scale) to get areas and loads.", 12, 0xFFE57373);
+            TextView w = Ui.label(this, "A page here has no scale: set it (Scale) to get areas and loads.", 12, Skin.RED);
             w.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
             box.addView(w);
         }
@@ -3817,7 +3817,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 editPanel(r);
             });
             row.setTextSize(12);
-            row.setTypeface(Typeface.DEFAULT);
+            row.setTypeface(Ui.REG);
         }
         box.addView(dialogCaption(Design.METHOD));
         showToolPanel("loads", "Loads", box);
@@ -3828,7 +3828,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         line.setOrientation(LinearLayout.HORIZONTAL);
         TextView a = Ui.label(this, k, 12, Ui.DIM);
         TextView b = Ui.label(this, v, 12.5f, Ui.TEXT);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTypeface(Ui.BOLD);
         line.addView(a, new LinearLayout.LayoutParams(Ui.dp(this, 82), ViewGroup.LayoutParams.WRAP_CONTENT));
         line.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         line.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
@@ -4297,10 +4297,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         t.setOnClickListener(v -> page.showRect(r));
         line.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView add = Ui.label(this, "\u2601 +", 13, Ui.ACCENT);
-        add.setTypeface(Typeface.DEFAULT_BOLD);
+        add.setTypeface(Ui.BOLD);
         add.setGravity(Gravity.CENTER);
         add.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6));
-        add.setBackground(Ui.round(0x33FFB020, Ui.dp(this, 10)));
+        add.setBackground(Ui.round(Ui.alpha(Ui.ACCENT, 0x33), Ui.dp(this, 10)));
         add.setOnClickListener(v -> {
             Marks.Stamp c = addComment(r, comment);
             add.setText("\u2713 " + c.tag);
@@ -4561,7 +4561,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     editPanel(e.s);
                 });
                 row.setTextSize(12);
-                row.setTypeface(Typeface.DEFAULT);
+                row.setTypeface(Ui.REG);
             }
         }
         box.addView(dialogCaption("The sheet has each comment with a picture of the place from the drawing and a space for the contractor's reply."));
@@ -4684,7 +4684,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     private void wallsPanel() {
         LinearLayout box = panelBox();
         if (marks.scaleOf(pageIndex) <= 0) {
-            TextView w = Ui.label(this, "Set the scale first, so walls get their real thickness and length.", 12, 0xFFE57373);
+            TextView w = Ui.label(this, "Set the scale first, so walls get their real thickness and length.", 12, Skin.RED);
             w.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
             box.addView(w);
             panelRow(box, "\u21D4  Set the scale", Ui.ACCENT, v -> scalePanel());
@@ -4773,7 +4773,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 changed(s);
             }));
         }
-        panelRow(box, "\u2715  Delete wall", 0xFFE57373, v -> {
+        panelRow(box, "\u2715  Delete wall", Skin.RED, v -> {
             marks.remove(pageIndex, s);
             page.refresh();
             marksChangedUi();
@@ -5312,7 +5312,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 if (Design.serves(r, groupSys, c) && Design.group(r, groupSys).isEmpty()) none++;
             }
             if (none > 0) box.addView(dialogCaption(none + (none == 1 ? " room" : " rooms") + " of this system in no group yet (grey on the plan)."));
-            panelRow(box, "\u2715  Clear all " + Design.G_NAMES[groupSys] + " groups", 0xFFE57373, v -> {
+            panelRow(box, "\u2715  Clear all " + Design.G_NAMES[groupSys] + " groups", Skin.RED, v -> {
                 for (Marks.Stamp r : rooms) Design.setGroup(r, groupSys, "");
                 page.refresh();
                 saveMarks();

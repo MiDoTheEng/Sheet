@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Typeface;
 import android.view.View;
 
 /** A toolbar button: a small line icon drawn in code with a label under it. */
@@ -31,8 +30,8 @@ final class ToolButton extends View {
         line.setStrokeWidth(1.7f);
         text.setTextAlign(Paint.Align.CENTER);
         text.setTextSize(Ui.dp(c, 10.5f));
-        text.setTypeface(Typeface.DEFAULT_BOLD);
-        back.setColor(0x26FFB020);
+        text.setTypeface(Ui.BOLD);
+        back.setColor(Ui.alpha(Ui.ACCENT, 0x2E));
         build();
         setClickable(true);
     }

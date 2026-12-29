@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- one overlay per palette in Look.java: accent of system controls and the look of dialogs -->
+<resources>
+    <style name="DlgSunset" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFB03A</item>
+        <item name="android:windowBackground">@drawable/dlg_sunset</item>
+    </style>
+    <style name="LookSunset">
+        <item name="android:colorAccent">#FFB03A</item>
+        <item name="android:alertDialogTheme">@style/DlgSunset</item>
+        
+    </style>
+    <style name="DlgAurora" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#2FE0B4</item>
+        <item name="android:windowBackground">@drawable/dlg_aurora</item>
+    </style>
+    <style name="LookAurora">
+        <item name="android:colorAccent">#2FE0B4</item>
+        <item name="android:alertDialogTheme">@style/DlgAurora</item>
+        
+    </style>
+    <style name="DlgOcean" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFC24D</item>
+        <item name="android:windowBackground">@drawable/dlg_ocean</item>
+    </style>
+    <style name="LookOcean">
+        <item name="android:colorAccent">#FFC24D</item>
+        <item name="android:alertDialogTheme">@style/DlgOcean</item>
+        
+    </style>
+    <style name="DlgRose" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFBFA6</item>
+        <item name="android:windowBackground">@drawable/dlg_rose</item>
+    </style>
+    <style name="LookRose">
+        <item name="android:colorAccent">#FFBFA6</item>
+        <item name="android:alertDialogTheme">@style/DlgRose</item>
+        
+    </style>
+    <style name="DlgEmerald" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#B6EE4B</item>
+        <item name="android:windowBackground">@drawable/dlg_emerald</item>
+    </style>
+    <style name="LookEmerald">
+        <item name="android:colorAccent">#B6EE4B</item>
+        <item name="android:alertDialogTheme">@style/DlgEmerald</item>
+        
+    </style>
+    <style name="DlgMidnight" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#E0A63E</item>
+        <item name="android:windowBackground">@drawable/dlg_midnight</item>
+    </style>
+    <style name="LookMidnight">
+        <item name="android:colorAccent">#E0A63E</item>
+        <item name="android:alertDialogTheme">@style/DlgMidnight</item>
+        
+    </style>
+</resources>

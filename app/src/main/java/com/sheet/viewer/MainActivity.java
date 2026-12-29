@@ -2,12 +2,12 @@ package com.sheet.viewer;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -17,7 +17,7 @@ import java.util.ArrayList;
 /** Start screen: first choose Draw (markup) or Design (rooms, loads, routes), then the drawing. */
 public final class MainActivity extends Activity {
     private static final int REQ_OPEN = 1, REQ_MANUAL = 2;
-    private LinearLayout list, files;
+    private LinearLayout root, list, files;
     private LinearLayout drawCard, designCard, reviewCard, calcsCard;
     private TextView openBtn;
     /** 0 draw, 1 design, -1 not chosen yet (asked every time the app opens). */
@@ -26,23 +26,26 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        int p = Ui.dp(this, 20);
         if (b != null) mode = b.getInt("mode", -1);
 
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Ui.BG);
-        root.setPadding(p, Ui.dp(this, 36), p, 0);
+        root.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), 0);
 
-        TextView title = Ui.label(this, "MEP", 30, Ui.TEXT);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(title);
-        TextView sub = Ui.label(this, "Drawings, site markup and MEP design", 14, Ui.DIM);
-        root.addView(sub);
-        TextView manual = Ui.label(this, "\uD83D\uDCD6  How to use MEP \u2014 download the manual (PDF)", 13.5f, Ui.ACCENT);
-        manual.setTypeface(Typeface.DEFAULT_BOLD);
-        manual.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 2));
-        manual.setOnClickListener(v -> {
+        // the glowing card: name, colours, manual
+        LinearLayout hero = new LinearLayout(this);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setBackground(Skin.hero(this, Skin.now, 32));
+        hero.setPadding(Ui.dp(this, 22), Ui.dp(this, 22), Ui.dp(this, 18), Ui.dp(this, 22));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        TextView title = Ui.label(this, "MEP", 36, 0xFFFFFFFF);
+        title.setTypeface(Ui.BOLD);
+        words.addView(title);
+        words.addView(Ui.label(this, "Drawings, site markup and MEP design", 14, 0xE6FFFFFF));
+        hero.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        hero.addView(round(R.drawable.i_palette, "Colours", v -> colours()));
+        hero.addView(round(R.drawable.i_book_open, "Download the manual (PDF)", v -> {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("application/pdf");
@@ -52,37 +55,15 @@ public final class MainActivity extends Activity {
             } catch (Exception e) {
                 Ui.toast(this, "No file picker found on this device");
             }
-        });
-        root.addView(manual);
+        }));
+        root.addView(hero);
 
-        TextView ask = Ui.label(this, "WHAT DO YOU WANT TO DO?", 12, Ui.DIM);
-        ask.setTypeface(Typeface.DEFAULT_BOLD);
-        ask.setLetterSpacing(0.12f);
-        ask.setPadding(0, Ui.dp(this, 24), 0, Ui.dp(this, 8));
-        root.addView(ask);
-
-        LinearLayout cards = new LinearLayout(this);
-        cards.setOrientation(LinearLayout.HORIZONTAL);
-        drawCard = card("\u270E  Draw", "Mark up PDF & DXF drawings: pipes, ducts, equipment, notes, signature, quantities");
-        designCard = card("\u25A6  Design", "Draw the rooms: cooling loads, fresh air, water & drainage, and routes laid for you");
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        cl.rightMargin = Ui.dp(this, 6);
-        cards.addView(drawCard, cl);
-        LinearLayout.LayoutParams cr = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        cr.leftMargin = Ui.dp(this, 6);
-        cards.addView(designCard, cr);
-        root.addView(cards);
-        reviewCard = card("\u2611  Review", "Contractor's drawing against the consultant's: differences in colour, changed sizes, load check, comment sheet");
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rl.topMargin = Ui.dp(this, 12);
-        root.addView(reviewCard, rl);
-        calcsCard = card("\u2211  Calculations", "Water supply, drainage, rainwater, fire fighting, HVAC \u2014 calculations with PDF & Excel reports");
-        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        kl.topMargin = Ui.dp(this, 12);
-        root.addView(calcsCard, kl);
-        calcsCard.setBackground(Ui.round(Ui.CARD, Ui.dp(this, 14)));
+        drawCard = card(0, "Draw", "Mark up PDF & DXF: pipes, ducts, equipment, notes, signature, quantities");
+        designCard = card(1, "Design", "Rooms, cooling loads, fresh air, water & drainage, routes laid for you");
+        reviewCard = card(2, "Review", "Contractor against consultant: differences, sizes, load check, comments");
+        calcsCard = card(3, "Calculations", "Water, drainage, rain, fire, HVAC, with PDF & Excel reports");
+        root.addView(pair(drawCard, designCard));
+        root.addView(pair(reviewCard, calcsCard));
         calcsCard.setOnClickListener(v -> startActivity(new Intent(this, com.calcs.app.MainActivity.class)));
         drawCard.setOnClickListener(v -> choose(0));
         designCard.setOnClickListener(v -> choose(1));
@@ -90,23 +71,23 @@ public final class MainActivity extends Activity {
 
         files = new LinearLayout(this);
         files.setOrientation(LinearLayout.VERTICAL);
-        openBtn = Ui.label(this, "Open drawing", 17, 0xFF15161A);
-        openBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        openBtn = Ui.label(this, "Open drawing", 17, Ui.ON);
+        openBtn.setTypeface(Ui.BOLD);
         openBtn.setGravity(Gravity.CENTER);
-        openBtn.setBackground(Ui.round(Ui.ACCENT, Ui.dp(this, 14)));
+        Skin.press(openBtn, Skin.main(this, 20));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 54));
-        lp.topMargin = Ui.dp(this, 20);
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 56));
+        lp.topMargin = Ui.dp(this, 16);
         files.addView(openBtn, lp);
         openBtn.setOnClickListener(v -> pick());
 
-        TextView recent = Ui.label(this, "RECENT", 12, Ui.DIM);
-        recent.setTypeface(Typeface.DEFAULT_BOLD);
-        recent.setLetterSpacing(0.12f);
-        recent.setPadding(0, Ui.dp(this, 24), 0, Ui.dp(this, 8));
+        TextView recent = Ui.label(this, "Recent", 18, Ui.TEXT);
+        recent.setTypeface(Ui.BOLD);
+        recent.setPadding(Ui.dp(this, 4), Ui.dp(this, 18), 0, Ui.dp(this, 8));
         files.addView(recent);
 
         ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list);
@@ -117,6 +98,7 @@ public final class MainActivity extends Activity {
 
         setContentView(root);
         styleCards();
+        if (b == null) for (int k = 0; k < 3; k++) Skin.rise(root.getChildAt(k), k);
     }
 
     @Override
@@ -125,37 +107,121 @@ public final class MainActivity extends Activity {
         out.putInt("mode", mode);
     }
 
-    private LinearLayout card(String head, String body) {
+    /** Each job's own colours (light corner, deep corner) and icon. */
+    private static final int[] TINT = {0xFFFF8A4C, 0xFF7C83FF, 0xFF2FC08A, 0xFFE05AAE}, DEEP = {0xFFC23A4B, 0xFF3F33BD, 0xFF07695A, 0xFF7A2C9E},
+            ICON = {R.drawable.i_pencil_ruler, R.drawable.i_layout_dashboard, R.drawable.i_clipboard_check, R.drawable.i_calculator};
+
+    private LinearLayout card(int k, String head, String body) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 14);
+        int pad = Ui.dp(this, 16);
         c.setPadding(pad, pad, pad, pad);
-        TextView h = Ui.label(this, head, 19, Ui.TEXT);
-        h.setTypeface(Typeface.DEFAULT_BOLD);
+        Skin.press(c, Skin.blend(this, TINT[k], DEEP[k], 28));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(ICON[k]);
+        icon.setColorFilter(0xFFFFFFFF);
+        int q = Ui.dp(this, 11);
+        icon.setPadding(q, q, q, q);
+        icon.setBackground(Skin.glass(this, 17));
+        c.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
+        TextView h = Ui.label(this, head, 21, 0xFFFFFFFF);
+        h.setTypeface(Ui.BOLD);
+        h.setPadding(0, Ui.dp(this, 12), 0, 0);
         c.addView(h);
-        TextView t = Ui.label(this, body, 12.5f, Ui.DIM);
-        t.setPadding(0, Ui.dp(this, 6), 0, 0);
+        TextView t = Ui.label(this, body, 13, 0xF2FFFFFF);
+        t.setPadding(0, Ui.dp(this, 4), 0, 0);
         c.addView(t);
-        c.setClickable(true);
         return c;
     }
 
+    private LinearLayout pair(View a, View b) {
+        LinearLayout r = new LinearLayout(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 12);
+        r.setLayoutParams(lp);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        l.rightMargin = Ui.dp(this, 6);
+        r.addView(a, l);
+        LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        m.leftMargin = Ui.dp(this, 6);
+        r.addView(b, m);
+        return r;
+    }
+
+    /** A round glass button on the glowing card. */
+    private View round(int icon, String says, View.OnClickListener on) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(icon);
+        v.setColorFilter(0xFFFFFFFF);
+        int p = Ui.dp(this, 13);
+        v.setPadding(p, p, p, p);
+        v.setContentDescription(says);
+        v.setTooltipText(says);
+        Skin.press(v, Skin.glass(this, 50));
+        v.setOnClickListener(on);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48));
+        lp.leftMargin = Ui.dp(this, 10);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    /** Six palettes, each shown as a small glowing card. The whole app changes at once; drawings and reports don't. */
+    private void colours() {
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 16);
+        grid.setPadding(p, Ui.dp(this, 14), p, p);
+        android.app.AlertDialog d = new android.app.AlertDialog.Builder(this, Skin.dialog()).setTitle("Colours").setView(grid).create();
+        for (int r = 0; r < 2; r++) {
+            LinearLayout line = new LinearLayout(this);
+            for (int k = 0; k < 3; k++) {
+                final int i = r * 3 + k;
+                LinearLayout cell = new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setPadding(Ui.dp(this, 5), Ui.dp(this, 5), Ui.dp(this, 5), Ui.dp(this, 8));
+                View pic = new View(this);
+                pic.setBackground(Skin.hero(this, i, 18));
+                cell.addView(pic, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 76)));
+                TextView n = Ui.label(this, Skin.NAMES[i], 14, Ui.TEXT);
+                if (i == Skin.now) n.setTypeface(Ui.BOLD);
+                n.setGravity(Gravity.CENTER);
+                n.setPadding(0, Ui.dp(this, 6), 0, 0);
+                cell.addView(n);
+                android.graphics.drawable.GradientDrawable edge = Ui.round(0, Ui.dp(this, 24));
+                if (i == Skin.now) edge.setStroke(Ui.dp(this, 2), Ui.ACCENT);
+                Skin.press(cell, edge);
+                cell.setOnClickListener(v -> {
+                    d.dismiss();
+                    if (i == Skin.now) return;
+                    Skin.choose(this, i);
+                    Ui.colours(this);
+                    recreate();
+                });
+                line.addView(cell, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            grid.addView(line);
+        }
+        d.show();
+    }
+
     private void choose(int m) {
+        android.transition.TransitionManager.beginDelayedTransition(root,
+                new android.transition.AutoTransition().setOrdering(android.transition.TransitionSet.ORDERING_TOGETHER).setDuration(260).setInterpolator(Skin.SMOOTH));
         mode = m;
         styleCards();
         fill();
     }
 
+    /** Once a job is picked the cards shrink to their names, leaving room for the files; the picked one is ringed. */
     private void styleCards() {
-        android.graphics.drawable.GradientDrawable a = Ui.round(mode == 0 ? 0x33FFB020 : Ui.CARD, Ui.dp(this, 14));
-        if (mode == 0) a.setStroke(Ui.dp(this, 2), Ui.ACCENT);
-        drawCard.setBackground(a);
-        android.graphics.drawable.GradientDrawable d = Ui.round(mode == 1 ? 0x33FFB020 : Ui.CARD, Ui.dp(this, 14));
-        if (mode == 1) d.setStroke(Ui.dp(this, 2), Ui.ACCENT);
-        designCard.setBackground(d);
-        android.graphics.drawable.GradientDrawable r = Ui.round(mode == 2 ? 0x33FFB020 : Ui.CARD, Ui.dp(this, 14));
-        if (mode == 2) r.setStroke(Ui.dp(this, 2), Ui.ACCENT);
-        reviewCard.setBackground(r);
+        LinearLayout[] all = {drawCard, designCard, reviewCard, calcsCard};
+        for (int k = 0; k < 4; k++) {
+            android.graphics.drawable.GradientDrawable g = Skin.blend(this, TINT[k], DEEP[k], 28);
+            if (mode == k) g.setStroke(Ui.dp(this, 3), 0xFFFFFFFF);
+            Skin.press(all[k], g);
+            all[k].setAlpha(mode < 0 || mode == k ? 1f : 0.6f);
+            all[k].getChildAt(2).setVisibility(mode < 0 ? View.VISIBLE : View.GONE);
+        }
         files.setVisibility(mode < 0 ? View.GONE : View.VISIBLE);
         openBtn.setText(mode == 1 ? "Open a plan to design on" : mode == 2 ? "Open the contractor's drawing" : "Open drawing");
     }
@@ -179,10 +245,15 @@ public final class MainActivity extends Activity {
             row.setSingleLine(true);
             row.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(Ui.round(Ui.CARD, Ui.dp(this, 12)));
+            Skin.press(row, Skin.card(this, 20));
+            android.graphics.drawable.Drawable paper = getDrawable(R.drawable.i_file_text).mutate();
+            paper.setTint(Ui.ACCENT);
+            paper.setBounds(0, 0, Ui.dp(this, 20), Ui.dp(this, 20));
+            row.setCompoundDrawables(paper, null, null, null);
+            row.setCompoundDrawablePadding(Ui.dp(this, 12));
             row.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 52));
+                    LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 56));
             lp.bottomMargin = Ui.dp(this, 8);
             list.addView(row, lp);
             row.setOnClickListener(v -> view(Uri.parse(r[0])));
