@@ -182,6 +182,18 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         saveBtn.setOnClickListener(v -> askSave());
         top.addView(saveBtn, barLp());
 
+        // On a phone the buttons sit closer together, so Save is never pushed off the edge.
+        if (getResources().getConfiguration().screenWidthDp < 600) {
+            for (int i = 0; i < top.getChildCount(); i++) {
+                View v = top.getChildAt(i);
+                if (!(v instanceof TextView) || v == title) continue;
+                int q = Ui.dp(this, v == prevBtn || v == nextBtn ? 10 : 8);
+                ((TextView) v).setMinWidth(0);
+                v.setPadding(q, 0, q, 0);
+            }
+            back.getLayoutParams().width = Ui.dp(this, 38);
+        }
+
         // --- the page ---
         FrameLayout mid = new FrameLayout(this);
         page = new PageView(this);
