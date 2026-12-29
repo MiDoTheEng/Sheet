@@ -25,7 +25,10 @@ try:
     print(sp.run(["adb","install","-r"]+glob.glob("app/build/outputs/apk/release/*.apk"),capture_output=True,text=True))
     sh("settings put global hide_error_dialogs 1"); sh("logcat -c")
     sp.run(["adb","push",".github/test/plan.pdf","/sdcard/Download/plan.pdf"])
-    sh(f"am start -n {P}/.MainActivity"); time.sleep(15); shot("01-home")
+    sh(f"am start -n {P}/.MainActivity"); time.sleep(25)
+    for _ in range(3):
+        if "responding" in dump(): tap("Close app",6,1)
+    sh(f"am start -n {P}/.MainActivity"); time.sleep(4); shot("01-home")
     tap("Draw"); shot("02-draw"); tap("Colours"); shot("03-colours"); tap("Sunset",4); shot("04-sunset")
     tap("Draw"); tap("Open drawing",5); shot("05-picker"); tap("plan.pdf",7); shot("06-viewer")
     sh("input tap 540 1200"); time.sleep(1)
