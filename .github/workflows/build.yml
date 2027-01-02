@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,6 +35,15 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/out/MEP.apk"
 
+      # A plain APK link that opens on the phone without signing in to GitHub (Actions files need a sign-in)
+      - name: Publish the APK to the latest release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp out/MEP.apk MEP.apk
+          gh release view latest >/dev/null 2>&1 || gh release create latest --latest --target "$GITHUB_SHA" --title "MEP (latest build)" --notes "Download MEP.apk on your phone and install it."
+          gh release upload latest MEP.apk --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: MEP-APK

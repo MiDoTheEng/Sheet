@@ -15,13 +15,12 @@ import java.security.MessageDigest;
 
 /** Small shared helpers: colours, sizes, simple views. */
 final class Ui {
-    static int BG, BAR, CARD, DIM, ACCENT;
-    static final int TEXT = Skin.TXT, ON = Skin.ON;
+    static int BG, BAR, CARD, DIM, ACCENT, TEXT, ON;
     static Typeface REG = Typeface.DEFAULT, BOLD = Typeface.DEFAULT_BOLD;
 
     static { take(); }
 
-    private static void take() { BG = Skin.BG; BAR = Skin.CARD; CARD = Skin.FIELD; DIM = Skin.MUTE; ACCENT = Skin.ACC; }
+    private static void take() { BG = Skin.BG; BAR = Skin.CARD; CARD = Skin.FIELD; DIM = Skin.MUTE; ACCENT = Skin.ACC; TEXT = Skin.TXT; ON = Skin.ON; }
 
     /** Takes the chosen palette, and the app's font. */
     static void colours(Context c) {

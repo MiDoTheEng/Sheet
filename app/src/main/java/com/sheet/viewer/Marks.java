@@ -282,6 +282,8 @@ final class Marks {
          * (degrees); w the branch width and mw the main's width.
          */
         float w, th, cx, cy, r, a1, sw, mw;
+        /** Take-off turned to face the other way along the main. */
+        boolean flip;
 
         /** A colour chosen for just this one (0 = its system's colour). */
         int col;
@@ -929,6 +931,7 @@ final class Marks {
                     o.put("ft", f.type);
                     if (f.col != 0) o.put("co", f.col);
                     o.put("mw", f.mw);
+                    if (f.flip) o.put("fp", true);
                     o.put("fk", f.kind);
                     o.put("sys", f.sys);
                     o.put("deg", f.deg);
@@ -1052,6 +1055,7 @@ final class Marks {
                     f.type = o.optInt("ft", Fit.ELBOW);
                     f.col = o.optInt("co", 0);
                     f.mw = (float) o.optDouble("mw", 0);
+                    f.flip = o.optBoolean("fp", false);
                     f.kind = o.optInt("fk", Run.PIPE);
                     f.sys = o.optInt("sys", 0);
                     f.deg = o.optInt("deg", 90);

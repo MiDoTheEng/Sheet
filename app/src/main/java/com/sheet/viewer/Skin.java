@@ -23,13 +23,13 @@ import android.view.View;
 import android.view.animation.PathInterpolator;
 
 /**
- * The app's colours and shapes, chosen from six palettes. Screens only: nothing saved into a drawing or report reads from here.
+ * The app's colours and shapes, chosen from seven palettes (Warm, the light one, comes first). Screens only: nothing saved into a drawing or report reads from here.
  * All of it is still pictures of light: nothing loops, so an idle screen costs no battery.
  */
 public final class Skin {
-    public static final String[] NAMES = {"Sunset", "Aurora", "Ocean", "Rose", "Emerald", "Midnight"};
-    private static final int[] STYLE = {R.style.LookSunset, R.style.LookAurora, R.style.LookOcean, R.style.LookRose, R.style.LookEmerald, R.style.LookMidnight};
-    private static final int[] DIALOG = {R.style.DlgSunset, R.style.DlgAurora, R.style.DlgOcean, R.style.DlgRose, R.style.DlgEmerald, R.style.DlgMidnight};
+    public static final String[] NAMES = {"Sunset", "Aurora", "Ocean", "Rose", "Emerald", "Midnight", "Warm"};
+    private static final int[] STYLE = {R.style.LookSunset, R.style.LookAurora, R.style.LookOcean, R.style.LookRose, R.style.LookEmerald, R.style.LookMidnight, R.style.LookWarm};
+    private static final int[] DIALOG = {R.style.DlgSunset, R.style.DlgAurora, R.style.DlgOcean, R.style.DlgRose, R.style.DlgEmerald, R.style.DlgMidnight, R.style.DlgWarm};
     // page, card, field, line, quiet text | accent bright, accent, second | hero from, middle, to | light A, light B | light screens: ink, paper, tint
     private static final int[][] P = {
             {0xFF150A1F, 0xFF231331, 0xFF2F1B40, 0xFF4A2D60, 0xFFB9A6C4, 0xFFFFE08A, 0xFFFFB03A, 0xFFFF8FB8, 0xFFD9486A, 0xFF7A2468, 0xFF26103F, 0xFFFF9A4D, 0xFF7B3FF2, 0xFFA82A66, 0xFFFBF4F5, 0xFFFFE1DC},
@@ -38,16 +38,22 @@ public final class Skin {
             {0xFF1C0C17, 0xFF2C1525, 0xFF3A1E31, 0xFF5A314B, 0xFFC7A9B8, 0xFFFFE6D6, 0xFFFFBFA6, 0xFFFF8DB4, 0xFFC04E7C, 0xFF8A2F5C, 0xFF3F1533, 0xFFFFC3B0, 0xFFE05A9B, 0xFFA8386A, 0xFFFCF5F6, 0xFFFADFE7},
             {0xFF06140F, 0xFF0E231B, 0xFF163227, 0xFF264E3D, 0xFF9DB8AB, 0xFFE2FF9C, 0xFFB6EE4B, 0xFF4CC9A0, 0xFF0F7A58, 0xFF0C4632, 0xFF06261C, 0xFFC9F56B, 0xFF4CC9A0, 0xFF0C5A40, 0xFFF1F5F1, 0xFFD9F2E3},
             {0xFF0B0C11, 0xFF171921, 0xFF21242F, 0xFF383C4C, 0xFFA6A9B6, 0xFFFFE3A3, 0xFFE0A63E, 0xFF93A2DC, 0xFF3A3D4A, 0xFF1C1E27, 0xFF0B0C11, 0xFFE8B75A, 0xFF5566A8, 0xFF2A2D3A, 0xFFF5F4F1, 0xFFF3E6CB},
+            {0xFFF7F3EC, 0xFFFFFFFF, 0xFFEFF1F2, 0xFFDCDAD4, 0xFF5F6470, 0xFF3F8FC8, 0xFF1F6DA6, 0xFFC2571B, 0xFF4C96CC, 0xFF2C78B0, 0xFF123F60, 0xFFFFD66B, 0xFF8FB4F6, 0xFF1F6DA6, 0xFFF7F3EC, 0xFFDDEBF6},
     };
 
     public static int now;
     public static int BG, CARD, FIELD, LINE, MUTE, ACC2, ACC, SECOND, INK, PAPER, TINT;
-    public static final int TXT = 0xFFF6F2F7, RED = 0xFFFF7A7A, GREEN = 0xFF7FE0A6, AMBER = 0xFFFFC857;
+    public static final int WARM = 6;
+    /** Dark writing on a light page. */
+    public static boolean LIGHT;
+    public static int TXT, RED, GREEN, AMBER;
     /** Text on the accent colour. */
-    public static final int ON = 0xFF1A1016;
+    public static int ON;
+    /** The thin edge of cards, and the touch ripple. */
+    public static int EDGE, RIPPLE;
     public static final PathInterpolator SMOOTH = new PathInterpolator(0.2f, 0f, 0f, 1f);
 
-    static { use(2); }   // Ocean until another is chosen
+    static { use(WARM); }
 
     private Skin() {}
 
@@ -55,12 +61,23 @@ public final class Skin {
         now = i;
         int[] p = P[i];
         BG = p[0]; CARD = p[1]; FIELD = p[2]; LINE = p[3]; MUTE = p[4]; ACC2 = p[5]; ACC = p[6]; SECOND = p[7];
+        LIGHT = i == WARM;
+        TXT = LIGHT ? 0xFF1A1620 : 0xFFF6F2F7;
+        RED = LIGHT ? 0xFFC62F3B : 0xFFFF7A7A;
+        GREEN = LIGHT ? 0xFF1B8150 : 0xFF7FE0A6;
+        AMBER = LIGHT ? 0xFF946000 : 0xFFFFC857;
+        ON = LIGHT ? 0xFFFFFFFF : 0xFF1A1016;
+        EDGE = LIGHT ? 0x12402810 : 0x12FFFFFF;
+        RIPPLE = LIGHT ? 0x1F402810 : 0x33FFFFFF;
         INK = p[13]; PAPER = p[14]; TINT = p[15];
     }
 
     public static void load(Context c) {
-        int i = c.getSharedPreferences("look", Context.MODE_PRIVATE).getInt("palette", 2);
-        use(i >= 0 && i < P.length ? i : 0);
+        android.content.SharedPreferences s = c.getSharedPreferences("look", Context.MODE_PRIVATE);
+        // the warm look arrives once; whatever is chosen after that stays
+        if (!s.getBoolean("warm_v1", false)) s.edit().putBoolean("warm_v1", true).putInt("palette", WARM).apply();
+        int i = s.getInt("palette", WARM);
+        use(i >= 0 && i < P.length ? i : WARM);
     }
 
     public static void choose(Context c, int i) {
@@ -68,9 +85,9 @@ public final class Skin {
         use(i);
     }
 
-    /** Before a dark screen is built: system controls, dialogs and bars in the chosen colours. */
+    /** Before a screen is built: system controls, dialogs and bars in the chosen colours. */
     public static void dress(Activity a) {
-        a.getTheme().applyStyle(STYLE[now], true);
+        if (LIGHT) a.setTheme(STYLE[now]); else a.getTheme().applyStyle(STYLE[now], true);
         // the light belongs to the window, so it also runs behind the status bar without a seam
         a.getWindow().setBackgroundDrawable(page());
         a.getWindow().setStatusBarColor(0);
@@ -78,6 +95,11 @@ public final class Skin {
     }
 
     public static int dialog() { return DIALOG[now]; }
+
+    /** f of b over a. */
+    public static int mix(int a, int b, float f) {
+        return Color.rgb(Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * f), Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * f), Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * f));
+    }
 
     public static int alpha(int color, float f) { return (color & 0xFFFFFF) | (Math.round(f * 255) << 24); }
 
@@ -105,7 +127,14 @@ public final class Skin {
         GradientDrawable g = new GradientDrawable();
         g.setColor(CARD);
         g.setCornerRadius(px(c, r));
-        g.setStroke(Math.max(1, Math.round(px(c, 1))), 0x12FFFFFF);
+        g.setStroke(Math.max(1, Math.round(px(c, 1))), EDGE);
+        return g;
+    }
+
+    /** The floating tool panels over a drawing. */
+    public static GradientDrawable panel(Context c) {
+        GradientDrawable g = card(c, 24);
+        g.setColor(alpha(CARD, 0.96f));
         return g;
     }
 
@@ -119,14 +148,7 @@ public final class Skin {
     /** Secondary buttons and unpicked chips. */
     public static GradientDrawable quiet(Context c, float r) {
         GradientDrawable g = field(c, r);
-        g.setStroke(Math.max(1, Math.round(px(c, 1))), alpha(ACC, 0.28f));
-        return g;
-    }
-
-    /** The floating tool panels over a drawing. */
-    public static GradientDrawable panel(Context c) {
-        GradientDrawable g = card(c, 24);
-        g.setColor(alpha(CARD, 0.96f));
+        g.setStroke(Math.max(1, Math.round(px(c, 1))), alpha(ACC, LIGHT ? 0.22f : 0.28f));
         return g;
     }
 
@@ -140,7 +162,7 @@ public final class Skin {
 
     /** Ripple, and a small sink-and-spring while pressed. */
     public static void press(View v, Drawable bg) {
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), bg, null));
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(RIPPLE), bg, null));
         v.setClickable(true);
         StateListAnimator s = new StateListAnimator();
         s.addState(new int[]{android.R.attr.state_pressed}, scale(0.96f, 90));
@@ -166,12 +188,13 @@ public final class Skin {
 
     private static final class Light extends Drawable {
         private final int[] p;
-        private final boolean hero;
+        private final boolean hero, warm;
+        private final android.graphics.Path far = new android.graphics.Path(), near = new android.graphics.Path(), clip = new android.graphics.Path();
         private final float r;
         private final Paint base = new Paint(Paint.ANTI_ALIAS_FLAG), a = new Paint(Paint.ANTI_ALIAS_FLAG), b = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF box = new RectF();
 
-        Light(int i, boolean hero, float r) { p = P[i]; this.hero = hero; this.r = r; }
+        Light(int i, boolean hero, float r) { p = P[i]; this.hero = hero; this.r = r; warm = i == WARM; }
 
         @Override protected void onBoundsChange(Rect o) {
             box.set(o);
@@ -179,16 +202,29 @@ public final class Skin {
             if (w <= 0 || h <= 0) return;
             if (hero) {
                 base.setShader(new LinearGradient(o.left, o.top, o.right, o.bottom, new int[]{p[8], p[9], p[10]}, null, Shader.TileMode.CLAMP));
-                a.setShader(glow(o.right, o.top, w * 0.75f, p[11], 0.55f));
-                b.setShader(glow(o.left, o.bottom, w * 0.85f, p[12], 0.40f));
+                // warm: the sun stands on the right, clear of the writing
+                a.setShader(warm ? glow(o.left + w * 0.8f, o.top + h * 0.4f, w * 0.5f, p[11], 0.7f) : glow(o.right, o.top, w * 0.75f, p[11], 0.55f));
+                b.setShader(glow(o.left, o.bottom, w * 0.85f, p[12], warm ? 0.25f : 0.40f));
+                if (warm) hills(o.left, o.top, w, h);
                 edge.setStyle(Paint.Style.STROKE);
                 edge.setStrokeWidth(2);
                 edge.setShader(new LinearGradient(o.left, o.top, o.right, o.bottom, 0x59FFFFFF, 0x0AFFFFFF, Shader.TileMode.CLAMP));
             } else {
                 base.setColor(p[0]);
-                a.setShader(glow(o.right, o.top, w * 0.9f, p[8], 0.34f));
-                b.setShader(glow(o.left, o.top + h * 0.12f, w * 0.8f, p[12], 0.20f));
+                a.setShader(glow(o.right, o.top, w * 0.9f, p[8], warm ? 0.20f : 0.34f));
+                b.setShader(glow(o.left, o.top + h * 0.12f, w * 0.8f, p[12], warm ? 0.10f : 0.20f));
             }
+        }
+
+        private void hills(float x, float y, float w, float h) {
+            clip.reset(); clip.addRoundRect(box, r, r, android.graphics.Path.Direction.CW);
+            far.reset(); far.moveTo(x, y + h * 0.72f);
+            far.cubicTo(x + w * 0.22f, y + h * 0.48f, x + w * 0.42f, y + h * 0.98f, x + w * 0.72f, y + h * 0.84f);
+            far.cubicTo(x + w * 0.86f, y + h * 0.78f, x + w * 0.94f, y + h * 0.8f, x + w, y + h * 0.84f);
+            far.lineTo(x + w, y + h); far.lineTo(x, y + h); far.close();
+            near.reset(); near.moveTo(x, y + h * 0.9f);
+            near.cubicTo(x + w * 0.2f, y + h * 0.78f, x + w * 0.36f, y + h * 0.86f, x + w * 0.6f, y + h);
+            near.lineTo(x, y + h); near.close();
         }
 
         private static Shader glow(float x, float y, float r, int color, float f) {
@@ -199,6 +235,16 @@ public final class Skin {
             c.drawRoundRect(box, r, r, base);
             c.drawRoundRect(box, r, r, a);
             c.drawRoundRect(box, r, r, b);
+            if (hero && warm) {
+                c.save(); c.clipPath(clip);
+                c.scale(-1, 1, box.centerX(), 0);
+                Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+                q.setColor(0xFFFFE3A0);
+                c.drawCircle(box.left + box.width() * 0.2f, box.top + box.height() * 0.4f, box.height() * 0.17f, q);
+                q.setColor(0xFF24679A); c.drawPath(far, q);
+                q.setColor(0xFF0F3956); c.drawPath(near, q);
+                c.restore();
+            }
             if (hero) c.drawRoundRect(box.left + 1, box.top + 1, box.right - 1, box.bottom - 1, r, r, edge);
         }
 

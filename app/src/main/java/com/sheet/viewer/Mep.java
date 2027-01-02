@@ -2218,6 +2218,10 @@ final class Mep {
             mx = -mx;
             my = -my;
         }
+        if (f.flip) {
+            mx = -mx;
+            my = -my;
+        }
         float sin = Math.max(0.2f, Math.abs(bx * my - by * mx));
         float half = f.w / 2, flare = f.w * 0.5f;
         float base = shoeBase(f), len = shoeLen(f);

@@ -53,7 +53,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             g.setColor(0xFF1E88E5);
             orthoBtn.setTextColor(0xFFFFFFFF);
         } else {
-            g.setStroke(Ui.dp(this, 1.5f), 0x66FFFFFF);
+            g.setStroke(Ui.dp(this, 1.5f), Skin.alpha(Skin.TXT, 0.4f));
             orthoBtn.setTextColor(Ui.DIM);
         }
         orthoBtn.setBackground(g);
@@ -935,7 +935,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         t.setGravity(Gravity.CENTER);
         t.setSingleLine(true);
         t.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
-        t.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 14)));
+        t.setBackground(Ui.round(Skin.alpha(Skin.TXT, 0.08f), Ui.dp(this, 14)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = Ui.dp(this, 4);
@@ -1016,7 +1016,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }
         miniChip(acts, "\u2630 Quantities", Ui.ACCENT, v -> qsPanel(picked));
         miniChip(acts, "\u2715 Delete", Skin.RED, v -> {
-            marks.removeAll(pageIndex, picked);
+            page.eraseItems(new ArrayList<>(picked));
             page.clearPicked();
             pickedChanged();
         });
@@ -1410,7 +1410,20 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 nm[k] = Mep.SYM_SHORT[i];
                 ix[k++] = i;
             }
-            group(body, Mep.GROUP_NAMES[g], 2, nm, ix);
+            if (g == 1) {
+                // HVAC: the flexible duct sits with the diffusers and units too
+                String[] nm2 = new String[n + 1];
+                int[] ix2 = new int[n + 1], kd = new int[n + 1];
+                nm2[0] = "Flexible duct";
+                ix2[0] = 0;
+                kd[0] = 3;
+                for (int q = 0; q < n; q++) {
+                    nm2[q + 1] = nm[q];
+                    ix2[q + 1] = ix[q];
+                    kd[q + 1] = 2;
+                }
+                group(body, Mep.GROUP_NAMES[g], 2, nm2, ix2, kd, Mep.GROUP_COLOR[1]);
+            } else group(body, Mep.GROUP_NAMES[g], 2, nm, ix);
         }
         // First the sectors; tap one to see (and draw from) just its items, back to choose another.
         sectorList = new Ui.Flow(this);
@@ -1424,7 +1437,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             b.setGravity(Gravity.CENTER_VERTICAL);
             b.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
             android.graphics.drawable.GradientDrawable bgd = new android.graphics.drawable.GradientDrawable();
-            bgd.setColor(0x14FFFFFF);
+            bgd.setColor(Skin.alpha(Skin.TXT, 0.08f));
             bgd.setCornerRadius(Ui.dp(this, 10));
             bgd.setStroke(Ui.dp(this, 2), col);
             b.setBackground(bgd);
@@ -1473,6 +1486,10 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     }
 
     private void group(LinearLayout parent, String title, int kind, String[] names, int[] idx) {
+        group(parent, title, kind, names, idx, null, 0);
+    }
+
+    private void group(LinearLayout parent, String title, int kind, String[] names, int[] idx, int[] kinds, int colour) {
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setVisibility(View.GONE);
@@ -1482,6 +1499,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         secCounts.add(names.length);
         int col = kind == 0 ? Mep.PIPE_COLOR[0] : kind == 1 || kind == 3 ? Mep.DUCT_COLOR[0] : 0xFF888888;
         if (kind == 2 && idx != null && idx.length > 0) col = Mep.GROUP_COLOR[Mep.SYM_GROUP[idx[0]]];
+        if (colour != 0) col = colour;
         secColors.add(col);
         LinearLayout row = null;
         for (int i = 0; i < names.length; i++) {
@@ -1490,7 +1508,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 body.addView(row);
             }
-            final PalItem it = new PalItem(this, kind, idx != null ? idx[i] : i, names[i]);
+            final PalItem it = new PalItem(this, kinds != null ? kinds[i] : kind, idx != null ? idx[i] : i, names[i]);
             final int pos = palItems.size();
             palItems.add(it);
             it.setOnClickListener(v -> palClick(pos));
@@ -1690,7 +1708,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         TextView row = Ui.label(this, text, 14, color);
         row.setTypeface(Ui.BOLD);
         row.setPadding(Ui.dp(this, 8), Ui.dp(this, 7), Ui.dp(this, 8), Ui.dp(this, 7));
-        row.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 14)));
+        row.setBackground(Ui.round(Skin.alpha(Skin.TXT, 0.08f), Ui.dp(this, 14)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Ui.dp(this, 4);
@@ -1970,7 +1988,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     marksChangedUi();
                 })
                 .setNeutralButton("Delete", (d, w) -> {
-                    marks.remove(pg, it);
+                    if (pg == pageIndex) page.eraseItems(java.util.Collections.singletonList(it));
+                    else marks.remove(pg, it);
                     page.refresh();
                     marksChangedUi();
                 })
@@ -2345,6 +2364,12 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
                     : f.type == Marks.Fit.TAKEOFF ? "Take-off"
                     : f.type == Marks.Fit.REDUCER ? "Reducer" : "Elbow " + f.deg + "\u00B0";
             box.addView(dialogCaption(f.describe()));
+            if (f.type == Marks.Fit.TAKEOFF) {
+                panelRow(box, "\u21C4  Flip direction (which way it faces the air)", Ui.ACCENT, v -> {
+                    f.flip = !f.flip;
+                    changed(f);
+                });
+            }
             box.addView(dialogCaption("Colour"));
             box.addView(colorRow(f.color(), c -> {
                 f.col = c;
@@ -2443,7 +2468,8 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         }
         TextView del = panelRow(box, "\u2715  Delete", Skin.RED, v -> {
             int pg = marks.pageOf(it);
-            if (pg >= 0) marks.remove(pg, it);
+            if (pg == pageIndex) page.eraseItems(java.util.Collections.singletonList(it));
+            else if (pg >= 0) marks.remove(pg, it);
             page.refresh();
             marksChangedUi();
             hideToolPanel();
@@ -3578,7 +3604,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         s.auto = false; // opened by hand: it's the user's room now (keeps its shape unless walls split it)
         final TextView res = Ui.label(this, "", 12.5f, Ui.TEXT);
         res.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
-        res.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 14)));
+        res.setBackground(Ui.round(Skin.alpha(Skin.TXT, 0.08f), Ui.dp(this, 14)));
         res.setLineSpacing(0, 1.15f);
         final Runnable show = () -> res.setText(roomSummary(s));
         box.addView(dialogCaption("Name"));
@@ -3673,7 +3699,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             TextView plus = Ui.label(this, "+", 18, Ui.TEXT);
             for (TextView b : new TextView[]{minus, plus}) {
                 b.setGravity(Gravity.CENTER);
-                b.setBackground(Ui.round(0x22FFFFFF, Ui.dp(this, 8)));
+                b.setBackground(Ui.round(Skin.alpha(Skin.TXT, 0.13f), Ui.dp(this, 8)));
             }
             View.OnClickListener step = v -> {
                 if (s.fix == null) s.fix = Design.defaultFix(s.sym).clone();
