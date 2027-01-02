@@ -1394,11 +1394,19 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         String[] pipes = new String[Mep.PANEL_PIPES.length];
         for (int i = 0; i < pipes.length; i++) pipes[i] = Mep.PIPE_SHORT[Mep.PANEL_PIPES[i]];
         group(body, "Pipes", 0, pipes, Mep.PANEL_PIPES);
-        String[] ducts = new String[Mep.DUCT_NAMES.length];
-        for (int i = 0; i < ducts.length; i++) ducts[i] = Mep.DUCT_NAMES[i];
-        group(body, "Ducts", 1, ducts, null);
-        // one flexible: it takes the system of the duct (or diffuser) it's connected to
-        group(body, "Flexible duct", 3, new String[]{"Flexible duct"}, new int[]{0});
+        // the ducts, and the flexible with them (it takes the system of the duct / diffuser it joins)
+        int nd = Mep.DUCT_NAMES.length;
+        String[] ducts = new String[nd + 1];
+        int[] dIdx = new int[nd + 1], dKind = new int[nd + 1];
+        for (int i = 0; i < nd; i++) {
+            ducts[i] = Mep.DUCT_NAMES[i];
+            dIdx[i] = i;
+            dKind[i] = 1;
+        }
+        ducts[nd] = "Flexible duct";
+        dIdx[nd] = 0;
+        dKind[nd] = 3;
+        group(body, "Ducts", 1, ducts, dIdx, dKind, 0);
         // Fixtures and equipment, one section per trade.
         for (int g : Mep.PANEL_GROUPS) {
             int n = 0;
