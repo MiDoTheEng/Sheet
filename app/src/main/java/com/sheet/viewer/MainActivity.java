@@ -82,6 +82,17 @@ public final class MainActivity extends Activity {
         calcsCard = card(3, "Calculations", "Water, drainage, rain, fire, HVAC, with PDF & Excel reports");
         root.addView(pair(drawCard, designCard));
         root.addView(pair(reviewCard, calcsCard));
+        // fixture units: the standard ones beside the user's own
+        TextView units = Ui.label(this, "\u2261   Fixture units  \u2014  standard & your own", 15, Ui.TEXT);
+        units.setTypeface(Ui.BOLD);
+        units.setGravity(Gravity.CENTER_VERTICAL);
+        units.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
+        Skin.press(units, Skin.card(this, 22));
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 54));
+        ulp.topMargin = Ui.dp(this, 12);
+        root.addView(units, ulp);
+        units.setOnClickListener(v -> startActivity(new android.content.Intent(this, UnitsActivity.class)));
         calcsCard.setOnClickListener(v -> startActivity(new Intent(this, com.calcs.app.MainActivity.class)));
         drawCard.setOnClickListener(v -> choose(0));
         designCard.setOnClickListener(v -> choose(1));
