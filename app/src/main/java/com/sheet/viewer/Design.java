@@ -52,6 +52,40 @@ final class Design {
     /** Drainage fixture units (IPC): private, public. */
     static final float[] DFU_PRI = {3, 1, 2, 2, 4, 2, 2, 2};
     static final float[] DFU_PUB = {4, 1, 2, 2, 4, 2, 2, 3};
+    /** The standard values, kept so the user's own can be set back (table k: 0..3 as above). */
+    private static final float[][] STD = {WSFU_PRI.clone(), WSFU_PUB.clone(), DFU_PRI.clone(), DFU_PUB.clone()};
+    private static final float[][] CUR = {WSFU_PRI, WSFU_PUB, DFU_PRI, DFU_PUB};
+
+    static float stdUnit(int k, int f) {
+        return STD[k][f];
+    }
+
+    static float unit(int k, int f) {
+        return CUR[k][f];
+    }
+
+    private static android.content.SharedPreferences unitPrefs(android.content.Context c) {
+        return c.getSharedPreferences("fixture_units", android.content.Context.MODE_PRIVATE);
+    }
+
+    /** The user's value for fixture f in table k (NaN = back to the standard). */
+    static void setUnit(android.content.Context c, int k, int f, float v) {
+        String key = "u" + k + "_" + f;
+        if (Float.isNaN(v)) {
+            unitPrefs(c).edit().remove(key).apply();
+            CUR[k][f] = STD[k][f];
+        } else {
+            unitPrefs(c).edit().putFloat(key, v).apply();
+            CUR[k][f] = v;
+        }
+    }
+
+    /** Puts the user's own fixture units (where set) in place of the standard ones. */
+    static void loadUnits(android.content.Context c) {
+        android.content.SharedPreferences p = unitPrefs(c);
+        for (int k = 0; k < 4; k++)
+            for (int f = 0; f < FIX.length; f++) CUR[k][f] = p.getFloat("u" + k + "_" + f, STD[k][f]);
+    }
     /** Fixtures each room type starts with. */
     static int[] defaultFix(int type) {
         int[] f = new int[FIX.length];

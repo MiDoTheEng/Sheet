@@ -40,6 +40,11 @@
         </activity>
 
         <activity
+            android:name=".UnitsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".CropActivity"
             android:exported="false" />
 
