@@ -80,6 +80,25 @@ public final class Skin {
         use(i >= 0 && i < P.length ? i : WARM);
     }
 
+    /** True while the drawing screens run dark in place of the light look. */
+    private static boolean darkForDrawing;
+
+    /**
+     * The drawing screens stay dark: white bars and panels round a white drawing glare and hide it.
+     * The light look is kept for the start screen and the pages outside the drawing.
+     */
+    public static void drawing(Context c, boolean on) {
+        if (on) {
+            if (LIGHT) {
+                use(5);
+                darkForDrawing = true;
+            }
+        } else if (darkForDrawing) {
+            darkForDrawing = false;
+            load(c);
+        }
+    }
+
     public static void choose(Context c, int i) {
         c.getSharedPreferences("look", Context.MODE_PRIVATE).edit().putInt("palette", i).apply();
         use(i);
@@ -87,7 +106,11 @@ public final class Skin {
 
     /** Before a screen is built: system controls, dialogs and bars in the chosen colours. */
     public static void dress(Activity a) {
-        if (LIGHT) a.setTheme(STYLE[now]); else a.getTheme().applyStyle(STYLE[now], true);
+        if (LIGHT) a.setTheme(STYLE[now]);
+        else {
+            a.setTheme(R.style.DarkBase);
+            a.getTheme().applyStyle(STYLE[now], true);
+        }
         // the light belongs to the window, so it also runs behind the status bar without a seam
         a.getWindow().setBackgroundDrawable(page());
         a.getWindow().setStatusBarColor(0);

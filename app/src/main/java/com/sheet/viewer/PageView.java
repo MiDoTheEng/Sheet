@@ -2625,6 +2625,18 @@ final class PageView extends View {
         return null;
     }
 
+    /** A dimension right under the touch (its line or its text), tighter than dimAt. */
+    private Marks.Dim dimOnLine(float x, float y) {
+        if (items == null) return null;
+        float px = (x - offX) / scale, py = (y - offY) / scale;
+        float tol = Ui.dp(getContext(), 10) / scale;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Marks.Item it = items.get(i);
+            if (it instanceof Marks.Dim && ((Marks.Dim) it).near(px, py, tol)) return (Marks.Dim) it;
+        }
+        return null;
+    }
+
     private Marks.Dim dimAt(float x, float y) {
         if (items == null) return null;
         float px = (x - offX) / scale, py = (y - offY) / scale;
@@ -4029,7 +4041,18 @@ final class PageView extends View {
                 return G_ITEM_DRAG;
             }
         }
-        if (tool == RUN) return G_RUN_DRAG;
+        if (tool == RUN) {
+            // the pen on a dimension: it's for that dimension (which side it sits), not a new pipe
+            Marks.Dim d = dimOnLine(x, y);
+            if (d != null) {
+                selDim = d;
+                selRun = null;
+                selected = null;
+                invalidate();
+                return G_DIM_OFF;
+            }
+            return G_RUN_DRAG;
+        }
         if (tool == DIM || tool == CAL) return G_DIM_DRAG;
         if (tool == WALL) return G_WALL;
         if (tool == PEN || tool == HI) return G_DRAW;
@@ -4816,14 +4839,20 @@ final class PageView extends View {
                         float mx = (selDim.x1 + selDim.x2) / 2, my = (selDim.y1 + selDim.y2) / 2;
                         float along = ((x - offX) / scale - mx) * ux + ((y - offY) / scale - my) * uy;
                         float h = len / 2;
-                        selDim.lead = along > h ? along - h : along < -h ? along + h : 0;
+                        // only which side: it stays as far out as it was
+                        float keep = Math.max(Math.abs(selDim.lead), Ui.dp(getContext(), 24) / scale);
+                        if (along > h) selDim.lead = keep;
+                        else if (along < -h) selDim.lead = -keep;
                         moved = true;
                         invalidate();
                         break;
                     }
                     float[] n = selDim.normal();
                     float px = (x - offX) / scale - selDim.x1, py = (y - offY) / scale - selDim.y1;
-                    selDim.off = px * n[0] + py * n[1];
+                    // only which side of the pipe: the distance stays, it can't be pulled away
+                    float sd = px * n[0] + py * n[1];
+                    float keep = Math.max(Math.abs(selDim.off), Ui.dp(getContext(), 22) / scale);
+                    if (Math.abs(sd) > Ui.dp(getContext(), 4) / scale) selDim.off = Math.signum(sd) * keep;
                     moved = true;
                     invalidate();
                 } else if (a == MotionEvent.ACTION_UP && selDim != null) {

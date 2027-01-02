@@ -14,4 +14,9 @@
         <item name="android:statusBarColor">@color/sheet_bg</item>
         <item name="android:navigationBarColor">@color/sheet_bg</item>
     </style>
+    <!-- the dark looks (and the drawing screens) sit on a dark base, so system controls get light writing -->
+    <style name="DarkBase" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
 </resources>
