@@ -1,7 +1,15 @@
 import subprocess as sp, re, time, glob, traceback
 def sh(c): return sp.run(["adb","shell",c],capture_output=True,text=True).stdout
 def dump():
-    sh("uiautomator dump /sdcard/u.xml"); return sh("cat /sdcard/u.xml").replace("&amp;","&")
+    for _ in range(4):
+        sh("uiautomator dump /sdcard/u.xml"); u=sh("cat /sdcard/u.xml").replace("&amp;","&")
+        m=re.search(r'text="Close app"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',u)
+        if not m: return u
+        a=list(map(int,m.groups())); sh(f"input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}"); time.sleep(3)
+    return u
+def start(c,w=22):
+    """opens the app, closes any emulator pop-up, and opens it again so the first picture is clean"""
+    sh("settings put global hide_error_dialogs 1"); sh("logcat -c"); sh(f"am start -n {c}"); time.sleep(w); dump(); sh(f"am start -n {c}"); time.sleep(4)
 def find(t,n=6):
     for _ in range(n):
         for x in re.findall(r"<node[^>]*>",dump()):
@@ -25,10 +33,7 @@ try:
     print(sp.run(["adb","install","-r"]+glob.glob("app/build/outputs/apk/release/*.apk"),capture_output=True,text=True))
     sh("settings put global hide_error_dialogs 1"); sh("logcat -c")
     sp.run(["adb","push",".github/test/plan.pdf","/sdcard/Download/plan.pdf"])
-    sh(f"am start -n {P}/.MainActivity"); time.sleep(25)
-    for _ in range(3):
-        if "responding" in dump(): tap("Close app",6,1)
-    sh(f"am start -n {P}/.MainActivity"); time.sleep(4); shot("01-home")
+    start(f"{P}/.MainActivity"); shot("01-home"); tap("Colours",2); shot("01b-colours"); back(1)
     tap("Mark up PDF"); shot("02-draw"); tap("Open drawing",6); shot("05-picker")
     if not tap("plan.pdf",8,2):
         tap("Show roots",3,2); tap("Downloads",4,2); shot("05b-picker"); tap("plan.pdf",8,3)
