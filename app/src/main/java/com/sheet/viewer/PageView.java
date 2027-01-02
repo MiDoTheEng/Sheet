@@ -4907,10 +4907,10 @@ final class PageView extends View {
                             r.add(lex, ley);
                             if (r.kind == Marks.Run.DUCT && !r.flex && runTouching(selected, r.kind, r.sys) == null) {
                                 // a duct out of a unit: as wide as the unit's side it leaves from allows
-                                double a = Math.toRadians(-selected.rot);
+                                double ra = Math.toRadians(-selected.rot);
                                 float dx = lex - lsx, dy = ley - lsy;
-                                float lx = (float) (dx * Math.cos(a) - dy * Math.sin(a));
-                                float ly = (float) (dx * Math.sin(a) + dy * Math.cos(a));
+                                float lx = (float) (dx * Math.cos(ra) - dy * Math.sin(ra));
+                                float ly = (float) (dx * Math.sin(ra) + dy * Math.cos(ra));
                                 float side = Math.abs(lx) >= Math.abs(ly) ? selected.rect.height() : selected.rect.width();
                                 if (side > 0) r.w = side * 0.75f;
                             }
