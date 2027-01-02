@@ -53,7 +53,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             g.setColor(0xFF1E88E5);
             orthoBtn.setTextColor(0xFFFFFFFF);
         } else {
-            g.setStroke(Ui.dp(this, 1.5f), 0x66FFFFFF);
+            g.setStroke(Ui.dp(this, 1.5f), Skin.alpha(Skin.TXT, 0.4f));
             orthoBtn.setTextColor(Ui.DIM);
         }
         orthoBtn.setBackground(g);
@@ -935,7 +935,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         t.setGravity(Gravity.CENTER);
         t.setSingleLine(true);
         t.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
-        t.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 14)));
+        t.setBackground(Ui.round(Skin.alpha(Skin.TXT, 0.08f), Ui.dp(this, 14)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = Ui.dp(this, 4);
@@ -1437,7 +1437,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             b.setGravity(Gravity.CENTER_VERTICAL);
             b.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
             android.graphics.drawable.GradientDrawable bgd = new android.graphics.drawable.GradientDrawable();
-            bgd.setColor(0x14FFFFFF);
+            bgd.setColor(Skin.alpha(Skin.TXT, 0.08f));
             bgd.setCornerRadius(Ui.dp(this, 10));
             bgd.setStroke(Ui.dp(this, 2), col);
             b.setBackground(bgd);
@@ -1708,7 +1708,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         TextView row = Ui.label(this, text, 14, color);
         row.setTypeface(Ui.BOLD);
         row.setPadding(Ui.dp(this, 8), Ui.dp(this, 7), Ui.dp(this, 8), Ui.dp(this, 7));
-        row.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 14)));
+        row.setBackground(Ui.round(Skin.alpha(Skin.TXT, 0.08f), Ui.dp(this, 14)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Ui.dp(this, 4);
@@ -3604,7 +3604,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
         s.auto = false; // opened by hand: it's the user's room now (keeps its shape unless walls split it)
         final TextView res = Ui.label(this, "", 12.5f, Ui.TEXT);
         res.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
-        res.setBackground(Ui.round(0x14FFFFFF, Ui.dp(this, 14)));
+        res.setBackground(Ui.round(Skin.alpha(Skin.TXT, 0.08f), Ui.dp(this, 14)));
         res.setLineSpacing(0, 1.15f);
         final Runnable show = () -> res.setText(roomSummary(s));
         box.addView(dialogCaption("Name"));
@@ -3699,7 +3699,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             TextView plus = Ui.label(this, "+", 18, Ui.TEXT);
             for (TextView b : new TextView[]{minus, plus}) {
                 b.setGravity(Gravity.CENTER);
-                b.setBackground(Ui.round(0x22FFFFFF, Ui.dp(this, 8)));
+                b.setBackground(Ui.round(Skin.alpha(Skin.TXT, 0.13f), Ui.dp(this, 8)));
             }
             View.OnClickListener step = v -> {
                 if (s.fix == null) s.fix = Design.defaultFix(s.sym).clone();

@@ -18,6 +18,7 @@ import java.util.ArrayList;
 public final class MainActivity extends Activity {
     private static final int REQ_OPEN = 1, REQ_MANUAL = 2;
     private LinearLayout root, list, files;
+    private LinearLayout hero;
     private LinearLayout drawCard, designCard, reviewCard, calcsCard;
     private TextView openBtn;
     /** 0 draw, 1 design, -1 not chosen yet (asked every time the app opens). */
@@ -32,20 +33,22 @@ public final class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), 0);
 
-        // the glowing card: name, colours, manual
-        LinearLayout hero = new LinearLayout(this);
-        hero.setGravity(Gravity.CENTER_VERTICAL);
-        hero.setBackground(Skin.hero(this, Skin.now, 32));
-        hero.setPadding(Ui.dp(this, 22), Ui.dp(this, 22), Ui.dp(this, 18), Ui.dp(this, 22));
-        LinearLayout words = new LinearLayout(this);
-        words.setOrientation(LinearLayout.VERTICAL);
-        TextView title = Ui.label(this, "MEP", 36, 0xFFFFFFFF);
+        // the top row: badge, name, colours, manual
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView badge = new ImageView(this);
+        badge.setImageResource(R.drawable.i_pencil_ruler);
+        badge.setColorFilter(Skin.ON);
+        int bp = Ui.dp(this, 10);
+        badge.setPadding(bp, bp, bp, bp);
+        badge.setBackground(Skin.main(this, 15));
+        top.addView(badge, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+        TextView title = Ui.label(this, "MEP", 25, Ui.TEXT);
         title.setTypeface(Ui.BOLD);
-        words.addView(title);
-        words.addView(Ui.label(this, "Drawings, site markup and MEP design", 14, 0xE6FFFFFF));
-        hero.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        hero.addView(round(R.drawable.i_palette, "Colours", v -> colours()));
-        hero.addView(round(R.drawable.i_book_open, "Download the manual (PDF)", v -> {
+        title.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        top.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(round(R.drawable.i_palette, "Colours", v -> colours()));
+        top.addView(round(R.drawable.i_book_open, "Download the manual (PDF)", v -> {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("application/pdf");
@@ -56,7 +59,22 @@ public final class MainActivity extends Activity {
                 Ui.toast(this, "No file picker found on this device");
             }
         }));
-        root.addView(hero);
+        root.addView(top);
+
+        // the sun-and-hills card; it steps aside on short screens and once a job is picked
+        hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setMinimumHeight(Ui.dp(this, 150));
+        hero.setBackground(Skin.hero(this, Skin.now, 32));
+        hero.setPadding(Ui.dp(this, 22), Ui.dp(this, 18), Ui.dp(this, 22), Ui.dp(this, 18));
+        TextView big = Ui.label(this, "What are you\nworking on?", 29, 0xFFFFFFFF);
+        big.setTypeface(Ui.BOLD);
+        big.setLineSpacing(0, 0.95f);
+        hero.addView(big);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hp.topMargin = Ui.dp(this, 14);
+        root.addView(hero, hp);
 
         drawCard = card(0, "Draw", "Mark up PDF & DXF: pipes, ducts, equipment, notes, signature, quantities");
         designCard = card(1, "Design", "Rooms, cooling loads, fresh air, water & drainage, routes laid for you");
@@ -98,7 +116,7 @@ public final class MainActivity extends Activity {
 
         setContentView(root);
         styleCards();
-        if (b == null) for (int k = 0; k < 3; k++) Skin.rise(root.getChildAt(k), k);
+        if (b == null) for (int k = 0; k < 4; k++) Skin.rise(root.getChildAt(k), k);
     }
 
     @Override
@@ -116,19 +134,18 @@ public final class MainActivity extends Activity {
         c.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(this, 16);
         c.setPadding(pad, pad, pad, pad);
-        Skin.press(c, Skin.blend(this, TINT[k], DEEP[k], 28));
         ImageView icon = new ImageView(this);
         icon.setImageResource(ICON[k]);
         icon.setColorFilter(0xFFFFFFFF);
         int q = Ui.dp(this, 11);
         icon.setPadding(q, q, q, q);
-        icon.setBackground(Skin.glass(this, 17));
+        icon.setBackground(Skin.LIGHT ? Skin.blend(this, TINT[k], Skin.mix(TINT[k], DEEP[k], 0.55f), 17) : Skin.glass(this, 17));
         c.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
-        TextView h = Ui.label(this, head, 21, 0xFFFFFFFF);
+        TextView h = Ui.label(this, head, 21, Skin.LIGHT ? Ui.TEXT : 0xFFFFFFFF);
         h.setTypeface(Ui.BOLD);
         h.setPadding(0, Ui.dp(this, 12), 0, 0);
         c.addView(h);
-        TextView t = Ui.label(this, body, 13, 0xF2FFFFFF);
+        TextView t = Ui.label(this, body, 13, Skin.LIGHT ? 0xFF4A4552 : 0xF2FFFFFF);
         t.setPadding(0, Ui.dp(this, 4), 0, 0);
         c.addView(t);
         return c;
@@ -148,16 +165,16 @@ public final class MainActivity extends Activity {
         return r;
     }
 
-    /** A round glass button on the glowing card. */
+    /** A round button in the top row. */
     private View round(int icon, String says, View.OnClickListener on) {
         ImageView v = new ImageView(this);
         v.setImageResource(icon);
-        v.setColorFilter(0xFFFFFFFF);
+        v.setColorFilter(Ui.TEXT);
         int p = Ui.dp(this, 13);
         v.setPadding(p, p, p, p);
         v.setContentDescription(says);
         v.setTooltipText(says);
-        Skin.press(v, Skin.glass(this, 50));
+        Skin.press(v, Skin.card(this, 50));
         v.setOnClickListener(on);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48));
         lp.leftMargin = Ui.dp(this, 10);
@@ -165,17 +182,18 @@ public final class MainActivity extends Activity {
         return v;
     }
 
-    /** Six palettes, each shown as a small glowing card. The whole app changes at once; drawings and reports don't. */
+    /** Seven palettes, each shown as a small glowing card. The whole app changes at once; drawings and reports don't. */
     private void colours() {
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 16);
         grid.setPadding(p, Ui.dp(this, 14), p, p);
         android.app.AlertDialog d = new android.app.AlertDialog.Builder(this, Skin.dialog()).setTitle("Colours").setView(grid).create();
-        for (int r = 0; r < 2; r++) {
+        for (int r = 0; r < 3; r++) {
             LinearLayout line = new LinearLayout(this);
-            for (int k = 0; k < 3; k++) {
-                final int i = r * 3 + k;
+            // the light one first, across the whole line
+            for (int k = 0; k < (r == 0 ? 1 : 3); k++) {
+                final int i = r == 0 ? Skin.WARM : (r - 1) * 3 + k;
                 LinearLayout cell = new LinearLayout(this);
                 cell.setOrientation(LinearLayout.VERTICAL);
                 cell.setPadding(Ui.dp(this, 5), Ui.dp(this, 5), Ui.dp(this, 5), Ui.dp(this, 8));
@@ -216,13 +234,16 @@ public final class MainActivity extends Activity {
     private void styleCards() {
         LinearLayout[] all = {drawCard, designCard, reviewCard, calcsCard};
         for (int k = 0; k < 4; k++) {
-            android.graphics.drawable.GradientDrawable g = Skin.blend(this, TINT[k], DEEP[k], 28);
-            if (mode == k) g.setStroke(Ui.dp(this, 3), 0xFFFFFFFF);
+            android.graphics.drawable.GradientDrawable g = Skin.LIGHT
+                    ? Skin.blend(this, Skin.mix(0xFFFFFFFF, TINT[k], 0.20f), Skin.mix(0xFFFFFFFF, TINT[k], 0.42f), 28)
+                    : Skin.blend(this, TINT[k], DEEP[k], 28);
+            if (mode == k) g.setStroke(Ui.dp(this, 3), Skin.LIGHT ? DEEP[k] : 0xFFFFFFFF);
             Skin.press(all[k], g);
             all[k].setAlpha(mode < 0 || mode == k ? 1f : 0.6f);
             all[k].setMinimumHeight(mode < 0 ? Ui.dp(this, 216) : 0);
             all[k].getChildAt(2).setVisibility(mode < 0 ? View.VISIBLE : View.GONE);
         }
+        hero.setVisibility(mode < 0 && getResources().getConfiguration().screenHeightDp >= 700 ? View.VISIBLE : View.GONE);
         files.setVisibility(mode < 0 ? View.GONE : View.VISIBLE);
         openBtn.setText(mode == 1 ? "Open a plan to design on" : mode == 2 ? "Open the contractor's drawing" : "Open drawing");
     }

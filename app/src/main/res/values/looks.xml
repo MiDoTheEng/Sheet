@@ -8,7 +8,8 @@
     <style name="LookSunset">
         <item name="android:colorAccent">#FFB03A</item>
         <item name="android:alertDialogTheme">@style/DlgSunset</item>
-        
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
     <style name="DlgAurora" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#2FE0B4</item>
@@ -17,7 +18,8 @@
     <style name="LookAurora">
         <item name="android:colorAccent">#2FE0B4</item>
         <item name="android:alertDialogTheme">@style/DlgAurora</item>
-        
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
     <style name="DlgOcean" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#FFC24D</item>
@@ -26,7 +28,8 @@
     <style name="LookOcean">
         <item name="android:colorAccent">#FFC24D</item>
         <item name="android:alertDialogTheme">@style/DlgOcean</item>
-        
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
     <style name="DlgRose" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#FFBFA6</item>
@@ -35,7 +38,8 @@
     <style name="LookRose">
         <item name="android:colorAccent">#FFBFA6</item>
         <item name="android:alertDialogTheme">@style/DlgRose</item>
-        
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
     <style name="DlgEmerald" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#B6EE4B</item>
@@ -44,7 +48,8 @@
     <style name="LookEmerald">
         <item name="android:colorAccent">#B6EE4B</item>
         <item name="android:alertDialogTheme">@style/DlgEmerald</item>
-        
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
     <style name="DlgMidnight" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#E0A63E</item>
@@ -53,6 +58,23 @@
     <style name="LookMidnight">
         <item name="android:colorAccent">#E0A63E</item>
         <item name="android:alertDialogTheme">@style/DlgMidnight</item>
-        
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <!-- the light one is a whole theme, so system controls get dark writing too -->
+    <style name="DlgWarm" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#1F6DA6</item>
+        <item name="android:textColorPrimary">#1A1620</item>
+        <item name="android:windowBackground">@drawable/dlg_warm</item>
+    </style>
+    <style name="LookWarm" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#1F6DA6</item>
+        <item name="android:colorPrimary">#F7F3EC</item>
+        <item name="android:textColorPrimary">#1A1620</item>
+        <item name="android:windowBackground">#F7F3EC</item>
+        <item name="android:alertDialogTheme">@style/DlgWarm</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>
+
