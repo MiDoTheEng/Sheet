@@ -33,7 +33,7 @@ try:
     print(sp.run(["adb","install","-r"]+glob.glob("app/build/outputs/apk/release/*.apk"),capture_output=True,text=True))
     sh("settings put global hide_error_dialogs 1"); sh("logcat -c")
     sp.run(["adb","push",".github/test/plan.pdf","/sdcard/Download/plan.pdf"])
-    start(f"{P}/.MainActivity"); shot("01-home"); tap("Colours",2); shot("01b-colours"); back(1)
+    start(f"{P}/.MainActivity"); shot("01-home"); tap("Colours",2); shot("01b-colours"); back(1); tap("Fixture units",4); shot("01c-units"); swipe(); shot("01d-units2"); back(2)
     tap("Mark up PDF"); shot("02-draw"); tap("Open drawing",6); shot("05-picker")
     if not tap("plan.pdf",8,2):
         tap("Show roots",3,2); tap("Downloads",4,2); shot("05b-picker"); tap("plan.pdf",8,3)
