@@ -82,6 +82,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Design.loadUnits(this);
         uri = getIntent().getData();
         if (uri == null) {
             finish();
