@@ -2367,7 +2367,7 @@ public final class ViewerActivity extends Activity implements Renderer.Host, Pag
             box.addView(dialogCaption(f.describe()));
             if (f.type == Marks.Fit.TAKEOFF) {
                 panelRow(box, "\u21C4  Flip direction (which way it faces the air)", Ui.ACCENT, v -> {
-                    f.flip = !f.flip;
+                    marks.flipFit(marks.pageOf(f), f);
                     changed(f);
                 });
             }

@@ -96,7 +96,7 @@ final class PageView extends View {
     private static final int G_NONE = 0, G_NAV = 1, G_DRAW = 2, G_ERASE = 3, G_MOVE = 4,
             G_RESIZE = 5, G_DELETE = 6, G_PINCH = 7, G_RUN_MOVE = 8, G_RUN_DELETE = 9,
             G_RUN_DRAG = 10, G_ROTATE = 11, G_DIM_DRAG = 12, G_PLUS = 13,
-            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18, G_POLY = 19, G_RUN_PLUS = 20, G_TIP = 21, G_FIT_BRANCH = 22, G_WALL = 23;
+            G_DIM_OFF = 14, G_BOX = 15, G_GROUP_MOVE = 16, G_SHAPE = 17, G_ITEM_DRAG = 18, G_POLY = 19, G_RUN_PLUS = 20, G_TIP = 21, G_FIT_BRANCH = 22, G_WALL = 23, G_FIT_FLIP = 24;
 
     int tool = HAND;
     int penColor = 0xFFE53935, hiColor = 0xFFFFEB3B;
@@ -3167,6 +3167,7 @@ final class PageView extends View {
      */
     // ---- something picked from a menu (tick, signature, date, text, stamp) waits for a tap ----
     private final Marks.Stamp notePreview = new Marks.Stamp();
+    private Marks.Fit flipTarget;
     private java.util.function.Supplier<Marks.Stamp> placing;
     private float placeAspect, placeFracW, placeMaxH;
     private boolean placeRepeat;
@@ -3988,6 +3989,14 @@ final class PageView extends View {
         }
         if (tool == SHAPE) return G_SHAPE;
         if (tool == POLY) return G_POLY;
+        if ((tool == HAND || tool == RUN) && items != null) {
+            // a take-off under the touch: a tap turns it to face the other way
+            Marks.Fit tf = fitAt(x, y);
+            if (tf != null && tf.type == Marks.Fit.TAKEOFF) {
+                flipTarget = tf;
+                return G_FIT_FLIP;
+            }
+        }
         if (tool == HAND && items != null) {
             // Drag from an elbow (its bend, corner or where a pipe meets it) or from a tee:
             // a branch out of that joint (elbow -> tee, tee -> cross).
@@ -4827,6 +4836,15 @@ final class PageView extends View {
                     lineDrag = false;
                     invalidate();
                 }
+                break;
+            case G_FIT_FLIP:
+                if (a == MotionEvent.ACTION_MOVE && Math.hypot(x - downX, y - downY) >= touchSlop) moved = true;
+                else if (a == MotionEvent.ACTION_UP && !moved && flipTarget != null) {
+                    marks.flipFit(pageIndex, flipTarget);
+                    invalidate();
+                    if (host != null) host.onMarksChanged();
+                }
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) flipTarget = null;
                 break;
             case G_DIM_OFF:
                 if (a == MotionEvent.ACTION_MOVE && selDim != null) {

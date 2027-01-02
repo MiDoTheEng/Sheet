@@ -535,6 +535,8 @@ final class Marks {
         float[] before, after;
         /** A dimension whose ends changed (with a pipe stretched under it). */
         Dim dim;
+        /** A take-off turned the other way. */
+        Fit flipped;
         float dx, dy;
 
         Op(int page, Item item, boolean add) {
@@ -545,6 +547,10 @@ final class Marks {
 
         /** Does (or, with back, undoes) this change. */
         void apply(Marks m, boolean back) {
+            if (flipped != null) {
+                flipped.flip = !flipped.flip;
+                return;
+            }
             if (dim != null) {
                 float[] p = back ? before : after;
                 dim.x1 = p[0];
@@ -632,6 +638,15 @@ final class Marks {
     }
 
     /** A dimension whose ends just changed from before {x1, y1, x2, y2}. */
+    /** Turns a take-off to face the other way (one undo step). */
+    void flipFit(int page, Fit f) {
+        f.flip = !f.flip;
+        Op o = new Op(page, null, true);
+        o.flipped = f;
+        undo.add(o);
+        redo.clear();
+    }
+
     void dimChanged(int page, Dim d, float[] before) {
         Op o = new Op(page, null, true);
         o.dim = d;
