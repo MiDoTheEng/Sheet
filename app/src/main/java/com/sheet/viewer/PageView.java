@@ -1841,6 +1841,23 @@ final class PageView extends View {
      * Dimensions that measure this pipe: along it (parallel), their two ends on its line, over its
      * length (allowing for ends trimmed back for elbows since the dimension was made).
      */
+    /** Takes items off the page; the dimensions on them go with them (one undo step). */
+    void eraseItems(java.util.List<? extends Marks.Item> its) {
+        ArrayList<Marks.Item> all = new ArrayList<>(its);
+        for (Marks.Item it : its) {
+            ArrayList<Marks.Dim> ds = it instanceof Marks.Run ? dimsOf((Marks.Run) it)
+                    : it instanceof Marks.Stamp && ((Marks.Stamp) it).kind == Marks.Stamp.SYM
+                    ? dimsOnStamp((Marks.Stamp) it) : null;
+            if (ds != null) for (Marks.Dim d : ds) if (!all.contains(d)) all.add(d);
+        }
+        if (all.contains(selDim)) selDim = null;
+        if (all.contains(selRun)) selRun = null;
+        if (all.contains(selected)) selected = null;
+        if (all.size() == 1) marks.remove(pageIndex, all.get(0));
+        else marks.removeAll(pageIndex, all);
+        invalidate();
+    }
+
     private ArrayList<Marks.Dim> dimsOf(Marks.Run r) {
         ArrayList<Marks.Dim> out = new ArrayList<>();
         if (items == null || r.points() < 2) return out;
@@ -4034,19 +4051,16 @@ final class PageView extends View {
         if (items == null) return;
         float px = (x - offX) / scale, py = (y - offY) / scale;
         float r = Ui.dp(getContext(), 12) / scale;
-        boolean changed = false;
+        ArrayList<Marks.Item> hit = new ArrayList<>();
         for (int i = items.size() - 1; i >= 0; i--) {
             Marks.Item it = items.get(i);
             if ((it instanceof Marks.Stroke && ((Marks.Stroke) it).near(px, py, r))
                     || (it instanceof Marks.Run && ((Marks.Run) it).near(px, py, r))
                     || (it instanceof Marks.Fit && ((Marks.Fit) it).near(px, py, r))
-                    || (it instanceof Marks.Dim && ((Marks.Dim) it).near(px, py, r))) {
-                if (it == selDim) selDim = null;
-                if (it == selRun) selRun = null;
-                marks.remove(pageIndex, it);
-                changed = true;
-            }
+                    || (it instanceof Marks.Dim && ((Marks.Dim) it).near(px, py, r))) hit.add(it);
         }
+        boolean changed = !hit.isEmpty();
+        if (changed) eraseItems(hit);
         if (changed) {
             invalidate();
             if (host != null) host.onMarksChanged();
@@ -4619,8 +4633,7 @@ final class PageView extends View {
                 if (a == MotionEvent.ACTION_UP && selRun != null && selRun.points() >= 1) {
                     float hx = offX + selRun.pts[0] * scale, hy = offY + selRun.pts[1] * scale;
                     if (Math.hypot(x - hx, y - hy) <= hitR * 1.5f) {
-                        marks.remove(pageIndex, selRun);
-                        selRun = null;
+                        eraseItems(java.util.Collections.singletonList(selRun));
                         invalidate();
                         if (host != null) host.onMarksChanged();
                     }
@@ -5028,8 +5041,7 @@ final class PageView extends View {
                     RectF hf = handleFrame(selected);
                     float[] tlh = stampPt(selected, hf.left, hf.top);
                     if (Math.hypot(x - tlh[0], y - tlh[1]) <= hitR * 1.5f) {
-                        marks.remove(pageIndex, selected);
-                        selected = null;
+                        eraseItems(java.util.Collections.singletonList(selected));
                         invalidate();
                         if (host != null) host.onMarksChanged();
                     }
